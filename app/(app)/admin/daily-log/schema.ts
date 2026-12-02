@@ -43,3 +43,30 @@ export const dailyLogEntrySchema = z
   });
 
 export type DailyLogEntryInput = z.infer<typeof dailyLogEntrySchema>;
+
+// Editing an existing entry. Faculty never changes (it's the scope
+// boundary). A LEAVE_NOTICE is frozen except for its note: its
+// person/date/sessions/hours are a snapshot taken at logging time, and
+// editing them would silently desync the stored hours. NOTE/PROBLEM can
+// change type (between those two), title, who it's about, date and
+// description. `type` is validated against the stored row server-side.
+export const dailyLogEntryUpdateSchema = z
+  .object({
+    id: z.string().min(1),
+    type: z.enum(["LEAVE_NOTICE", "PROBLEM", "NOTE"]),
+    relatedLecturerId: z.string().optional(),
+    relatedStudentId: z.string().optional(),
+    title: z.string().trim().optional(),
+    description: z.string().trim().optional(),
+    entryDate: z.string().min(1, "Date is required"),
+  })
+  .refine((data) => !(data.relatedLecturerId && data.relatedStudentId), {
+    message: "Pick either a lecturer or a student, not both",
+    path: ["relatedStudentId"],
+  })
+  .refine((data) => data.type === "LEAVE_NOTICE" || !!data.title, {
+    message: "Title is required",
+    path: ["title"],
+  });
+
+export type DailyLogEntryUpdateInput = z.infer<typeof dailyLogEntryUpdateSchema>;

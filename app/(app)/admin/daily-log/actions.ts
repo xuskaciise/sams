@@ -4,10 +4,19 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { requirePermission, getUserAccess } from "@/lib/auth";
 import { audit } from "@/lib/audit";
-import { getDeanDepartmentIds, studentDeanWhere } from "@/lib/dean-scope";
+import {
+  getDeanDepartmentIds,
+  studentDeanWhere,
+  dailyLogDeanWhere,
+} from "@/lib/dean-scope";
 import { notifyLeaveNotice } from "@/lib/whatsapp-notify";
 import { sumSessionHours, sessionDurationHours } from "@/lib/leave-hours";
-import { dailyLogEntrySchema, type DailyLogEntryInput } from "./schema";
+import {
+  dailyLogEntrySchema,
+  type DailyLogEntryInput,
+  dailyLogEntryUpdateSchema,
+  type DailyLogEntryUpdateInput,
+} from "./schema";
 import {
   fetchLeaveSessionSlots,
   toLeaveNoticeSessionOptions,
@@ -201,6 +210,94 @@ export async function createDailyLogEntry(input: DailyLogEntryInput) {
   if (data.type === "LEAVE_NOTICE") {
     await notifyLeaveNotice(entry.id);
   }
+
+  revalidatePath("/admin/daily-log");
+  revalidatePath("/dean/daily-log");
+}
+
+// Edit an existing entry. Same permission + faculty scope as create (the
+// scope check IS the lookup: a DEAN can only load entries in their own
+// faculties, anything else resolves as not-found). LEAVE_NOTICE entries
+// only accept a new note (description) — see dailyLogEntryUpdateSchema.
+export async function updateDailyLogEntry(input: DailyLogEntryUpdateInput) {
+  const user = await requirePermission("dailylog.create");
+  const data = dailyLogEntryUpdateSchema.parse(input);
+  const { roleNames } = await getUserAccess(user.id);
+  const isDean = roleNames.includes("DEAN");
+
+  let deptIds: string[] = [];
+  if (isDean) deptIds = await getDeanDepartmentIds(user.id);
+
+  const existing = await prisma.dailyLogEntry.findFirst({
+    where: {
+      id: data.id,
+      ...(isDean ? dailyLogDeanWhere(deptIds) : {}),
+    },
+  });
+  if (!existing) throw new Error("ENTRY_NOT_FOUND");
+
+  let updateData: {
+    description: string | null;
+    type?: "PROBLEM" | "NOTE";
+    title?: string;
+    entryDate?: Date;
+    relatedLecturerId?: string | null;
+    relatedStudentId?: string | null;
+  };
+
+  if (existing.type === "LEAVE_NOTICE") {
+    updateData = { description: data.description || null };
+  } else {
+    if (data.type === "LEAVE_NOTICE") throw new Error("INVALID_TYPE");
+    let relatedLecturerId: string | null = null;
+    let relatedStudentId: string | null = null;
+    if (data.relatedLecturerId) {
+      const lecturer = await prisma.lecturer.findFirst({
+        where: { id: data.relatedLecturerId },
+      });
+      if (!lecturer) throw new Error("LECTURER_NOT_FOUND");
+      relatedLecturerId = lecturer.id;
+    } else if (data.relatedStudentId) {
+      const student = await prisma.student.findFirst({
+        where: {
+          id: data.relatedStudentId,
+          ...(isDean ? studentDeanWhere(deptIds) : {}),
+        },
+      });
+      if (!student) throw new Error("STUDENT_NOT_FOUND");
+      relatedStudentId = student.id;
+    }
+    updateData = {
+      type: data.type,
+      title: data.title ?? "",
+      description: data.description || null,
+      entryDate: new Date(data.entryDate),
+      relatedLecturerId,
+      relatedStudentId,
+    };
+  }
+
+  const updated = await prisma.dailyLogEntry.update({
+    where: { id: existing.id },
+    data: updateData,
+  });
+
+  const snapshot = (e: typeof existing) => ({
+    type: e.type,
+    title: e.title,
+    description: e.description,
+    entryDate: e.entryDate.toISOString(),
+    relatedLecturerId: e.relatedLecturerId,
+    relatedStudentId: e.relatedStudentId,
+  });
+  await audit({
+    userId: user.id,
+    action: "DAILYLOG_UPDATED",
+    entity: "DailyLogEntry",
+    entityId: updated.id,
+    oldValue: snapshot(existing),
+    newValue: snapshot(updated),
+  });
 
   revalidatePath("/admin/daily-log");
   revalidatePath("/dean/daily-log");

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useForm, type UseFormReturn } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
-import { Loader2, Plus, CalendarClock } from "lucide-react";
+import { Loader2, Plus, CalendarClock, Pencil } from "lucide-react";
 import type {
   DailyLogEntry,
   DailyLogType,
@@ -63,7 +63,11 @@ import { getActionErrorMessage } from "@/lib/action-error";
 import { useUrlTableState } from "@/lib/use-url-table-state";
 import { formatLeaveHours, sumSessionHours } from "@/lib/leave-hours";
 import { dailyLogEntrySchema, type DailyLogEntryInput } from "./schema";
-import { createDailyLogEntry, getLeaveNoticeSessions } from "./actions";
+import {
+  createDailyLogEntry,
+  updateDailyLogEntry,
+  getLeaveNoticeSessions,
+} from "./actions";
 import type { LeaveNoticeSessionOption } from "./queries";
 
 type DailyLogSessionRow = {
@@ -115,6 +119,8 @@ const ERROR_MESSAGES: Record<string, string> = {
   FORBIDDEN_DEPARTMENT: "That faculty isn't one you oversee.",
   LECTURER_NOT_FOUND: "That lecturer isn't available to you.",
   STUDENT_NOT_FOUND: "That student isn't available to you.",
+  ENTRY_NOT_FOUND: "That entry no longer exists or isn't in your faculty.",
+  INVALID_TYPE: "That entry type can't be changed to a leave notice.",
 };
 
 function todayInputValue(): string {
@@ -260,6 +266,12 @@ export function DailyLogClient({
   const table = useUrlTableState();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [relatedMode, setRelatedMode] = useState<RelatedMode>("NONE");
+  // Set while the dialog is editing an existing entry (null = creating).
+  const [editing, setEditing] = useState<EntryRow | null>(null);
+  const editingId = editing?.id ?? null;
+  // A leave notice's person/date/sessions/hours are a logging-time
+  // snapshot — only its note can be edited.
+  const isLeaveEdit = editing?.type === "LEAVE_NOTICE";
 
   const showFacultyPicker = departments.length > 1;
   const form = useForm<DailyLogEntryInput>({
@@ -325,6 +337,7 @@ export function DailyLogClient({
       : relatedStudentId
         ? "STUDENT"
         : null;
+    if (editingId) return;
     if (type !== "LEAVE_NOTICE" || !kind || !personId || !entryDate) return;
     const signal = { cancelled: false };
     // Any change of person/date invalidates the previous selection.
@@ -334,13 +347,14 @@ export function DailyLogClient({
       signal.cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- form is stable; re-run only when the inputs to the lookup change
-  }, [type, relatedLecturerId, relatedStudentId, entryDate, loadSessions]);
+  }, [type, relatedLecturerId, relatedStudentId, entryDate, loadSessions, editingId]);
 
   const selectedSessions = sessionOptions.filter((s) =>
     selectedSessionIds.includes(s.id)
   );
   const totalSelectedHours = sumSessionHours(selectedSessions);
   const showSessionPicker =
+    !editingId &&
     type === "LEAVE_NOTICE" &&
     !!(relatedLecturerId || relatedStudentId) &&
     !!entryDate;
@@ -357,7 +371,31 @@ export function DailyLogClient({
     form.setValue("sessionIds", checked ? sessionOptions.map((s) => s.id) : []);
   }
 
+  function openEdit(entry: EntryRow) {
+    setEditing(entry);
+    form.reset({
+      departmentId: entry.departmentId,
+      type: entry.type,
+      relatedLecturerId: entry.relatedLecturerId ?? "",
+      relatedStudentId: entry.relatedStudentId ?? "",
+      title: entry.title,
+      description: entry.description ?? "",
+      entryDate: entry.entryDate.toISOString().slice(0, 10),
+      sessionIds: [],
+    });
+    setRelatedMode(
+      entry.relatedLecturerId
+        ? "LECTURER"
+        : entry.relatedStudentId
+          ? "STUDENT"
+          : "NONE"
+    );
+    resetSessionLookup();
+    setDialogOpen(true);
+  }
+
   function openAddEntry() {
+    setEditing(null);
     form.reset(emptyValues(departments[0]?.id ?? "", "NOTE"));
     setRelatedMode("NONE");
     resetSessionLookup();
@@ -365,6 +403,7 @@ export function DailyLogClient({
   }
 
   function openQuickLeaveNotice() {
+    setEditing(null);
     form.reset(emptyValues(departments[0]?.id ?? "", "LEAVE_NOTICE"));
     setRelatedMode("LECTURER");
     resetSessionLookup();
@@ -373,8 +412,21 @@ export function DailyLogClient({
 
   async function onSubmit(values: DailyLogEntryInput) {
     try {
-      await createDailyLogEntry(values);
-      toast.success("Entry added.");
+      if (editing) {
+        await updateDailyLogEntry({
+          id: editing.id,
+          type: values.type,
+          relatedLecturerId: values.relatedLecturerId,
+          relatedStudentId: values.relatedStudentId,
+          title: values.title,
+          description: values.description,
+          entryDate: values.entryDate,
+        });
+        toast.success("Entry updated.");
+      } else {
+        await createDailyLogEntry(values);
+        toast.success("Entry added.");
+      }
       setDialogOpen(false);
       router.refresh();
     } catch (error) {
@@ -391,6 +443,11 @@ export function DailyLogClient({
     { value: "PROBLEM", label: "Problem" },
     { value: "NOTE", label: "Note" },
   ];
+  // Editing never converts a note/problem into a leave notice (that needs
+  // the session snapshot taken at creation).
+  const dialogTypeItems = editing
+    ? typeItems.filter((t) => t.value !== "LEAVE_NOTICE")
+    : typeItems;
   const departmentItems = departments.map((d) => ({
     value: d.id,
     label: `${d.name} (${d.code})`,
@@ -501,6 +558,7 @@ export function DailyLogClient({
               <TableHead>Title</TableHead>
               <TableHead>Related</TableHead>
               <TableHead>Logged by</TableHead>
+              <TableHead className="w-16 text-right">Actions</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -539,11 +597,22 @@ export function DailyLogClient({
                 <TableCell className="text-muted-foreground">
                   {entry.author.fullName}
                 </TableCell>
+                <TableCell className="text-right">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    aria-label="Edit entry"
+                    onClick={() => openEdit(entry)}
+                  >
+                    <Pencil className="size-4" />
+                  </Button>
+                </TableCell>
               </TableRow>
             ))}
             {entries.length === 0 && (
               <TableRow>
-                <TableCell colSpan={6} className="text-center text-muted-foreground">
+                <TableCell colSpan={7}className="text-center text-muted-foreground">
                   No entries match these filters.
                 </TableCell>
               </TableRow>
@@ -563,12 +632,20 @@ export function DailyLogClient({
         <DialogContent className="max-h-[90dvh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>
-              {type === "LEAVE_NOTICE" ? "Quick leave notice" : "Add entry"}
+              {editing
+                ? "Edit entry"
+                : type === "LEAVE_NOTICE"
+                  ? "Quick leave notice"
+                  : "Add entry"}
             </DialogTitle>
             <DialogDescription>
-              {type === "LEAVE_NOTICE"
-                ? "Pick who this is about, the date, and an optional note."
-                : "Log a note or a problem for the faculty."}
+              {isLeaveEdit
+                ? "A leave notice's person, date and sessions are fixed once logged — you can only change its note."
+                : editing
+                  ? "Update this note or problem."
+                  : type === "LEAVE_NOTICE"
+                    ? "Pick who this is about, the date, and an optional note."
+                    : "Log a note or a problem for the faculty."}
             </DialogDescription>
           </DialogHeader>
           <Form {...form}>
@@ -576,6 +653,18 @@ export function DailyLogClient({
               onSubmit={form.handleSubmit(onSubmit)}
               className="flex flex-col gap-4"
             >
+              {isLeaveEdit && (
+                <div className="rounded-lg border border-border p-3 text-sm">
+                  <p className="font-medium">{editing?.title}</p>
+                  <p className="text-muted-foreground">
+                    {editing?.entryDate.toLocaleDateString()}
+                    {editing?.leaveHours != null &&
+                      ` · ${formatLeaveHours(editing.leaveHours)}`}
+                  </p>
+                </div>
+              )}
+
+              {!isLeaveEdit && (
               <FormField
                 control={form.control}
                 name="type"
@@ -590,7 +679,7 @@ export function DailyLogClient({
                           setRelatedMode("LECTURER");
                         }
                       }}
-                      items={typeItems}
+                      items={dialogTypeItems}
                     >
                       <FormControl>
                         <SelectTrigger className="w-full">
@@ -598,7 +687,7 @@ export function DailyLogClient({
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
-                        {typeItems.map((item) => (
+                        {dialogTypeItems.map((item) => (
                           <SelectItem key={item.value} value={item.value}>
                             {item.label}
                           </SelectItem>
@@ -609,8 +698,9 @@ export function DailyLogClient({
                   </FormItem>
                 )}
               />
+              )}
 
-              {showFacultyPicker && (
+              {showFacultyPicker && !editing && (
                 <FormField
                   control={form.control}
                   name="departmentId"
@@ -647,28 +737,32 @@ export function DailyLogClient({
                 />
               )}
 
-              <RelatedPersonField
-                form={form}
-                mode={relatedMode}
-                onModeChange={setRelatedMode}
-                allowNone={type !== "LEAVE_NOTICE"}
-                lecturerItems={lecturerItems}
-                studentItems={studentItems}
-              />
+              {!isLeaveEdit && (
+                <>
+                  <RelatedPersonField
+                    form={form}
+                    mode={relatedMode}
+                    onModeChange={setRelatedMode}
+                    allowNone={type !== "LEAVE_NOTICE"}
+                    lecturerItems={lecturerItems}
+                    studentItems={studentItems}
+                  />
 
-              <FormField
-                control={form.control}
-                name="entryDate"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Date</FormLabel>
-                    <FormControl>
-                      <Input type="date" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
+                  <FormField
+                    control={form.control}
+                    name="entryDate"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Date</FormLabel>
+                        <FormControl>
+                          <Input type="date" {...field} />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                </>
+              )}
 
               {showSessionPicker && (
                 <div className="flex flex-col gap-2 rounded-lg border border-border p-3">
@@ -752,7 +846,7 @@ export function DailyLogClient({
                 {form.formState.isSubmitting ? (
                   <Loader2 className="size-4 animate-spin" />
                 ) : (
-                  "Save entry"
+                  editing ? "Save changes" : "Save entry"
                 )}
               </Button>
             </form>

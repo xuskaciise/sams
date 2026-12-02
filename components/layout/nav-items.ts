@@ -23,6 +23,7 @@ import {
   CalendarCog,
   FileSearch,
   UserSearch,
+  RotateCcw,
   type LucideIcon,
 } from "lucide-react";
 import type { PermissionKey } from "@/lib/permissions";
@@ -166,6 +167,15 @@ export const NAV_ITEMS: NavItem[] = [
     deanHref: "/dean/student-transfer",
     icon: ArrowRightLeft,
     permissions: ["students.transfer"],
+  },
+  // Re-course Registration — a student re-taking a planned course of a
+  // class, per academic year. ADMIN + DEAN (dean scoped to own faculty).
+  {
+    label: "Re-course",
+    href: "/admin/recourse",
+    deanHref: "/dean/recourse",
+    icon: RotateCcw,
+    permissions: ["recourse.manage"],
   },
   // Lecturer registration + account generation (phone-based login) —
   // its own section, same "gets its own hub, not a Users tab" pattern as

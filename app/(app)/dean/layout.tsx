@@ -15,6 +15,7 @@ const DEAN_SECTION_PERMISSIONS: PermissionKey[] = [
   "notification.send.manual",
   "exam.records.manage",
   "students.transfer",
+  "recourse.manage",
 ];
 
 export default async function DeanLayout({

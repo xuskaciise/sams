@@ -204,6 +204,7 @@ describe("system role seed grants (DEFAULT_ROLE_GRANTS parity)", () => {
       "exam.records.manage",
       "notification.send.manual",
       "ownership.transfer",
+      "recourse.manage",
       "reports.view.all",
       "students.transfer",
       "timetable.generate",

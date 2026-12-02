@@ -70,6 +70,14 @@ export const PERMISSIONS = [
     description: "Transfer a single student to another class mid-semester (moves their active-semester enrollments)",
     category: "Students",
   },
+  // Re-course Registration — a student re-taking a planned course of some
+  // class, per academic year. ADMIN acts on any student, DEAN only
+  // students in their own faculties (dean_departments).
+  {
+    key: "recourse.manage",
+    description: "Register and edit Re-course registrations (student + academic year + class + course)",
+    category: "Students",
+  },
   {
     key: "enrollments.manage",
     description: "Manage enrollment exceptions (add, drop, restore, transfer)",
@@ -365,6 +373,7 @@ export const DEFAULT_ROLE_GRANTS: Record<SystemRoleName, PermissionKey[]> = {
     "curriculum.manage",
     "students.manage",
     "students.transfer",
+    "recourse.manage",
     "enrollments.manage",
     "exam.periods.manage",
     "exam.records.manage",
@@ -399,6 +408,7 @@ export const DEFAULT_ROLE_GRANTS: Record<SystemRoleName, PermissionKey[]> = {
     "exam.records.manage",
     "exam.records.delete",
     "students.transfer",
+    "recourse.manage",
   ],
   LECTURER: [
     "assessment.view.own",

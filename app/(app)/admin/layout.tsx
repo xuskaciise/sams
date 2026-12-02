@@ -12,6 +12,7 @@ const ADMIN_SECTION_PERMISSIONS: PermissionKey[] = [
   "curriculum.manage",
   "students.manage",
   "students.transfer",
+  "recourse.manage",
   "enrollments.manage",
   "user.manage",
   "user.delete",

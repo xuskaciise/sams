@@ -97,7 +97,11 @@ export async function getRecoursePanelData(
       page: 1,
       pageSize: 10,
       academicYears: [] as { id: string; name: string; isActive: boolean }[],
-      classes: [] as { id: string; name: string }[],
+      classes: [] as {
+        id: string;
+        name: string;
+        currentSemesterNumber: number | null;
+      }[],
       selectedYearId: "",
       unassigned: true,
     };
@@ -111,7 +115,7 @@ export async function getRecoursePanelData(
     prisma.class.findMany({
       where: { deletedAt: null, ...scope.classScope },
       orderBy: { name: "asc" },
-      select: { id: true, name: true },
+      select: { id: true, name: true, currentSemesterNumber: true },
     }),
   ]);
 

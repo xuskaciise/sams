@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
 import {
   Card,
   CardHeader,
@@ -150,19 +151,35 @@ export function RecourseClient({
       editing?.id
     );
 
-  const classItems = classes.map((c) => ({ value: c.id, label: c.name }));
   const yearItems = academicYears.map((y) => ({
     value: y.id,
     label: y.isActive ? `${y.name} (active)` : y.name,
   }));
-  // Semester filter built from the levels the class actually plans
-  // courses for; "all" shows every planned course.
-  const semesterItems = (opts: PlannedCourseOption[]) => [
+  // Semester comes FIRST and filters the class list: a class matches
+  // when its current semester equals the pick ("all" = every class).
+  // It also narrows the chosen class's planned courses to that level.
+  const semesterItems = [
     { value: "all", label: "All semesters" },
-    ...[...new Set(opts.map((c) => c.semesterNumber))]
+    ...[
+      ...new Set(
+        classes
+          .map((c) => c.currentSemesterNumber)
+          .filter((n): n is number => n != null)
+      ),
+    ]
       .sort((a, b) => a - b)
       .map((n) => ({ value: String(n), label: `Semester ${n}` })),
   ];
+  const classItemsFor = (sem: string) =>
+    classes
+      .filter((c) => sem === "all" || String(c.currentSemesterNumber) === sem)
+      .map((c) => ({
+        value: c.id,
+        label:
+          c.currentSemesterNumber != null && sem === "all"
+            ? `${c.name} (Semester ${c.currentSemesterNumber})`
+            : c.name,
+      }));
   const bySemester = (opts: PlannedCourseOption[], sem: string) =>
     sem === "all" ? opts : opts.filter((c) => String(c.semesterNumber) === sem);
   const toCourseItems = (opts: PlannedCourseOption[]) =>
@@ -307,29 +324,20 @@ export function RecourseClient({
         description="Register a student to re-take a course, per academic year."
       />
 
-      <Card>
-        <CardHeader>
-          <CardTitle>New re-course</CardTitle>
+      <Card className="pt-0">
+        <CardHeader className="border-b border-primary/10 bg-primary/5 pt-4">
+          <CardTitle className="text-primary">New Re-course</CardTitle>
           <CardDescription>
-            Find the student, pick the class they will take the re-course in,
-            then choose from that class&apos;s planned courses.
+            Find the student, pick the semester and the class they will take
+            the re-course in, then choose from that class&apos;s planned
+            courses.
           </CardDescription>
         </CardHeader>
-        <CardContent className="flex flex-col gap-4">
+        <CardContent className="flex flex-col gap-6">
           <div className="flex flex-col gap-2 sm:max-w-sm">
-            <Label>Academic year</Label>
-            <SearchableSelect
-              value={selectedYearId}
-              onValueChange={(v) => table.setFilter("year", v)}
-              items={yearItems}
-              placeholder="Select an academic year"
-              searchPlaceholder="Search academic years…"
-              className="w-full"
-            />
-          </div>
-
-          <div className="flex flex-col gap-2 sm:max-w-sm">
-            <Label htmlFor="recourse-student-no">Student ID</Label>
+            <Label htmlFor="recourse-student-no">
+              Student ID <span className="text-destructive">*</span>
+            </Label>
             <div className="flex gap-2">
               <Input
                 id="recourse-student-no"
@@ -362,89 +370,133 @@ export function RecourseClient({
                 No student with that ID is available to you.
               </p>
             )}
-            {student && (
-              <p className="text-sm text-muted-foreground">
-                {student.studentNo} — {student.fullName}
-                {student.className ? ` · current class ${student.className}` : ""}
-              </p>
-            )}
           </div>
 
           {student && (
             <>
-              <div className="flex flex-col gap-2 sm:max-w-sm">
-                <Label>Re-course class</Label>
-                <SearchableSelect
-                  value={classId}
-                  onValueChange={(v) => {
-                    setClassId(v);
-                    setSemester("all");
-                    setCourseId("");
-                  }}
-                  items={classItems}
-                  placeholder="Select the class for the re-course"
-                  searchPlaceholder="Search classes…"
-                  className="w-full"
-                />
+              <div className="overflow-hidden rounded-lg border border-border">
+                <div className="border-b border-border bg-muted/50 px-4 py-2 text-sm font-semibold">
+                  Student Information
+                </div>
+                <div className="flex flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3 text-sm">
+                  <Badge variant="secondary">{student.studentNo}</Badge>
+                  <span>
+                    <span className="font-semibold">Student:</span>{" "}
+                    {student.fullName}
+                  </span>
+                  <span className="flex items-center gap-2">
+                    <span className="font-semibold">Current Class:</span>
+                    <Badge variant="secondary">{student.className ?? "—"}</Badge>
+                  </span>
+                </div>
               </div>
 
-              {classId && (
-                <div className="flex flex-col gap-2 sm:max-w-md">
-                  <Label>Course</Label>
-                  {loadingCourses ? (
-                    <p className="flex items-center gap-2 text-sm text-muted-foreground">
-                      <Loader2 className="size-4 animate-spin" />
-                      Loading the class&apos;s planned courses…
-                    </p>
-                  ) : courseOptions.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">
-                      This class has no planned courses left to register for
-                      this student in this academic year.
-                    </p>
-                  ) : (
-                    <>
-                      <SearchableSelect
-                        value={semester}
-                        onValueChange={(v) => {
-                          setSemester(v);
-                          setCourseId("");
-                        }}
-                        items={semesterItems(courseOptions)}
-                        placeholder="Semester"
-                        searchPlaceholder="Search semesters…"
-                        className="w-full"
-                      />
+              <div className="grid gap-x-8 gap-y-4 md:grid-cols-2">
+                <div className="flex flex-col gap-4">
+                  <div className="flex flex-col gap-2">
+                    <Label>
+                      Academic Year <span className="text-destructive">*</span>
+                    </Label>
+                    <SearchableSelect
+                      value={selectedYearId}
+                      onValueChange={(v) => table.setFilter("year", v)}
+                      items={yearItems}
+                      placeholder="Select an academic year"
+                      searchPlaceholder="Search academic years…"
+                      className="w-full"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-2">
+                    <Label>
+                      Semester <span className="text-destructive">*</span>
+                    </Label>
+                    <SearchableSelect
+                      value={semester}
+                      onValueChange={(v) => {
+                        setSemester(v);
+                        setClassId("");
+                        setCourseId("");
+                      }}
+                      items={semesterItems}
+                      placeholder="Select a semester"
+                      searchPlaceholder="Search semesters…"
+                      className="w-full"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-col gap-4 md:border-l md:border-border md:pl-8">
+                  <div className="flex flex-col gap-2">
+                    <Label>
+                      Re-course Class <span className="text-destructive">*</span>
+                    </Label>
+                    <SearchableSelect
+                      value={classId}
+                      onValueChange={(v) => {
+                        setClassId(v);
+                        setCourseId("");
+                      }}
+                      items={classItemsFor(semester)}
+                      placeholder="Select the class for the re-course"
+                      searchPlaceholder="Search classes…"
+                      emptyMessage="No classes in this semester."
+                      className="w-full"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-2">
+                    <Label>
+                      Course <span className="text-destructive">*</span>
+                    </Label>
+                    {!classId ? (
+                      <p className="flex h-9 items-center text-sm text-muted-foreground">
+                        Select a class to load its planned courses.
+                      </p>
+                    ) : loadingCourses ? (
+                      <p className="flex h-9 items-center gap-2 text-sm text-muted-foreground">
+                        <Loader2 className="size-4 animate-spin" />
+                        Loading the class&apos;s planned courses…
+                      </p>
+                    ) : courseOptions.length === 0 ? (
+                      <p className="text-sm text-muted-foreground">
+                        This class has no planned courses left to register for
+                        this student in this academic year.
+                      </p>
+                    ) : (
                       <SearchableSelect
                         value={courseId}
                         onValueChange={setCourseId}
                         items={toCourseItems(bySemester(courseOptions, semester))}
-                        placeholder="Select a course"
+                        placeholder="Select a course (from the planned courses)"
                         searchPlaceholder="Search courses…"
                         emptyMessage="No planned courses in this semester."
                         className="w-full"
                       />
-                    </>
-                  )}
+                    )}
+                  </div>
                 </div>
-              )}
+              </div>
 
-              <div className="flex flex-col gap-2 sm:max-w-md">
+              <div className="flex flex-col gap-2">
                 <Label htmlFor="recourse-description">
-                  Description (why it became a re-course)
+                  Description (why it became a re-course){" "}
+                  <span className="text-destructive">*</span>
                 </Label>
                 <Textarea
                   id="recourse-description"
-                  rows={3}
+                  rows={4}
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   placeholder="e.g. Failed the final exam"
                 />
               </div>
 
-              <div>
+              <div className="flex justify-end gap-3 border-t border-border pt-4">
+                <Button type="button" variant="outline" onClick={resetForm}>
+                  Clear Form
+                </Button>
                 <Button onClick={onRegister} disabled={!canSubmit || saving}>
                   {saving && <Loader2 className="size-4 animate-spin" />}
-                  Register re-course
+                  Register Re-course
                 </Button>
               </div>
             </>
@@ -459,6 +511,16 @@ export function RecourseClient({
           placeholder="Search by student ID or name…"
           className="w-full sm:w-72"
         />
+        <div className="w-56">
+          <SearchableSelect
+            value={selectedYearId}
+            onValueChange={(v) => table.setFilter("year", v)}
+            items={yearItems}
+            placeholder="Academic year"
+            searchPlaceholder="Search academic years…"
+            className="w-full"
+          />
+        </div>
       </div>
 
       <div className="rounded-lg border border-border">
@@ -548,17 +610,32 @@ export function RecourseClient({
           </DialogHeader>
           <div className="flex flex-col gap-4">
             <div className="flex flex-col gap-2">
+              <Label>Semester</Label>
+              <SearchableSelect
+                value={editSemester}
+                onValueChange={(v) => {
+                  setEditSemester(v);
+                  setEditClassId("");
+                  setEditCourseId("");
+                }}
+                items={semesterItems}
+                placeholder="Select a semester"
+                searchPlaceholder="Search semesters…"
+                className="w-full"
+              />
+            </div>
+            <div className="flex flex-col gap-2">
               <Label>Re-course class</Label>
               <SearchableSelect
                 value={editClassId}
                 onValueChange={(v) => {
                   setEditClassId(v);
-                  setEditSemester("all");
                   setEditCourseId("");
                 }}
-                items={classItems}
+                items={classItemsFor(editSemester)}
                 placeholder="Select a class"
                 searchPlaceholder="Search classes…"
+                emptyMessage="No classes in this semester."
                 className="w-full"
               />
             </div>
@@ -570,28 +647,15 @@ export function RecourseClient({
                   Loading planned courses…
                 </p>
               ) : (
-                <>
-                  <SearchableSelect
-                    value={editSemester}
-                    onValueChange={(v) => {
-                      setEditSemester(v);
-                      setEditCourseId("");
-                    }}
-                    items={semesterItems(editCourseOptions)}
-                    placeholder="Semester"
-                    searchPlaceholder="Search semesters…"
-                    className="w-full"
-                  />
-                  <SearchableSelect
-                    value={editCourseId}
-                    onValueChange={setEditCourseId}
-                    items={toCourseItems(bySemester(editCourseOptions, editSemester))}
-                    placeholder="Select a course"
-                    searchPlaceholder="Search courses…"
-                    emptyMessage="No planned courses available."
-                    className="w-full"
-                  />
-                </>
+                <SearchableSelect
+                  value={editCourseId}
+                  onValueChange={setEditCourseId}
+                  items={toCourseItems(bySemester(editCourseOptions, editSemester))}
+                  placeholder="Select a course"
+                  searchPlaceholder="Search courses…"
+                  emptyMessage="No planned courses available."
+                  className="w-full"
+                />
               )}
             </div>
             <div className="flex flex-col gap-2">

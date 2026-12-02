@@ -124,6 +124,7 @@ export function RecourseClient({
   } | null>(null);
   const [notFound, setNotFound] = useState(false);
   const [classId, setClassId] = useState("");
+  const [semester, setSemester] = useState("all");
   const [courseId, setCourseId] = useState("");
   const [description, setDescription] = useState("");
   const [saving, setSaving] = useState(false);
@@ -132,6 +133,7 @@ export function RecourseClient({
   const [editing, setEditing] = useState<RecourseRow | null>(null);
   const [editClassId, setEditClassId] = useState("");
   const [editCourseId, setEditCourseId] = useState("");
+  const [editSemester, setEditSemester] = useState("all");
   const [editDescription, setEditDescription] = useState("");
   const [editSaving, setEditSaving] = useState(false);
 
@@ -153,6 +155,16 @@ export function RecourseClient({
     value: y.id,
     label: y.isActive ? `${y.name} (active)` : y.name,
   }));
+  // Semester filter built from the levels the class actually plans
+  // courses for; "all" shows every planned course.
+  const semesterItems = (opts: PlannedCourseOption[]) => [
+    { value: "all", label: "All semesters" },
+    ...[...new Set(opts.map((c) => c.semesterNumber))]
+      .sort((a, b) => a - b)
+      .map((n) => ({ value: String(n), label: `Semester ${n}` })),
+  ];
+  const bySemester = (opts: PlannedCourseOption[], sem: string) =>
+    sem === "all" ? opts : opts.filter((c) => String(c.semesterNumber) === sem);
   const toCourseItems = (opts: PlannedCourseOption[]) =>
     opts.map((c) => ({
       value: c.id,
@@ -165,6 +177,7 @@ export function RecourseClient({
     setStudent(null);
     setNotFound(false);
     setClassId("");
+    setSemester("all");
     setCourseId("");
     setDescription("");
   }
@@ -216,6 +229,7 @@ export function RecourseClient({
     setEditing(row);
     setEditClassId(row.classId);
     setEditCourseId(row.courseId);
+    setEditSemester("all");
     setEditDescription(row.description);
   }
 
@@ -364,6 +378,7 @@ export function RecourseClient({
                   value={classId}
                   onValueChange={(v) => {
                     setClassId(v);
+                    setSemester("all");
                     setCourseId("");
                   }}
                   items={classItems}
@@ -387,14 +402,28 @@ export function RecourseClient({
                       this student in this academic year.
                     </p>
                   ) : (
-                    <SearchableSelect
-                      value={courseId}
-                      onValueChange={setCourseId}
-                      items={toCourseItems(courseOptions)}
-                      placeholder="Select a course"
-                      searchPlaceholder="Search courses…"
-                      className="w-full"
-                    />
+                    <>
+                      <SearchableSelect
+                        value={semester}
+                        onValueChange={(v) => {
+                          setSemester(v);
+                          setCourseId("");
+                        }}
+                        items={semesterItems(courseOptions)}
+                        placeholder="Semester"
+                        searchPlaceholder="Search semesters…"
+                        className="w-full"
+                      />
+                      <SearchableSelect
+                        value={courseId}
+                        onValueChange={setCourseId}
+                        items={toCourseItems(bySemester(courseOptions, semester))}
+                        placeholder="Select a course"
+                        searchPlaceholder="Search courses…"
+                        emptyMessage="No planned courses in this semester."
+                        className="w-full"
+                      />
+                    </>
                   )}
                 </div>
               )}
@@ -524,6 +553,7 @@ export function RecourseClient({
                 value={editClassId}
                 onValueChange={(v) => {
                   setEditClassId(v);
+                  setEditSemester("all");
                   setEditCourseId("");
                 }}
                 items={classItems}
@@ -540,15 +570,28 @@ export function RecourseClient({
                   Loading planned courses…
                 </p>
               ) : (
-                <SearchableSelect
-                  value={editCourseId}
-                  onValueChange={setEditCourseId}
-                  items={toCourseItems(editCourseOptions)}
-                  placeholder="Select a course"
-                  searchPlaceholder="Search courses…"
-                  emptyMessage="No planned courses available."
-                  className="w-full"
-                />
+                <>
+                  <SearchableSelect
+                    value={editSemester}
+                    onValueChange={(v) => {
+                      setEditSemester(v);
+                      setEditCourseId("");
+                    }}
+                    items={semesterItems(editCourseOptions)}
+                    placeholder="Semester"
+                    searchPlaceholder="Search semesters…"
+                    className="w-full"
+                  />
+                  <SearchableSelect
+                    value={editCourseId}
+                    onValueChange={setEditCourseId}
+                    items={toCourseItems(bySemester(editCourseOptions, editSemester))}
+                    placeholder="Select a course"
+                    searchPlaceholder="Search courses…"
+                    emptyMessage="No planned courses available."
+                    className="w-full"
+                  />
+                </>
               )}
             </div>
             <div className="flex flex-col gap-2">

@@ -17,6 +17,7 @@ export function LogoutButton() {
       variant="ghost"
       size="icon-sm"
       title="Log out"
+      className="size-9 rounded-full text-slate-500 hover:bg-red-50 hover:text-red-600"
       disabled={isPending}
       onClick={() => {
         startTransition(async () => {

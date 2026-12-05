@@ -30,6 +30,9 @@ import type { PermissionKey } from "@/lib/permissions";
 
 export interface NavItem {
   label: string;
+  // Sidebar group heading. Items render grouped by section, in the order
+  // each section first appears in NAV_ITEMS.
+  section: string;
   href: string;
   icon: LucideIcon;
   // Visible if the user holds ANY of these permissions. Omitted = visible
@@ -59,17 +62,20 @@ export const NAV_ITEMS: NavItem[] = [
   {
     label: "Dashboard",
     href: "/",
+    section: "Overview",
     icon: LayoutDashboard,
   },
   {
     label: "My Courses",
     href: "/lecturer",
+    section: "Teaching",
     icon: ClipboardList,
     permissions: ["assessment.view.own"],
   },
   {
     label: "My Reports",
     href: "/lecturer/reports",
+    section: "Teaching",
     icon: BarChart3,
     permissions: ["reports.view.own"],
   },
@@ -80,6 +86,7 @@ export const NAV_ITEMS: NavItem[] = [
   {
     label: "Student Results Lookup",
     href: "/lecturer/student-lookup",
+    section: "Teaching",
     icon: UserSearch,
     permissions: ["results.enter"],
   },
@@ -95,18 +102,21 @@ export const NAV_ITEMS: NavItem[] = [
   {
     label: "My Schedule",
     href: "/lecturer/timetable",
+    section: "Teaching",
     icon: CalendarDays,
     permissions: ["assessment.view.own"],
   },
   {
     label: "Results",
     href: "/student/results",
+    section: "My studies",
     icon: Star,
     permissions: ["results.view.own"],
   },
   {
     label: "Semester Overview",
     href: "/student/overview",
+    section: "My studies",
     icon: LayoutGrid,
     permissions: ["results.view.own"],
   },
@@ -118,42 +128,49 @@ export const NAV_ITEMS: NavItem[] = [
   {
     label: "My Schedule",
     href: "/student/timetable",
+    section: "My studies",
     icon: CalendarDays,
     permissions: ["results.view.own"],
   },
   {
     label: "Ownership Transfer",
     href: "/dean/transfers",
+    section: "Academics",
     icon: ArrowRightLeft,
     permissions: ["ownership.transfer"],
   },
   {
     label: "Reports",
     href: "/dean/reports",
+    section: "Academics",
     icon: BarChart3,
     permissions: ["reports.view.all"],
   },
   {
     label: "Academic Structure",
     href: "/admin/structure",
+    section: "Academics",
     icon: Building2,
     permissions: ["structure.manage"],
   },
   {
     label: "Academic Calendar",
     href: "/admin/calendar",
+    section: "Academics",
     icon: CalendarClock,
     permissions: ["calendar.manage"],
   },
   {
     label: "Curriculum",
     href: "/admin/curriculum",
+    section: "Academics",
     icon: BookOpen,
     permissions: ["curriculum.manage"],
   },
   {
     label: "Students",
     href: "/admin/students",
+    section: "Students",
     icon: UserPlus,
     permissions: ["students.manage", "enrollments.manage"],
   },
@@ -164,6 +181,7 @@ export const NAV_ITEMS: NavItem[] = [
   {
     label: "Transfer Student",
     href: "/admin/student-transfer",
+    section: "Students",
     deanHref: "/dean/student-transfer",
     icon: ArrowRightLeft,
     permissions: ["students.transfer"],
@@ -173,6 +191,7 @@ export const NAV_ITEMS: NavItem[] = [
   {
     label: "Re-course",
     href: "/admin/recourse",
+    section: "Students",
     deanHref: "/dean/recourse",
     icon: RotateCcw,
     permissions: ["recourse.manage"],
@@ -186,24 +205,28 @@ export const NAV_ITEMS: NavItem[] = [
   {
     label: "Lecturers",
     href: "/admin/lecturers",
+    section: "People & access",
     icon: GraduationCap,
     permissions: ["user.manage"],
   },
   {
     label: "Users",
     href: "/admin/users",
+    section: "People & access",
     icon: Users,
     permissions: ["user.manage", "user.delete", "roles.manage"],
   },
   {
     label: "Audit Logs",
     href: "/admin/audit-logs",
+    section: "People & access",
     icon: ScrollText,
     permissions: ["audit.view"],
   },
   {
     label: "Daily Log",
     href: "/admin/daily-log",
+    section: "Operations",
     deanHref: "/dean/daily-log",
     icon: NotebookPen,
     permissions: ["dailylog.view"],
@@ -211,6 +234,7 @@ export const NAV_ITEMS: NavItem[] = [
   {
     label: "Timetable",
     href: "/admin/timetable",
+    section: "Operations",
     deanHref: "/dean/timetable",
     icon: CalendarDays,
     permissions: ["timetable.view"],
@@ -222,6 +246,7 @@ export const NAV_ITEMS: NavItem[] = [
   {
     label: "Room Reassignment",
     href: "/admin/room-reassignment",
+    section: "Operations",
     deanHref: "/dean/room-reassignment",
     icon: Shuffle,
     permissions: ["timetable.manage"],
@@ -232,12 +257,14 @@ export const NAV_ITEMS: NavItem[] = [
   {
     label: "Campuses",
     href: "/admin/campuses",
+    section: "Operations",
     icon: Landmark,
     permissions: ["campus.manage", "room.manage"],
   },
   {
     label: "WhatsApp",
     href: "/admin/whatsapp",
+    section: "Communication",
     icon: MessageCircle,
     permissions: ["whatsapp.manage", "notification.templates.manage"],
   },
@@ -250,6 +277,7 @@ export const NAV_ITEMS: NavItem[] = [
   {
     label: "Send Notification",
     href: "/admin/notifications/send",
+    section: "Communication",
     deanHref: "/dean/notifications/send",
     lecturerHref: "/lecturer/notifications/send",
     icon: Send,
@@ -265,6 +293,7 @@ export const NAV_ITEMS: NavItem[] = [
   {
     label: "Workload Import",
     href: "/admin/workload-import",
+    section: "Operations",
     deanHref: "/dean/workload-import",
     icon: FileSpreadsheet,
     permissions: ["workload.import", "timetable.generate"],
@@ -276,6 +305,7 @@ export const NAV_ITEMS: NavItem[] = [
   {
     label: "Special Exam Periods",
     href: "/admin/exam-periods",
+    section: "Exams",
     icon: CalendarCog,
     permissions: ["exam.periods.manage"],
   },
@@ -285,6 +315,7 @@ export const NAV_ITEMS: NavItem[] = [
   {
     label: "Missed Exams",
     href: "/admin/missed-exams",
+    section: "Exams",
     deanHref: "/dean/missed-exams",
     icon: CalendarX,
     permissions: ["exam.records.manage"],
@@ -294,6 +325,7 @@ export const NAV_ITEMS: NavItem[] = [
   {
     label: "Missed Exam Records",
     href: "/admin/missed-exams/records",
+    section: "Exams",
     deanHref: "/dean/missed-exams/records",
     icon: FileSearch,
     permissions: ["exam.records.manage"],
@@ -304,6 +336,7 @@ export const NAV_ITEMS: NavItem[] = [
   {
     label: "Missed Exam Records",
     href: "/exam-office",
+    section: "Exams",
     icon: FileSearch,
     permissions: ["exam.records.view"],
   },

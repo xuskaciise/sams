@@ -124,31 +124,34 @@ export function AppShell({ user, children }: AppShellProps) {
           className="pointer-events-none absolute -bottom-24 -left-16 size-64 rounded-full bg-[#73E89C] opacity-[0.10] blur-3xl"
         />
 
-        {/* Brand */}
-        <div className="relative flex h-[72px] shrink-0 items-center gap-3 px-5">
-          <Image
-            src="/siu_logo_mark.png"
-            alt="SIU logo"
-            width={40}
-            height={40}
-            className="size-10 shrink-0 object-contain drop-shadow-[0_2px_6px_rgba(0,0,0,0.25)]"
-            priority
-          />
-          <div className="min-w-0 leading-tight">
-            <p className="text-[15px] font-bold tracking-tight">SAMS</p>
-            <p className="truncate text-[11px] text-white/60">
-              Somali International University
-            </p>
-          </div>
+        {/* Brand — the wordmark is navy-on-white, so it sits on a white plate */}
+        <div className="relative flex shrink-0 items-center gap-2 px-4 pt-5 pb-4">
+          <Link
+            href="/"
+            onClick={() => setSidebarOpen(false)}
+            className="flex flex-1 items-center justify-center rounded-2xl bg-white px-4 py-3 shadow-[0_10px_24px_-12px_rgba(0,0,0,0.45)] ring-1 ring-white/40 transition-transform duration-200 hover:scale-[1.02]"
+          >
+            <Image
+              src="/siu_wordmark.png"
+              alt="Somali International University (SIU)"
+              width={272}
+              height={111}
+              className="h-12 w-auto object-contain"
+              priority
+            />
+          </Link>
           <button
             type="button"
             onClick={() => setSidebarOpen(false)}
-            className="ml-auto flex size-8 items-center justify-center rounded-lg text-white/70 hover:bg-white/10 hover:text-white md:hidden"
+            className="flex size-8 shrink-0 items-center justify-center rounded-lg text-white/70 hover:bg-white/10 hover:text-white md:hidden"
           >
             <X className="size-4" />
             <span className="sr-only">Close menu</span>
           </button>
         </div>
+        <p className="relative px-5 pb-4 text-center text-[10.5px] font-semibold tracking-[0.22em] text-white/50 uppercase">
+          SAMS Portal
+        </p>
         <div className="relative mx-5 h-px bg-gradient-to-r from-white/15 via-white/10 to-transparent" />
 
         {/* Navigation */}

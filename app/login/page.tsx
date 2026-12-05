@@ -12,7 +12,6 @@ import {
   EyeOff,
   KeyRound,
   Loader2,
-  LockKeyhole,
   ShieldCheck,
   UserRound,
 } from "lucide-react";
@@ -207,49 +206,41 @@ export default function LoginPage() {
       />
 
       <main className="relative w-full max-w-[440px]">
-        <header
-          {...rise(0)}
-          className={`${rise(0).className} mb-9 flex items-center justify-center gap-5`}
-        >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="/siu_logo_mark.png"
-            alt="Somali International University logo"
-            className="size-24 shrink-0 object-contain drop-shadow-[0_6px_14px_rgba(32,71,136,0.18)] transition-transform duration-500 hover:scale-105 sm:size-28"
-          />
-          <div className="h-16 w-px bg-gradient-to-b from-transparent via-[#204788]/30 to-transparent" />
-          <div className="text-left">
-            <h1 className="text-[22px] leading-[1.1] font-bold tracking-tight text-[#204788] sm:text-[26px]">
-              Somali International
-              <br />
-              University
-            </h1>
-            <p className="mt-2 flex items-center gap-2 text-[11px] font-semibold tracking-[0.24em] text-slate-500 uppercase">
-              <span className="h-[2px] w-5 rounded-full bg-[#73E89C]" />
-              SAMS Portal
-            </p>
-          </div>
-        </header>
-
         <section
-          {...rise(120)}
-          className={`${rise(120).className} overflow-hidden rounded-[22px] border border-slate-200/80 bg-white shadow-[0_1px_0_rgba(255,255,255,0.8)_inset,0_2px_4px_rgba(32,71,136,0.04),0_24px_48px_-20px_rgba(32,71,136,0.22)]`}
+          {...rise(0)}
+          className={`${rise(0).className} relative overflow-hidden rounded-[24px] border border-slate-200/80 bg-white shadow-[0_1px_0_rgba(255,255,255,0.8)_inset,0_2px_4px_rgba(32,71,136,0.04),0_28px_56px_-24px_rgba(32,71,136,0.28)]`}
         >
-          <div className="px-7 pt-8 pb-7 sm:px-9">
-            <div className="mb-7 flex items-start justify-between gap-4">
-              <div>
-                <h2 className="text-[26px] font-semibold tracking-tight text-slate-900">
-                  Sign in
-                </h2>
-                <p className="mt-1 text-sm text-slate-500">
-                  Student Assessment Management System
-                </p>
-              </div>
-              <span className="mt-1 flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#204788]/[0.06] text-[#204788]">
-                <LockKeyhole className="size-5" />
-              </span>
+          {/* Brand band: logo centered on a soft navy-tinted wash */}
+          <div className="relative flex flex-col items-center overflow-hidden bg-gradient-to-b from-[#EAF0F8] via-[#F4F7FB] to-white px-7 pt-9 pb-6 sm:px-9">
+            <div
+              aria-hidden
+              className="pointer-events-none absolute -top-16 left-1/2 size-56 -translate-x-1/2 rounded-full bg-[#73E89C] opacity-[0.18] blur-3xl"
+            />
+            <div
+              aria-hidden
+              className="pointer-events-none absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-[#204788] via-[#73E89C] to-[#204788]"
+            />
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              {...rise(120)}
+              src="/siu_wordmark.png"
+              alt="Somali International University (SIU)"
+              className={`${rise(120).className} relative h-[72px] w-auto object-contain drop-shadow-[0_8px_16px_rgba(32,71,136,0.15)] sm:h-20`}
+            />
+            <div
+              {...rise(200)}
+              className={`${rise(200).className} relative mt-6 text-center`}
+            >
+              <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
+                Sign in to SAMS
+              </h1>
+              <p className="mt-1 text-sm text-slate-500">
+                Student Assessment Management System
+              </p>
             </div>
+          </div>
 
+          <div className="px-7 pt-5 pb-7 sm:px-9">
             <div className="flex flex-col gap-5">
               <Suspense fallback={null}>
                 <SessionExpiryNotice />

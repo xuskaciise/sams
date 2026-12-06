@@ -91,6 +91,9 @@ export async function setContentItemStatus(itemId: string, status: string): Prom
 const writingSchema = z.object({
   script: z.string().max(20000),
   posterText: z.string().max(10000),
+  caption: z.string().max(5000).optional(),
+  cta: z.string().max(500).optional(),
+  hashtags: z.string().max(500).optional(),
 });
 
 export async function saveContentWriting(
@@ -102,7 +105,15 @@ export async function saveContentWriting(
   const item = await findMyItem(user.id, itemId);
   await prisma.eventContentItem.update({
     where: { id: item.id },
-    data: { script: data.script.trim() || null, posterText: data.posterText.trim() || null },
+    data: {
+      script: data.script.trim() || null,
+      posterText: data.posterText.trim() || null,
+      // Optional so an older client that only sends script/poster never
+      // wipes the other columns.
+      ...(data.caption !== undefined ? { caption: data.caption.trim() || null } : {}),
+      ...(data.cta !== undefined ? { cta: data.cta.trim() || null } : {}),
+      ...(data.hashtags !== undefined ? { hashtags: data.hashtags.trim() || null } : {}),
+    },
   });
   await audit({
     userId: user.id,

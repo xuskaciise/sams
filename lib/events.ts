@@ -102,7 +102,8 @@ function isoDate(y: number, m: number, d: number): string | null {
 // Accepts: 2026-12-07 · 12/7/26 or 12/7/2026 (Excel's US display format) ·
 // "7 Dis" / "7 Dec 2026" / "Dec 7" (year defaults to `defaultYear`).
 export function parseCalendarDate(raw: string, defaultYear: number): string | null {
-  const value = raw.trim();
+  // "7 Dis 2026 · Isniin" — drop the weekday after the separator.
+  const value = raw.split(/[·|]/)[0].trim().replace(/,$/, "");
   if (!value) return null;
 
   let m = value.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
@@ -212,3 +213,39 @@ export function formatSomaliDay(date: Date | string): string {
 export function isoDay(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
+
+
+// "Instagram Reel 9:16 · 30–40 ilbiriqsi" -> "Reel". Used to fill the short
+// content-type chip from the sheet's "Platform / Format" column.
+export function contentTypeFromFormat(format: string): string | null {
+  const v = format.toLowerCase();
+  const order: [string, string][] = [
+    ["carousel", "Carousel"],
+    ["reel", "Reel"],
+    ["poster", "Poster"],
+    ["stories", "Story"],
+    ["story", "Story"],
+    ["live", "Live"],
+    ["video", "Video"],
+    ["post", "Post"],
+  ];
+  for (const [needle, label] of order) if (v.includes(needle)) return label;
+  return null;
+}
+
+// The team's sheet columns, in order — used by the Excel template, the
+// import header matching and the export, so all three always agree.
+export const CALENDAR_SHEET_COLUMNS = [
+  { key: "date", header: "Taariikh" },
+  { key: "title", header: "Mawduuca" },
+  { key: "purpose", header: "Ujeeddada post-ka" },
+  { key: "platform", header: "Platform / Format" },
+  { key: "script", header: "Fikradda muuqaalka / Storyboard" },
+  { key: "posterText", header: "Qoraalka shaashadda / Codka" },
+  { key: "caption", header: "Caption" },
+  { key: "cta", header: "CTA" },
+  { key: "hashtags", header: "Hashtags" },
+  { key: "assetsNeeded", header: "Agabka / Xogta loo baahan yahay" },
+  { key: "status", header: "Xaalad" },
+  { key: "assignee", header: "Mas'uul (phone)" },
+] as const;

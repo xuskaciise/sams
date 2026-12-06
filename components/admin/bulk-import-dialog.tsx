@@ -174,7 +174,7 @@ export function BulkImportDialog<T>({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="max-w-4xl">
+      <DialogContent className="max-h-[92dvh] grid-cols-[minmax(0,1fr)] overflow-y-auto sm:max-w-4xl">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
@@ -260,7 +260,7 @@ export function BulkImportDialog<T>({
               </div>
             </div>
 
-            <div className="max-h-96 overflow-auto rounded-lg border border-border">
+            <div className="max-h-96 min-w-0 overflow-auto rounded-lg border border-border">
               <Table>
                 <TableHeader className="sticky top-0 bg-card">
                   <TableRow>

@@ -188,8 +188,13 @@ describe("createContentItem", () => {
     assigneeId: "m-other",
     status: "PLANNED" as const,
     notes: "",
+    purpose: "",
     script: "",
     posterText: "",
+    caption: "",
+    cta: "",
+    hashtags: "",
+    assetsNeeded: "",
   };
 
   it("rejects an assignee from a different event", async () => {

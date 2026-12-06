@@ -9837,4 +9837,26 @@ New feature — Events + Content Calendar + public landing pages (branch
     logo, add 2 members, import a 6-row sheet, member first login + forced
     change, tick + script, landing page desktop + mobile).
 
+Follow-up — Content calendar matches the team's real sheet (branch
+  `feature/events-calendar-columns`): `EventContentItem` gains `purpose`
+  (Ujeeddada post-ka), `caption`, `cta`, `hashtags`, `assetsNeeded`
+  (Agabka / Xogta loo baahan yahay) — migration
+  `20261206010000_event_content_columns`; `script` is labelled
+  "Fikradda muuqaalka / Storyboard" and `posterText` "Qoraalka shaashadda
+  / Codka". `lib/events.ts`'s `CALENDAR_SHEET_COLUMNS` is the one column
+  list shared by the template, import and the new `exportContentCalendar`
+  (same layout back out, "7 Dis 2026 · Isniin" dates, Somali statuses).
+  The import matches headers by keyword (the sheet uploads as-is), strips
+  the "· weekday" suffix from dates, derives the content-type chip from
+  "Platform / Format" (`contentTypeFromFormat`), and puts a year-less
+  December date before a January event into the previous year. Members
+  can edit Storyboard / screen text / Caption / CTA / Hashtags; a shared
+  collapsible `components/events/content-details.tsx` (with Copy on
+  Caption/Hashtags) shows the long columns on admin and member cards.
+  Fixed the shared `BulkImportDialog` being stuck at `sm:max-w-sm` (its
+  `max-w-4xl` never applied) and growing past the viewport with long
+  cells — now `sm:max-w-4xl`, a `minmax(0,1fr)` grid column, and
+  vertical scroll. Note for local dev: after `prisma generate` the
+  running `next dev` must be restarted or it keeps the old client.
+
 Update this section whenever a phase is completed.

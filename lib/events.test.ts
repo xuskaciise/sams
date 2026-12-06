@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   contentProgress,
+  contentTypeFromFormat,
   formatSomaliDay,
   isValidLogoDataUrl,
   parseCalendarDate,
@@ -35,6 +36,9 @@ describe("parseCalendarDate", () => {
     expect(parseCalendarDate("7 Disembar 2027", 2026)).toBe("2027-12-07");
     expect(parseCalendarDate("Dec 8", 2026)).toBe("2026-12-08");
     expect(parseCalendarDate("8 Jan", 2027)).toBe("2027-01-08");
+    // the team's sheet format: "7 Dis 2026 · Isniin"
+    expect(parseCalendarDate("7 Dis 2026 · Isniin", 2027)).toBe("2026-12-07");
+    expect(parseCalendarDate("2 Jan 2027 · Sabti", 2027)).toBe("2027-01-02");
   });
   it("rejects garbage and impossible days", () => {
     expect(parseCalendarDate("", 2026)).toBeNull();
@@ -86,5 +90,15 @@ describe("display helpers", () => {
   it("picks readable text colors", () => {
     expect(readableTextOn("#204788")).toBe("#ffffff");
     expect(readableTextOn("#73E89C")).toBe("#000000");
+  });
+});
+
+describe("contentTypeFromFormat", () => {
+  it("derives the short type from the Platform / Format column", () => {
+    expect(contentTypeFromFormat("Instagram Reel 9:16 · 30–40 ilbiriqsi + dib ugu wadaag Story")).toBe("Reel");
+    expect(contentTypeFromFormat("Instagram Carousel 4:5 · 5 slide")).toBe("Carousel");
+    expect(contentTypeFromFormat("Instagram Poster 4:5 + Story countdown")).toBe("Poster");
+    expect(contentTypeFromFormat("Instagram Stories (1–2 saacadood kasta) + muuqaal toos ah (Live)")).toBe("Story");
+    expect(contentTypeFromFormat("Newsletter")).toBeNull();
   });
 });

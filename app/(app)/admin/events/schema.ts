@@ -54,11 +54,16 @@ export const contentItemSchema = z.object({
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Pick a date"),
   title: z.string().trim().min(2, "What should be made this day?").max(300),
   contentType: optionalText(80),
-  platform: optionalText(120),
+  platform: optionalText(300),
   assigneeId: z.string().optional().or(z.literal("")),
   status: z.enum(EVENT_CONTENT_STATUSES),
   notes: optionalText(2000),
+  purpose: optionalText(1000),
   script: optionalText(20000),
   posterText: optionalText(10000),
+  caption: optionalText(5000),
+  cta: optionalText(500),
+  hashtags: optionalText(500),
+  assetsNeeded: optionalText(2000),
 });
 export type ContentItemInput = z.infer<typeof contentItemSchema>;

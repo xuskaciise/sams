@@ -1,55 +1,78 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import * as XLSX from "xlsx";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { requirePermission } from "@/lib/auth";
 import { audit } from "@/lib/audit";
 import { parseSpreadsheet, assertFileSize, assertRowCount } from "@/lib/import/parse";
-import { buildTemplateBase64 } from "@/lib/import/template";
 import { buildPreview, type RowValidation } from "@/lib/import/preview";
 import type { ImportPreviewResult } from "@/lib/import/types";
 import {
+  CALENDAR_SHEET_COLUMNS,
   EVENT_CONTENT_STATUSES,
+  EVENT_STATUS_LABEL,
+  contentTypeFromFormat,
+  formatSomaliDay,
+  isoDay,
   parseCalendarDate,
   parseStatusCell,
+  slugifyEventName,
   type EventContentStatusValue,
 } from "@/lib/events";
 
 export interface ContentImportRow {
   date: string; // YYYY-MM-DD
   title: string;
+  purpose: string | null;
   contentType: string | null;
   platform: string | null;
-  assigneeId: string | null;
-  status: EventContentStatusValue;
-  notes: string | null;
   script: string | null;
   posterText: string | null;
+  caption: string | null;
+  cta: string | null;
+  hashtags: string | null;
+  assetsNeeded: string | null;
+  notes: string | null;
+  assigneeId: string | null;
+  status: EventContentStatusValue;
 }
 
-const TEMPLATE_COLUMNS = [
-  { header: "date", example1: "2026-12-07", example2: "8 Dis" },
-  {
-    header: "title",
-    example1: "Video: hordhaca event-ka (teaser)",
-    example2: "Poster: ku dhawaaqida martida",
-  },
-  { header: "content_type", example1: "Video", example2: "Poster" },
-  { header: "platform", example1: "TikTok, Facebook", example2: "Instagram" },
-  { header: "assignee_phone", example1: "252634001234", example2: "" },
-  { header: "status", example1: "Qorshe", example2: "Sugaya agab" },
-  { header: "notes", example1: "30 ilbiriqsi", example2: "" },
-  { header: "script", example1: "", example2: "" },
-  { header: "poster_text", example1: "", example2: "" },
+// Header keywords per field — matched against the lowercased header, so
+// the team's own Somali sheet ("Taariikh", "Mawduuca", "Fikradda
+// muuqaalka / Storyboard", …) imports as-is, and so do plain English
+// headers. First matching field wins, checked in this order.
+const FIELD_HEADERS: [keyof ContentImportRow | "assigneePhone", string[]][] = [
+  ["date", ["taariikh", "date", "maalin"]],
+  ["purpose", ["ujeeddada", "ujeedada", "purpose", "objective"]],
+  ["script", ["storyboard", "fikradda muuqaalka", "script"]],
+  ["posterText", ["qoraalka shaashadda", "shaashad", "codka", "on-screen", "poster_text", "poster text"]],
+  ["platform", ["platform", "format"]],
+  ["caption", ["caption"]],
+  ["cta", ["cta", "call to action"]],
+  ["hashtags", ["hashtag"]],
+  ["assetsNeeded", ["agabka", "xogta loo baahan", "assets"]],
+  ["status", ["xaalad", "status"]],
+  ["assigneePhone", ["mas'uul", "masuul", "assignee", "phone"]],
+  ["contentType", ["content_type", "nooca", "type"]],
+  ["notes", ["notes", "note", "faallo"]],
+  ["title", ["mawduuca", "mawduuc", "title", "topic"]],
 ];
 
-function cell(cells: Record<string, string>, ...keys: string[]): string {
-  for (const k of keys) {
-    const v = cells[k];
-    if (v !== undefined && v.trim() !== "") return v.trim();
+function mapHeaders(headers: string[]): Map<string, string> {
+  const result = new Map<string, string>(); // field -> header
+  for (const header of headers) {
+    const h = header.toLowerCase().trim();
+    for (const [field, keywords] of FIELD_HEADERS) {
+      if (result.has(field)) continue;
+      if (keywords.some((k) => h === k || h.includes(k))) {
+        result.set(field, header);
+        break;
+      }
+    }
   }
-  return "";
+  return result;
 }
 
 async function resolveEvent(eventId: string) {
@@ -61,10 +84,35 @@ async function resolveEvent(eventId: string) {
   return event;
 }
 
+function workbookBase64(rows: (string | null)[][], sheetName: string): string {
+  const sheet = XLSX.utils.aoa_to_sheet(rows);
+  sheet["!cols"] = CALENDAR_SHEET_COLUMNS.map((c) => ({
+    wch: ["script", "posterText", "caption"].includes(c.key) ? 48 : c.key === "date" ? 18 : 26,
+  }));
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, sheet, sheetName);
+  return Buffer.from(XLSX.write(wb, { type: "buffer", bookType: "xlsx" })).toString("base64");
+}
+
 export async function downloadContentImportTemplate() {
   await requirePermission("event.manage");
+  const headers = CALENDAR_SHEET_COLUMNS.map((c) => c.header);
+  const example = [
+    "7 Dis 2026 · Isniin",
+    "Ku dhawaaqista munaasabadda",
+    "Xusuus iyo dareen dhis",
+    "Instagram Reel 9:16 · 30–40 ilbiriqsi",
+    "Bilow (0–8 s): …",
+    "Shaashad: …",
+    "Waxay ku bilaabatay fikrad. 💡",
+    "La soco @account",
+    "#Expo2027 #SIU",
+    "Muuqaallo/sawirro dhab ah",
+    "Qorshe",
+    "",
+  ];
   return {
-    base64: buildTemplateBase64(TEMPLATE_COLUMNS, "Content Calendar"),
+    base64: workbookBase64([headers, example], "Content Calendar"),
     fileName: "content-calendar-template.xlsx",
   };
 }
@@ -84,6 +132,13 @@ export async function previewContentImport(
   const { rows } = parseSpreadsheet(await file.arrayBuffer());
   assertRowCount(rows.length);
 
+  const headers = rows.length ? Object.keys(rows[0].cells) : [];
+  const columns = mapHeaders(headers);
+  const get = (cells: Record<string, string>, field: string) => {
+    const header = columns.get(field);
+    return header ? (cells[header] ?? "").trim() : "";
+  };
+
   const defaultYear = event.startsAt.getUTCFullYear();
   const memberByPhone = new Map(
     event.members.map((m) => [m.phoneNumber.replace(/\D/g, ""), m])
@@ -92,32 +147,33 @@ export async function previewContentImport(
   const validations: RowValidation<ContentImportRow>[] = [];
   for (const row of rows) {
     const c = row.cells;
-    const rawDate = cell(c, "date", "taariikh", "maalin");
-    const title = cell(c, "title", "content", "mawduuc", "description");
-    const contentType = cell(c, "content_type", "type", "nooca");
-    const platform = cell(c, "platform", "platforms");
-    const assigneePhone = cell(c, "assignee_phone", "assignee", "phone");
-    const rawStatus = cell(c, "status", "xaalad");
-    const notes = cell(c, "notes", "note", "faallo");
-    const script = cell(c, "script");
-    const posterText = cell(c, "poster_text", "poster");
+    if (Object.values(c).every((v) => !v?.trim())) continue; // blank line
 
+    const rawDate = get(c, "date");
+    const title = get(c, "title");
+    const platform = get(c, "platform");
+    const rawStatus = get(c, "status");
+    const assigneePhone = get(c, "assigneePhone");
+
+    const short = (v: string) => (v.length > 48 ? `${v.slice(0, 47)}…` : v);
     const display = {
       date: rawDate,
-      title,
-      content_type: contentType,
-      assignee_phone: assigneePhone,
+      title: short(title),
+      platform: short(platform),
       status: rawStatus,
     };
 
-    if (Object.values(c).every((v) => !v?.trim())) continue; // blank line
-
-    const date = parseCalendarDate(rawDate, defaultYear);
+    // Year comes from the event; a December date for a January event
+    // belongs to the year before ("7 Dis" for a 7 Jan 2027 expo = 2026).
+    let date = parseCalendarDate(rawDate, defaultYear);
+    if (date && !/\d{4}/.test(rawDate) && date > isoDay(event.startsAt)) {
+      date = parseCalendarDate(rawDate, defaultYear - 1);
+    }
     const status = parseStatusCell(rawStatus);
     let error: string | null = null;
     let assigneeId: string | null = null;
-    if (!date) error = `Unreadable date "${rawDate}" — use YYYY-MM-DD or e.g. "7 Dis"`;
-    else if (title.length < 2) error = "Title is required";
+    if (!date) error = `Unreadable date "${rawDate}" — use e.g. 2026-12-07 or "7 Dis 2026"`;
+    else if (title.length < 2) error = "Mawduuca (title) is required";
     else if (title.length > 300) error = "Title is longer than 300 characters";
     else if (!status) error = `Unknown status "${rawStatus}"`;
     else if (assigneePhone) {
@@ -126,6 +182,7 @@ export async function previewContentImport(
       else assigneeId = member.id;
     }
 
+    const orNull = (v: string) => v || null;
     validations.push({
       rowNumber: row.rowNumber,
       display,
@@ -136,13 +193,18 @@ export async function previewContentImport(
         : {
             date: date!,
             title,
-            contentType: contentType || null,
-            platform: platform || null,
+            purpose: orNull(get(c, "purpose")),
+            contentType: orNull(get(c, "contentType")) ?? contentTypeFromFormat(platform),
+            platform: orNull(platform),
+            script: orNull(get(c, "script")),
+            posterText: orNull(get(c, "posterText")),
+            caption: orNull(get(c, "caption")),
+            cta: orNull(get(c, "cta")),
+            hashtags: orNull(get(c, "hashtags")),
+            assetsNeeded: orNull(get(c, "assetsNeeded")),
+            notes: orNull(get(c, "notes")),
             assigneeId,
             status: status!,
-            notes: notes || null,
-            script: script || null,
-            posterText: posterText || null,
           },
     });
   }
@@ -157,16 +219,22 @@ export async function previewContentImport(
   return buildPreview(validations, existingKeys);
 }
 
+const text = (max: number) => z.string().max(max).nullable();
 const confirmRowSchema = z.object({
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   title: z.string().trim().min(2).max(300),
-  contentType: z.string().max(80).nullable(),
-  platform: z.string().max(120).nullable(),
+  purpose: text(1000),
+  contentType: text(80),
+  platform: text(300),
+  script: text(20000),
+  posterText: text(10000),
+  caption: text(5000),
+  cta: text(500),
+  hashtags: text(500),
+  assetsNeeded: text(2000),
+  notes: text(2000),
   assigneeId: z.string().nullable(),
   status: z.enum(EVENT_CONTENT_STATUSES),
-  notes: z.string().max(2000).nullable(),
-  script: z.string().max(20000).nullable(),
-  posterText: z.string().max(10000).nullable(),
 });
 
 export async function confirmContentImport(
@@ -192,16 +260,10 @@ export async function confirmContentImport(
     if (seen.has(key)) continue;
     seen.add(key);
     toCreate.push({
+      ...r,
       eventId: event.id,
       date: new Date(`${r.date}T00:00:00.000Z`),
-      title: r.title,
-      contentType: r.contentType,
-      platform: r.platform,
       assigneeId: r.assigneeId && memberIds.has(r.assigneeId) ? r.assigneeId : null,
-      status: r.status,
-      notes: r.notes,
-      script: r.script,
-      posterText: r.posterText,
       completedAt: r.status === "DONE" ? new Date() : null,
       completedById: r.status === "DONE" ? user.id : null,
     });
@@ -228,4 +290,47 @@ export async function confirmContentImport(
   revalidatePath(`/my-events/${event.id}`);
   revalidatePath(`/e/${event.slug}`);
   return { created: toCreate.length, skipped: parsed.length - toCreate.length };
+}
+
+// The whole calendar back out as Excel, in the same column layout as the
+// team's sheet (so it can be edited and shared like before).
+export async function exportContentCalendar(
+  eventId: string
+): Promise<{ base64: string; fileName: string }> {
+  await requirePermission("event.manage");
+  const event = await prisma.event.findFirst({
+    where: { id: z.string().min(1).parse(eventId), deletedAt: null },
+    include: {
+      contentItems: {
+        orderBy: [{ date: "asc" }, { createdAt: "asc" }],
+        include: { assignee: true },
+      },
+    },
+  });
+  if (!event) throw new Error("NOT_FOUND");
+
+  const rows: (string | null)[][] = [CALENDAR_SHEET_COLUMNS.map((c) => c.header)];
+  for (const i of event.contentItems) {
+    const d = i.date;
+    const [weekday, rest] = formatSomaliDay(d).split(", ");
+    const value: Record<string, string | null> = {
+      date: `${rest} ${d.getUTCFullYear()} · ${weekday}`,
+      title: i.title,
+      purpose: i.purpose,
+      platform: i.platform,
+      script: i.script,
+      posterText: i.posterText,
+      caption: i.caption,
+      cta: i.cta,
+      hashtags: i.hashtags,
+      assetsNeeded: i.assetsNeeded,
+      status: EVENT_STATUS_LABEL[i.status],
+      assignee: i.assignee?.phoneNumber ?? null,
+    };
+    rows.push(CALENDAR_SHEET_COLUMNS.map((c) => value[c.key] ?? ""));
+  }
+  return {
+    base64: workbookBase64(rows, "Content Calendar"),
+    fileName: `${slugifyEventName(event.name) || "event"}-content-calendar.xlsx`,
+  };
 }

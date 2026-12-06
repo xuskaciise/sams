@@ -344,8 +344,13 @@ function toItemData(data: ContentItemInput) {
     assigneeId: blankToNull(data.assigneeId),
     status: data.status,
     notes: blankToNull(data.notes),
+    purpose: blankToNull(data.purpose),
     script: blankToNull(data.script),
     posterText: blankToNull(data.posterText),
+    caption: blankToNull(data.caption),
+    cta: blankToNull(data.cta),
+    hashtags: blankToNull(data.hashtags),
+    assetsNeeded: blankToNull(data.assetsNeeded),
   };
 }
 

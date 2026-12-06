@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
   CheckCircle2,
+  Download,
   FileSpreadsheet,
   FileText,
   Image as ImageIcon,
@@ -43,10 +44,13 @@ import {
   type EventContentStatusValue,
 } from "@/lib/events";
 import { cn } from "@/lib/utils";
+import { downloadBase64 } from "@/lib/download";
+import { ContentDetails } from "@/components/events/content-details";
 import { createContentItem, deleteContentItem, updateContentItem } from "../actions";
 import {
   confirmContentImport,
   downloadContentImportTemplate,
+  exportContentCalendar,
   previewContentImport,
   type ContentImportRow,
 } from "../content-import-actions";
@@ -59,9 +63,8 @@ const NONE = "none";
 const IMPORT_COLUMNS = [
   { key: "date", label: "Date" },
   { key: "title", label: "Title" },
-  { key: "content_type", label: "Type" },
-  { key: "assignee_phone", label: "Assignee" },
-  { key: "status", label: "Status" },
+  { key: "platform", label: "Platform / Format" },
+  { key: "status", label: "Xaalad" },
 ];
 
 function emptyItem(date: string): ContentItemInput {
@@ -73,8 +76,13 @@ function emptyItem(date: string): ContentItemInput {
     assigneeId: "",
     status: "PLANNED",
     notes: "",
+    purpose: "",
     script: "",
     posterText: "",
+    caption: "",
+    cta: "",
+    hashtags: "",
+    assetsNeeded: "",
   };
 }
 
@@ -87,8 +95,13 @@ function toInput(item: Item): ContentItemInput {
     assigneeId: item.assigneeId ?? "",
     status: item.status,
     notes: item.notes ?? "",
+    purpose: item.purpose ?? "",
     script: item.script ?? "",
     posterText: item.posterText ?? "",
+    caption: item.caption ?? "",
+    cta: item.cta ?? "",
+    hashtags: item.hashtags ?? "",
+    assetsNeeded: item.assetsNeeded ?? "",
   };
 }
 
@@ -175,6 +188,21 @@ export function CalendarTab({ event }: { event: EventDetail }) {
           ))}
         </div>
         <div className="flex gap-2">
+          <Button
+            variant="outline"
+            disabled={event.contentItems.length === 0}
+            onClick={async () => {
+              try {
+                const { base64, fileName } = await exportContentCalendar(event.id);
+                downloadBase64(base64, fileName, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+              } catch (error) {
+                toast.error(getActionErrorMessage(error, "Could not export."));
+              }
+            }}
+          >
+            <Download className="size-4" />
+            Export Excel
+          </Button>
           <Button variant="outline" onClick={() => setImportOpen(true)}>
             <FileSpreadsheet className="size-4" />
             Import Excel
@@ -217,6 +245,9 @@ export function CalendarTab({ event }: { event: EventDetail }) {
                         {item.status === "DONE" && <CheckCircle2 className="size-4 text-green-600" />}
                         <p className="font-medium">{item.title}</p>
                       </div>
+                      {item.purpose && (
+                        <p className="mt-0.5 text-sm text-muted-foreground">{item.purpose}</p>
+                      )}
                       <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
                         {item.contentType && (
                           <span className="rounded-md bg-muted px-1.5 py-0.5 font-medium text-foreground/80">
@@ -229,12 +260,12 @@ export function CalendarTab({ event }: { event: EventDetail }) {
                         </span>
                         {item.script && (
                           <span className="flex items-center gap-1">
-                            <FileText className="size-3" /> Script
+                            <FileText className="size-3" /> Storyboard
                           </span>
                         )}
                         {item.posterText && (
                           <span className="flex items-center gap-1">
-                            <ImageIcon className="size-3" /> Poster
+                            <ImageIcon className="size-3" /> Shaashad
                           </span>
                         )}
                       </div>
@@ -246,6 +277,7 @@ export function CalendarTab({ event }: { event: EventDetail }) {
                         </p>
                       )}
                       {item.notes && <p className="mt-1.5 text-xs text-muted-foreground">{item.notes}</p>}
+                      <ContentDetails item={item} />
                     </div>
                     <div className="flex shrink-0 items-center gap-1">
                       <EventStatusBadge status={item.status} />
@@ -283,7 +315,7 @@ export function CalendarTab({ event }: { event: EventDetail }) {
                   <Input type="date" value={dialog.values.date} onChange={(e) => set("date", e.target.value)} />
                 </div>
                 <div className="flex flex-col gap-1.5">
-                  <Label>What should be made</Label>
+                  <Label>Mawduuca</Label>
                   <Input
                     value={dialog.values.title}
                     onChange={(e) => set("title", e.target.value)}
@@ -307,11 +339,11 @@ export function CalendarTab({ event }: { event: EventDetail }) {
                   </datalist>
                 </div>
                 <div className="flex flex-col gap-1.5">
-                  <Label>Platform</Label>
+                  <Label>Platform / Format</Label>
                   <Input
                     value={dialog.values.platform ?? ""}
                     onChange={(e) => set("platform", e.target.value)}
-                    placeholder="TikTok, Facebook, Instagram…"
+                    placeholder="Instagram Reel 9:16 · 30 ilbiriqsi"
                   />
                 </div>
                 <div className="flex flex-col gap-1.5">
@@ -353,27 +385,52 @@ export function CalendarTab({ event }: { event: EventDetail }) {
                 </div>
               </div>
               <div className="flex flex-col gap-1.5">
-                <Label>Notes</Label>
-                <Textarea rows={2} value={dialog.values.notes ?? ""} onChange={(e) => set("notes", e.target.value)} />
+                <Label>Ujeeddada post-ka</Label>
+                <Input value={dialog.values.purpose ?? ""} onChange={(e) => set("purpose", e.target.value)} />
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="flex flex-col gap-1.5">
-                  <Label>Script</Label>
+                  <Label>Fikradda muuqaalka / Storyboard</Label>
                   <Textarea
                     rows={6}
                     value={dialog.values.script ?? ""}
                     onChange={(e) => set("script", e.target.value)}
-                    placeholder="Usually written by the team member."
                   />
                 </div>
                 <div className="flex flex-col gap-1.5">
-                  <Label>Poster text</Label>
+                  <Label>Qoraalka shaashadda / Codka</Label>
                   <Textarea
                     rows={6}
                     value={dialog.values.posterText ?? ""}
                     onChange={(e) => set("posterText", e.target.value)}
                   />
                 </div>
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label>Caption</Label>
+                <Textarea rows={5} value={dialog.values.caption ?? ""} onChange={(e) => set("caption", e.target.value)} />
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="flex flex-col gap-1.5">
+                  <Label>CTA</Label>
+                  <Input value={dialog.values.cta ?? ""} onChange={(e) => set("cta", e.target.value)} />
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <Label>Hashtags</Label>
+                  <Input value={dialog.values.hashtags ?? ""} onChange={(e) => set("hashtags", e.target.value)} />
+                </div>
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label>Agabka / Xogta loo baahan yahay</Label>
+                <Textarea
+                  rows={2}
+                  value={dialog.values.assetsNeeded ?? ""}
+                  onChange={(e) => set("assetsNeeded", e.target.value)}
+                />
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label>Notes</Label>
+                <Textarea rows={2} value={dialog.values.notes ?? ""} onChange={(e) => set("notes", e.target.value)} />
               </div>
             </div>
           )}
@@ -393,7 +450,7 @@ export function CalendarTab({ event }: { event: EventDetail }) {
         open={importOpen}
         onOpenChange={setImportOpen}
         title="Import content calendar"
-        description="Columns: date, title, content_type, platform, assignee_phone, status, notes, script, poster_text. Dates can be 2026-12-07 or like “7 Dis”. Status can be Qorshe / Sugaya agab / Sugaya xaqiijin."
+        description="Upload your content calendar sheet as-is (Taariikh, Mawduuca, Storyboard, Caption, Hashtags, Xaalad…). Download the template to see every column."
         columns={IMPORT_COLUMNS}
         onDownloadTemplate={downloadContentImportTemplate}
         onPreview={(fd) => previewContentImport(event.id, fd)}

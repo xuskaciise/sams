@@ -47,6 +47,7 @@ import {
   type EventWorkTypeValue,
 } from "@/lib/events";
 import { cn } from "@/lib/utils";
+import { ContentDetails } from "@/components/events/content-details";
 import { completeContentItem, saveContentWriting, setContentItemStatus } from "../actions";
 import type { MyEventDetail } from "../queries";
 
@@ -76,7 +77,14 @@ export function MyEventClient({
     event.contentItems.some((i) => i.assigneeId === membership.id) ? "mine" : "all"
   );
   const [ticking, setTicking] = useState<{ item: Item; workType: EventWorkTypeValue; note: string } | null>(null);
-  const [writing, setWriting] = useState<{ item: Item; script: string; poster: string } | null>(null);
+  const [writing, setWriting] = useState<{
+    item: Item;
+    script: string;
+    poster: string;
+    caption: string;
+    cta: string;
+    hashtags: string;
+  } | null>(null);
   const [busy, setBusy] = useState(false);
 
   const today = new Intl.DateTimeFormat("en-CA", { timeZone }).format(new Date());
@@ -123,7 +131,13 @@ export function MyEventClient({
     if (!writing) return;
     setBusy(true);
     try {
-      await saveContentWriting(writing.item.id, { script: writing.script, posterText: writing.poster });
+      await saveContentWriting(writing.item.id, {
+        script: writing.script,
+        posterText: writing.poster,
+        caption: writing.caption,
+        cta: writing.cta,
+        hashtags: writing.hashtags,
+      });
       toast.success("Saved.");
       setWriting(null);
       router.refresh();
@@ -293,6 +307,9 @@ export function MyEventClient({
                         </button>
                         <div className="min-w-0 flex-1">
                           <p className={cn("font-medium", done && "text-green-900")}>{item.title}</p>
+                          {item.purpose && (
+                            <p className="mt-0.5 text-sm text-muted-foreground">{item.purpose}</p>
+                          )}
                           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
                             {item.contentType && (
                               <span className="rounded-md bg-muted px-1.5 py-0.5 font-medium text-foreground/80">
@@ -318,20 +335,7 @@ export function MyEventClient({
                             </p>
                           )}
                           {item.notes && <p className="mt-1.5 text-xs text-muted-foreground">{item.notes}</p>}
-                          {(item.script || item.posterText) && (
-                            <div className="mt-2 flex flex-wrap gap-2">
-                              {item.script && (
-                                <span className="flex items-center gap-1 rounded-md bg-brand-soft px-2 py-0.5 text-[11px] font-medium text-brand">
-                                  <FileText className="size-3" /> Script ready
-                                </span>
-                              )}
-                              {item.posterText && (
-                                <span className="flex items-center gap-1 rounded-md bg-brand-soft px-2 py-0.5 text-[11px] font-medium text-brand">
-                                  <ImageIcon className="size-3" /> Poster text ready
-                                </span>
-                              )}
-                            </div>
-                          )}
+                          <ContentDetails item={item} />
                         </div>
                         <div className="flex shrink-0 flex-wrap items-center gap-2">
                           {done ? (
@@ -357,11 +361,18 @@ export function MyEventClient({
                             variant="outline"
                             size="sm"
                             onClick={() =>
-                              setWriting({ item, script: item.script ?? "", poster: item.posterText ?? "" })
+                              setWriting({
+                                item,
+                                script: item.script ?? "",
+                                poster: item.posterText ?? "",
+                                caption: item.caption ?? "",
+                                cta: item.cta ?? "",
+                                hashtags: item.hashtags ?? "",
+                              })
                             }
                           >
                             <PenLine className="size-3.5" />
-                            Script / Poster
+                            Qoraalka
                           </Button>
                           {done && (
                             <Button variant="ghost" size="sm" onClick={() => changeStatus(item, "PLANNED")}>
@@ -433,40 +444,69 @@ export function MyEventClient({
       <Dialog open={!!writing} onOpenChange={(o) => !o && setWriting(null)}>
         <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-3xl">
           <DialogHeader>
-            <DialogTitle>Script &amp; poster text</DialogTitle>
+            <DialogTitle>Qoraalka (Storyboard, shaashad, caption)</DialogTitle>
             <DialogDescription>{writing?.item.title}</DialogDescription>
           </DialogHeader>
           {writing && (
-            <div className="grid gap-4 md:grid-cols-2">
-              <div className="flex flex-col gap-1.5">
-                <Label className="flex items-center gap-1.5">
-                  <FileText className="size-4" /> Script
-                </Label>
-                <Textarea
-                  rows={14}
-                  value={writing.script}
-                  onChange={(e) => setWriting({ ...writing, script: e.target.value })}
-                  placeholder={"Muuqaal 1: …\nCodka: …\n\nMuuqaal 2: …"}
-                  className="font-mono text-[13px] leading-relaxed"
-                />
-                <p className="text-right text-[11px] text-muted-foreground">
-                  {writing.script.trim() ? writing.script.trim().split(/\s+/).length : 0} words
-                </p>
+            <div className="grid gap-4">
+              <div className="grid gap-4 md:grid-cols-2">
+                <div className="flex flex-col gap-1.5">
+                  <Label className="flex items-center gap-1.5">
+                    <FileText className="size-4" /> Fikradda muuqaalka / Storyboard
+                  </Label>
+                  <Textarea
+                    rows={10}
+                    value={writing.script}
+                    onChange={(e) => setWriting({ ...writing, script: e.target.value })}
+                    placeholder={"Bilow (0–8 s): …\nDhex (8–24 s): …\nDhammaad: …"}
+                    className="text-[13px] leading-relaxed"
+                  />
+                  <p className="text-right text-[11px] text-muted-foreground">
+                    {writing.script.trim() ? writing.script.trim().split(/\s+/).length : 0} words
+                  </p>
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <Label className="flex items-center gap-1.5">
+                    <ImageIcon className="size-4" /> Qoraalka shaashadda / Codka
+                  </Label>
+                  <Textarea
+                    rows={10}
+                    value={writing.poster}
+                    onChange={(e) => setWriting({ ...writing, poster: e.target.value })}
+                    placeholder={"Shaashad: …\nCod: …"}
+                    className="text-[13px] leading-relaxed"
+                  />
+                  <p className="text-right text-[11px] text-muted-foreground">
+                    {writing.poster.length} characters
+                  </p>
+                </div>
               </div>
               <div className="flex flex-col gap-1.5">
-                <Label className="flex items-center gap-1.5">
-                  <ImageIcon className="size-4" /> Poster text
-                </Label>
+                <Label>Caption</Label>
                 <Textarea
-                  rows={14}
-                  value={writing.poster}
-                  onChange={(e) => setWriting({ ...writing, poster: e.target.value })}
-                  placeholder={"Cinwaan: …\nQoraal hoose: …\nTaariikh & goob: …"}
+                  rows={6}
+                  value={writing.caption}
+                  onChange={(e) => setWriting({ ...writing, caption: e.target.value })}
                   className="text-[13px] leading-relaxed"
                 />
-                <p className="text-right text-[11px] text-muted-foreground">
-                  {writing.poster.length} characters
-                </p>
+              </div>
+              <div className="grid gap-4 md:grid-cols-2">
+                <div className="flex flex-col gap-1.5">
+                  <Label>CTA</Label>
+                  <Textarea
+                    rows={2}
+                    value={writing.cta}
+                    onChange={(e) => setWriting({ ...writing, cta: e.target.value })}
+                  />
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <Label>Hashtags</Label>
+                  <Textarea
+                    rows={2}
+                    value={writing.hashtags}
+                    onChange={(e) => setWriting({ ...writing, hashtags: e.target.value })}
+                  />
+                </div>
               </div>
             </div>
           )}

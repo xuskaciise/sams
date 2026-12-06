@@ -1455,9 +1455,17 @@ model EventContentItem {
   assigneeId    String?            @map("assignee_id")
   status        EventContentStatus @default(PLANNED)
   notes         String?
-  // Written by members from their own view.
-  script        String?
-  posterText    String?            @map("poster_text")
+  // Columns of the team's content-calendar sheet. `script` holds
+  // "Fikradda muuqaalka / Storyboard" and `posterText` holds "Qoraalka
+  // shaashadda / Codka"; those plus caption/cta/hashtags are writable by
+  // members from their own view.
+  purpose       String? // Ujeeddada post-ka
+  script        String? // Fikradda muuqaalka / Storyboard
+  posterText    String?            @map("poster_text") // Qoraalka shaashadda / Codka
+  caption       String?
+  cta           String?
+  hashtags      String?
+  assetsNeeded  String?            @map("assets_needed") // Agabka / Xogta loo baahan yahay
   workType      EventWorkType?     @map("work_type")
   workNote      String?            @map("work_note")
   completedAt   DateTime?          @map("completed_at")

@@ -95,10 +95,15 @@ export function AppShell({ user, children }: AppShellProps) {
   const permissionSet = new Set(user.permissions);
   const isDean = user.roleNames.includes("DEAN");
   const isLecturer = user.roleNames.includes("LECTURER");
+  // Event-team-only accounts see just their events — the generic Dashboard
+  // link would only redirect them to /my-events anyway. (Cosmetic: every
+  // other page is still refused server-side by its own permission check.)
+  const eventOnly =
+    user.roleNames.length > 0 && user.roleNames.every((r) => r === "EVENT_MEMBER");
   const visibleNavItems: NavItem[] = NAV_ITEMS.filter(
     (item) =>
-      !item.permissions ||
-      item.permissions.some((p) => permissionSet.has(p))
+      !(eventOnly && item.href === "/") &&
+      (!item.permissions || item.permissions.some((p) => permissionSet.has(p)))
   ).map((item) => ({
     ...item,
     // DEAN > LECTURER > default — same precedence

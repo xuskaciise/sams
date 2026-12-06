@@ -1435,7 +1435,9 @@ model EventMember {
   eventId     String   @map("event_id")
   userId      String   @map("user_id")
   title       String
-  phoneNumber String   @map("phone_number")
+  // Optional: a member without a phone logs in with a username derived
+  // from their name instead (see addEventMember).
+  phoneNumber String?  @map("phone_number")
   createdAt   DateTime @default(now()) @map("created_at")
 
   event         Event              @relation(fields: [eventId], references: [id], onDelete: Cascade)

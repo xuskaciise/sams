@@ -80,7 +80,7 @@ function mapHeaders(headers: string[]): Map<string, string> {
 async function resolveEvent(eventId: string) {
   const event = await prisma.event.findFirst({
     where: { id: z.string().min(1).parse(eventId), deletedAt: null },
-    include: { members: true },
+    include: { members: { include: { user: { select: { username: true } } } } },
   });
   if (!event) throw new Error("NOT_FOUND");
   return event;
@@ -142,9 +142,12 @@ export async function previewContentImport(
   };
 
   const defaultYear = event.startsAt.getUTCFullYear();
-  const memberByPhone = new Map(
-    event.members.map((m) => [m.phoneNumber.replace(/\D/g, ""), m])
-  );
+  // The "Mas'uul" column may hold a member's phone OR their login username.
+  const memberByLogin = new Map<string, (typeof event.members)[number]>();
+  for (const m of event.members) {
+    if (m.phoneNumber) memberByLogin.set(m.phoneNumber.replace(/\D/g, ""), m);
+    memberByLogin.set(m.user.username.toLowerCase(), m);
+  }
 
   const validations: RowValidation<ContentImportRow>[] = [];
   for (const row of rows) {
@@ -179,8 +182,9 @@ export async function previewContentImport(
     else if (title.length > 300) error = "Title is longer than 300 characters";
     else if (!status) error = `Unknown status "${rawStatus}"`;
     else if (assigneePhone) {
-      const member = memberByPhone.get(assigneePhone.replace(/\D/g, ""));
-      if (!member) error = `No team member with phone ${assigneePhone} — add them to the team first`;
+      const key = /\d/.test(assigneePhone) ? assigneePhone.replace(/\D/g, "") : assigneePhone.toLowerCase();
+      const member = memberByLogin.get(key);
+      if (!member) error = `No team member with phone/username ${assigneePhone} — add them to the team first`;
       else assigneeId = member.id;
     }
 
@@ -328,7 +332,7 @@ export async function exportContentCalendar(
     include: {
       contentItems: {
         orderBy: [{ date: "asc" }, { createdAt: "asc" }],
-        include: { assignee: true },
+        include: { assignee: { include: { user: { select: { username: true } } } } },
       },
     },
   });
@@ -350,7 +354,7 @@ export async function exportContentCalendar(
       hashtags: i.hashtags,
       assetsNeeded: i.assetsNeeded,
       status: EVENT_STATUS_LABEL[i.status],
-      assignee: i.assignee?.phoneNumber ?? null,
+      assignee: i.assignee ? (i.assignee.phoneNumber ?? i.assignee.user.username) : null,
     };
     rows.push(CALENDAR_SHEET_COLUMNS.map((c) => value[c.key] ?? ""));
   }

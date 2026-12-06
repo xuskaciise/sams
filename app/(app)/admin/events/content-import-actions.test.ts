@@ -21,7 +21,10 @@ const event = {
   name: "The FECT Commerce Expo 2027",
   slug: "the-fect-commerce-expo-2027",
   startsAt: new Date("2027-01-07T06:00:00Z"),
-  members: [{ id: "m-1", phoneNumber: "252634001234" }],
+  members: [
+    { id: "m-1", phoneNumber: "252634001234", user: { username: "252634001234" } },
+    { id: "m-2", phoneNumber: null, user: { username: "amoore" } },
+  ],
 };
 
 function sheetFile(rows: string[][]): File {

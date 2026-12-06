@@ -249,7 +249,7 @@ export const CALENDAR_SHEET_COLUMNS = [
   { key: "hashtags", header: "Hashtags" },
   { key: "assetsNeeded", header: "Agabka / Xogta loo baahan yahay" },
   { key: "status", header: "Xaalad" },
-  { key: "assignee", header: "Mas'uul (phone)" },
+  { key: "assignee", header: "Mas'uul (phone / username)" },
 ] as const;
 
 
@@ -283,4 +283,21 @@ export function workTypeFromLabel(label: string | null): EventWorkTypeValue | nu
 // "2× Video · 1× Poster" for a day's deliverables.
 export function deliverablesSummary(list: { type: EventWorkTypeValue; quantity: number }[]): string {
   return list.map((d) => `${d.quantity}× ${EVENT_WORK_TYPE_LABEL[d.type].split(" (")[0]}`).join(" · ");
+}
+
+const NAME_TITLES = new Set(["eng", "dr", "prof", "mr", "mrs", "ms", "sh", "sheikh", "ust", "ustaad"]);
+
+// "Eng. Casanyo" -> "casanyo", "Axsan Boy" -> "axsan". Used as the login of
+// a team member added without a phone number; `taken` makes it unique
+// ("amir" -> "amir2").
+export function usernameFromName(fullName: string, taken: Set<string>): string {
+  const words = fullName
+    .normalize("NFKD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+  const base = words.find((w) => !NAME_TITLES.has(w)) ?? words[0] ?? "member";
+  if (!taken.has(base)) return base;
+  for (let i = 2; ; i++) if (!taken.has(`${base}${i}`)) return `${base}${i}`;
 }

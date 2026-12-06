@@ -145,7 +145,9 @@ export function TeamTab({ event }: { event: EventDetail }) {
             {errors.fullName && <p className="text-xs text-destructive">{errors.fullName}</p>}
           </div>
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="m-phone">Phone number</Label>
+            <Label htmlFor="m-phone">
+              Phone number <span className="font-normal text-muted-foreground">(optional)</span>
+            </Label>
             <Input
               id="m-phone"
               inputMode="tel"
@@ -179,7 +181,8 @@ export function TeamTab({ event }: { event: EventDetail }) {
           </Button>
         </div>
         <p className="mt-3 text-xs text-muted-foreground">
-          They sign in with their phone number and the password{" "}
+          They sign in with their phone number (or, if you leave it empty, a username made from their
+          name — e.g. <span className="font-mono">amoore</span>) and the password{" "}
           <span className="rounded bg-muted px-1.5 py-0.5 font-mono font-semibold text-foreground">
             {EVENT_MEMBER_TEMP_PASSWORD}
           </span>
@@ -192,7 +195,7 @@ export function TeamTab({ event }: { event: EventDetail }) {
           <TableHeader className="bg-muted/40">
             <TableRow>
               <TableHead>Name</TableHead>
-              <TableHead>Phone (login)</TableHead>
+              <TableHead>Login</TableHead>
               <TableHead>Title</TableHead>
               <TableHead>Account</TableHead>
               <TableHead className="w-12" />
@@ -221,7 +224,12 @@ export function TeamTab({ event }: { event: EventDetail }) {
                       <span className="font-medium">{m.user.fullName}</span>
                     </div>
                   </TableCell>
-                  <TableCell className="font-mono text-xs">{m.phoneNumber}</TableCell>
+                  <TableCell>
+                    <span className="font-mono text-xs font-semibold">{m.user.username}</span>
+                    {m.phoneNumber && m.phoneNumber !== m.user.username && (
+                      <span className="block text-xs text-muted-foreground">{m.phoneNumber}</span>
+                    )}
+                  </TableCell>
                   <TableCell>{m.title}</TableCell>
                   <TableCell>
                     {!m.user.isActive ? (

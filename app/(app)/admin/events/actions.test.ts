@@ -17,7 +17,7 @@ const tx = {
 vi.mock("@/lib/db", () => ({
   prisma: {
     event: { findFirst: vi.fn(), findMany: vi.fn(), create: vi.fn(), update: vi.fn() },
-    user: { findUnique: vi.fn(), update: vi.fn() },
+    user: { findUnique: vi.fn(), findMany: vi.fn(), update: vi.fn() },
     role: { findUniqueOrThrow: vi.fn() },
     eventMember: { findUnique: vi.fn(), findFirst: vi.fn(), findMany: vi.fn() },
     eventContentItem: { create: vi.fn(), findFirst: vi.fn(), update: vi.fn() },
@@ -137,6 +137,23 @@ describe("addEventMember", () => {
     expect(tx.eventMember.create).toHaveBeenCalled();
   });
 
+  it("without a phone: creates a NEW account with a name-based username (never links)", async () => {
+    vi.mocked(prisma.user.findMany).mockResolvedValue([{ username: "amoore" }] as never);
+    tx.user.create.mockResolvedValue({ id: "u-am" });
+    tx.userRole.findUnique.mockResolvedValue(null);
+
+    const res = await addEventMember("ev-1", { fullName: "Eng Amoore", phoneNumber: "", title: "Video Editor" });
+
+    expect(res).toEqual({ accountCreated: true, username: "amoore2" });
+    expect(prisma.user.findUnique).not.toHaveBeenCalled();
+    expect(tx.user.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ username: "amoore2", passwordHash: "hash(123)", mustChangePw: true }),
+    });
+    expect(tx.eventMember.create).toHaveBeenCalledWith({
+      data: { eventId: "ev-1", userId: "u-am", title: "Video Editor", phoneNumber: null },
+    });
+  });
+
   it("rejects someone already on the team", async () => {
     vi.mocked(prisma.user.findUnique).mockResolvedValue({ id: "u-old", deletedAt: null } as never);
     vi.mocked(prisma.eventMember.findUnique).mockResolvedValue({ id: "m-1" } as never);
@@ -161,7 +178,7 @@ describe("resetEventMemberPassword", () => {
     eventId: "ev-1",
     phoneNumber: "252634001234",
     event,
-    user: { userRoles: roles.map((name) => ({ role: { name } })) },
+    user: { username: "252634001234", userRoles: roles.map((name) => ({ role: { name } })) },
   });
 
   it("resets an event-only account back to 123 + forced change", async () => {

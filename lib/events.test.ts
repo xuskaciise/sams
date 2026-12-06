@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   contentProgress,
   contentTypeFromFormat,
+  usernameFromName,
   deliverablesSummary,
   platformsFromText,
   workTypeFromLabel,
@@ -120,5 +121,18 @@ describe("deliverable helpers", () => {
   });
   it("summarises a day's pieces", () => {
     expect(deliverablesSummary([{ type: "VIDEO", quantity: 2 }, { type: "POSTER", quantity: 1 }])).toBe("2× Video · 1× Poster");
+  });
+});
+
+describe("usernameFromName", () => {
+  it("uses the first real name word, skipping titles like Eng.", () => {
+    expect(usernameFromName("Eng Amoore", new Set())).toBe("amoore");
+    expect(usernameFromName("Eng.Casanyo", new Set())).toBe("casanyo");
+    expect(usernameFromName("Axsan Boy", new Set())).toBe("axsan");
+    expect(usernameFromName("Abdifitah", new Set())).toBe("abdifitah");
+  });
+  it("never reuses a taken login", () => {
+    expect(usernameFromName("Eng Amir", new Set(["amir"]))).toBe("amir2");
+    expect(usernameFromName("Eng Amir", new Set(["amir", "amir2"]))).toBe("amir3");
   });
 });

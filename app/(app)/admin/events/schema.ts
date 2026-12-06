@@ -39,11 +39,18 @@ export type EventInput = z.infer<typeof eventSchema>;
 
 export const memberSchema = z.object({
   fullName: z.string().trim().min(2, "Name is required").max(120),
+  // Optional — without one the person logs in with a username made from
+  // their name.
   phoneNumber: z
     .string()
     .trim()
     .transform((v) => v.replace(/[\s-]/g, ""))
-    .pipe(z.string().regex(PHONE_NUMBER_PATTERN, "Enter a valid phone number (e.g. 2526XXXXXXXX)")),
+    .pipe(
+      z
+        .string()
+        .regex(PHONE_NUMBER_PATTERN, "Enter a valid phone number (e.g. 2526XXXXXXXX)")
+        .or(z.literal(""))
+    ),
   title: z.string().trim().min(2, "Title is required").max(80),
 });
 export type MemberInput = z.input<typeof memberSchema>;

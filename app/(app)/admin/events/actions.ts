@@ -11,6 +11,7 @@ import {
   EVENT_MEMBER_TEMP_PASSWORD,
   slugifyEventName,
   uniqueSlug,
+  usernameFromName,
   zonedLocalToUtc,
 } from "@/lib/events";
 import {
@@ -173,10 +174,25 @@ export async function addEventMember(
   const admin = await requirePermission("event.manage");
   const data = memberSchema.parse(input);
   const event = await findActiveEvent(eventId);
-  const username = data.phoneNumber;
+  const phone = data.phoneNumber || null;
+
+  // With a phone: the phone IS the username (an existing account with it is
+  // linked). Without: a fresh username from the name, never colliding with
+  // any existing login — so it always creates a new account.
+  let username: string;
+  if (phone) {
+    username = phone;
+  } else {
+    const base = usernameFromName(data.fullName, new Set());
+    const similar = await prisma.user.findMany({
+      where: { username: { startsWith: base, mode: "insensitive" } },
+      select: { username: true },
+    });
+    username = usernameFromName(data.fullName, new Set(similar.map((u) => u.username.toLowerCase())));
+  }
 
   const [existingUser, memberRole] = await Promise.all([
-    prisma.user.findUnique({ where: { username } }),
+    phone ? prisma.user.findUnique({ where: { username } }) : Promise.resolve(null),
     prisma.role.findUniqueOrThrow({ where: { name: "EVENT_MEMBER" } }),
   ]);
 
@@ -213,7 +229,7 @@ export async function addEventMember(
       await tx.userRole.create({ data: { userId: user.id, roleId: memberRole.id } });
     }
     await tx.eventMember.create({
-      data: { eventId, userId: user.id, title: data.title, phoneNumber: username },
+      data: { eventId, userId: user.id, title: data.title, phoneNumber: phone },
     });
     return user.id;
   });
@@ -258,8 +274,8 @@ export async function updateEventMemberTitle(
     action: "EVENT_MEMBER_UPDATED",
     entity: "Event",
     entityId: member.eventId,
-    oldValue: { username: member.phoneNumber, title: member.title },
-    newValue: { username: member.phoneNumber, title },
+    oldValue: { username: member.user.username, title: member.title },
+    newValue: { username: member.user.username, title },
   });
   revalidateEvent(member.eventId, member.event.slug);
 }
@@ -287,7 +303,7 @@ export async function removeEventMember(memberId: string): Promise<void> {
     action: "EVENT_MEMBER_REMOVED",
     entity: "Event",
     entityId: member.eventId,
-    oldValue: { username: member.phoneNumber, fullName: member.user.fullName, title: member.title },
+    oldValue: { username: member.user.username, fullName: member.user.fullName, title: member.title },
   });
   revalidateEvent(member.eventId, member.event.slug);
 }
@@ -322,7 +338,7 @@ export async function resetEventMemberPassword(memberId: string): Promise<void> 
     action: "EVENT_MEMBER_PASSWORD_RESET",
     entity: "User",
     entityId: member.userId,
-    newValue: { username: member.phoneNumber, event: member.event.name },
+    newValue: { username: member.user.username, event: member.event.name },
   });
 }
 

@@ -53,6 +53,16 @@ export function getActionErrorMessage(
     if (error.message === "ALREADY_PUBLISHED") {
       return "This result has already been published.";
     }
+    // Events module
+    const eventMessages: Record<string, string> = {
+      ALREADY_MEMBER: "This person is already on this event's team.",
+      ACCOUNT_DELETED: "An account with this phone number was deleted — use a different number.",
+      NOT_EVENT_ONLY_ACCOUNT:
+        "This account is also used for other parts of SAMS — reset its password from Users instead.",
+      ASSIGNEE_NOT_IN_EVENT: "The assigned person isn't on this event's team.",
+      NOT_EVENT_MEMBER: "You're not on this event's team.",
+    };
+    if (eventMessages[error.message]) return eventMessages[error.message];
   }
   return fallback;
 }

@@ -42,6 +42,19 @@ describe("proxy (session + forced password change gate)", () => {
     expect(prisma.session.findUnique).not.toHaveBeenCalled();
   });
 
+  it("allows a public event landing page (/e/<slug>) through with no session and no DB lookup", async () => {
+    const response = await proxy(makeRequest("/e/tech-week-2026"));
+    expect(response.headers.get("location")).toBeNull();
+    expect(prisma.session.findUnique).not.toHaveBeenCalled();
+  });
+
+  it("does not treat look-alike paths (/events, /e) as public", async () => {
+    for (const path of ["/events", "/e"]) {
+      const response = await proxy(makeRequest(path));
+      expect(response.headers.get("location")).toContain("/login");
+    }
+  });
+
   it("allows /privacy through even for a session that must change its password", async () => {
     const response = await proxy(makeRequest("/privacy", "some-token"));
     expect(response.headers.get("location")).toBeNull();

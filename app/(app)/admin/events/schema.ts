@@ -1,0 +1,64 @@
+import { z } from "zod";
+import { PHONE_NUMBER_PATTERN } from "@/lib/whatsapp-notify";
+import {
+  EVENT_CONTENT_STATUSES,
+  HEX_COLOR_PATTERN,
+  isValidLogoDataUrl,
+} from "@/lib/events";
+
+const optionalText = (max: number) =>
+  z.string().trim().max(max).optional().or(z.literal(""));
+
+const localDateTime = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, "Pick a date and time");
+
+export const eventSchema = z
+  .object({
+    name: z.string().trim().min(2, "Event name is required").max(120),
+    tagline: optionalText(160),
+    description: optionalText(4000),
+    venue: optionalText(160),
+    startsAt: localDateTime,
+    endsAt: localDateTime.optional().or(z.literal("")),
+    primaryColor: z.string().regex(HEX_COLOR_PATTERN, "Use a hex color like #204788"),
+    accentColor: z.string().regex(HEX_COLOR_PATTERN, "Use a hex color like #73E89C"),
+    logo: z
+      .string()
+      .refine((v) => v === "" || isValidLogoDataUrl(v), "Logo must be a PNG/JPG/WEBP/SVG image under 600KB")
+      .optional(),
+    isPublished: z.boolean(),
+  })
+  .refine((d) => !d.endsAt || d.endsAt >= d.startsAt, {
+    message: "The end must be after the start",
+    path: ["endsAt"],
+  });
+export type EventInput = z.infer<typeof eventSchema>;
+
+export const memberSchema = z.object({
+  fullName: z.string().trim().min(2, "Name is required").max(120),
+  phoneNumber: z
+    .string()
+    .trim()
+    .transform((v) => v.replace(/[\s-]/g, ""))
+    .pipe(z.string().regex(PHONE_NUMBER_PATTERN, "Enter a valid phone number (e.g. 2526XXXXXXXX)")),
+  title: z.string().trim().min(2, "Title is required").max(80),
+});
+export type MemberInput = z.input<typeof memberSchema>;
+
+export const memberTitleSchema = z.object({
+  title: z.string().trim().min(2, "Title is required").max(80),
+});
+
+export const contentItemSchema = z.object({
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Pick a date"),
+  title: z.string().trim().min(2, "What should be made this day?").max(300),
+  contentType: optionalText(80),
+  platform: optionalText(120),
+  assigneeId: z.string().optional().or(z.literal("")),
+  status: z.enum(EVENT_CONTENT_STATUSES),
+  notes: optionalText(2000),
+  script: optionalText(20000),
+  posterText: optionalText(10000),
+});
+export type ContentItemInput = z.infer<typeof contentItemSchema>;

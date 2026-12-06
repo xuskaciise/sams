@@ -255,6 +255,19 @@ describe("system role seed grants (DEFAULT_ROLE_GRANTS parity)", () => {
     expect(DEFAULT_ROLE_GRANTS.EXAM_OFFICE).not.toContain("exam.periods.manage");
   });
 
+  it("EVENT_MEMBER holds exactly event.content.own — no academic, admin or event-management access", () => {
+    expect(SYSTEM_ROLES).toContain("EVENT_MEMBER");
+    expect(DEFAULT_ROLE_GRANTS.EVENT_MEMBER).toEqual(["event.content.own"]);
+  });
+
+  it("event.manage is ADMIN-only; no other system role (including STUDENT) gains an Events key", () => {
+    expect(DEFAULT_ROLE_GRANTS.ADMIN).toContain("event.manage");
+    for (const role of ["DEAN", "LECTURER", "STUDENT", "EXAM_OFFICE"] as const) {
+      expect(DEFAULT_ROLE_GRANTS[role]).not.toContain("event.manage");
+      expect(DEFAULT_ROLE_GRANTS[role]).not.toContain("event.content.own");
+    }
+  });
+
   it("SYSTEM_ROLES includes the new EXAM_OFFICE role", () => {
     expect(SYSTEM_ROLES).toContain("EXAM_OFFICE");
   });

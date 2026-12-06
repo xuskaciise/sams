@@ -9786,4 +9786,55 @@ New feature — Student Results Lookup for lecturers (branch
     "email only" holds for transfers, but results have that WhatsApp path
     too.
 
+New feature — Events + Content Calendar + public landing pages (branch
+  `feature/events`): a standalone, NON-academic module. Migration
+  `20261206000000_events` adds `Event` (name, unique `slug`, tagline,
+  description, venue, `startsAt`/`endsAt` stored UTC — the form's
+  datetime-local is read as CAMPUS_TIME_ZONE wall-clock via
+  `lib/events.ts`'s `zonedLocalToUtc`, `primaryColor`/`accentColor` hex,
+  `logo` as an inline data: URL capped at 600KB (no file storage exists;
+  `next.config.ts` raises `serverActions.bodySizeLimit` to 2mb for it),
+  `isPublished`, soft delete), `EventMember` (event+user unique, `title`,
+  `phoneNumber` snapshot) and `EventContentItem` (`date` @db.Date, title,
+  contentType, platform, assignee -> EventMember, `EventContentStatus`
+  PLANNED/AWAITING_ASSETS/AWAITING_CONFIRMATION/DONE shown as Qorshe/
+  Sugaya agab/Sugaya xaqiijin/La dhammeeyay, notes, `script`,
+  `posterText`, and the completion record `workType`/`workNote`/
+  `completedAt`/`completedById`). Seeds a new `EVENT_MEMBER` system role
+  and two keys (category "Events"): `event.manage` (ADMIN) and
+  `event.content.own` (EVENT_MEMBER only — no academic access at all).
+  - **Admin** (`/admin/events`, `/admin/events/[eventId]` tabs Details &
+    branding | Team | Content calendar): create/edit/soft-delete events
+    with color pickers + presets, logo upload and a live preview. Team:
+    name + phone + title -> `addEventMember` creates a login with
+    username = phone, password **"123"** (`EVENT_MEMBER_TEMP_PASSWORD`,
+    hashed before the transaction), `mustChangePw: true`, EVENT_MEMBER
+    role; if that phone is already a username the existing account is
+    LINKED instead (password untouched). Removing the last membership
+    drops the role; `resetEventMemberPassword` (back to "123") refuses any
+    account holding a role other than EVENT_MEMBER (NOT_EVENT_ONLY_ACCOUNT)
+    so event admins can never reset staff/lecturer/student passwords.
+    Calendar: per-day CRUD (assignee must be in the same event) and an
+    Excel import (`content-import-actions.ts`, shared BulkImportDialog;
+    columns date/title/content_type/platform/assignee_phone/status/notes/
+    script/poster_text; dates as ISO, Excel m/d/yy, or "7 Dis"; dedup on
+    date+title). Audited EVENT_* actions + BULK_IMPORT.
+  - **Members** (`/my-events`, `/my-events/[eventId]`, landing `/`
+    redirects event-only users here): branded workspace, "Kayga/Dhammaan"
+    toggle, today highlighted ("Maanta"); tick a day -> pick what was made
+    (Video/Poster/Reel/…) + note; status picker; Script / Poster text
+    editor. Every action's lookup requires `event.members.some({userId})`
+    (non-member item = NOT_FOUND).
+  - **Public landing page** `/e/[slug]` (outside the app shell; `proxy.ts`
+    `isAlwaysPublic` exempts the `/e/` prefix only): hero in the event's
+    colors + logo, live countdown, date/time/venue, about, team (names +
+    titles only), and the content timeline ("Out now"/"Coming soon") —
+    never phone numbers, scripts, poster drafts or notes. Only published,
+    non-deleted events render.
+  - Tests: `lib/events.test.ts`, `admin/events/actions.test.ts`,
+    `my-events/actions.test.ts`, new proxy + permission pins. Full suite
+    1322 passing. Verified end-to-end in a real browser (create event with
+    logo, add 2 members, import a 6-row sheet, member first login + forced
+    change, tick + script, landing page desktop + mobile).
+
 Update this section whenever a phase is completed.

@@ -24,6 +24,8 @@ import {
   FileSearch,
   UserSearch,
   RotateCcw,
+  PartyPopper,
+  Sparkles,
   type LucideIcon,
 } from "lucide-react";
 import type { PermissionKey } from "@/lib/permissions";
@@ -339,5 +341,20 @@ export const NAV_ITEMS: NavItem[] = [
     section: "Exams",
     icon: FileSearch,
     permissions: ["exam.records.view"],
+  },
+  // Events + content calendar — standalone, non-academic module.
+  {
+    label: "Events",
+    href: "/admin/events",
+    section: "Events",
+    icon: PartyPopper,
+    permissions: ["event.manage"],
+  },
+  {
+    label: "My Events",
+    href: "/my-events",
+    section: "Events",
+    icon: Sparkles,
+    permissions: ["event.content.own"],
   },
 ];

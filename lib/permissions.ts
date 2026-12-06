@@ -14,6 +14,7 @@ export const PERMISSION_CATEGORIES = [
   "Reports",
   "Timetable",
   "Integrations",
+  "Events",
 ] as const;
 
 export type PermissionCategory = (typeof PERMISSION_CATEGORIES)[number];
@@ -345,6 +346,20 @@ export const PERMISSIONS = [
     description: "Send an ad-hoc WhatsApp notification using a manual template",
     category: "Integrations",
   },
+  // Events + content calendar (standalone, non-academic module).
+  // event.manage: create events, branding, team, calendar — ADMIN.
+  // event.content.own: work on the calendar of events the user is a
+  // member of (membership is checked in every action) — EVENT_MEMBER.
+  {
+    key: "event.manage",
+    description: "Create events, set branding, manage the team and the content calendar",
+    category: "Events",
+  },
+  {
+    key: "event.content.own",
+    description: "Work on the content calendar of events you belong to",
+    category: "Events",
+  },
 ] as const satisfies readonly PermissionDef[];
 
 export type PermissionKey = (typeof PERMISSIONS)[number]["key"];
@@ -357,6 +372,7 @@ export const SYSTEM_ROLES = [
   "LECTURER",
   "STUDENT",
   "EXAM_OFFICE",
+  "EVENT_MEMBER",
 ] as const;
 export type SystemRoleName = (typeof SYSTEM_ROLES)[number];
 
@@ -394,6 +410,7 @@ export const DEFAULT_ROLE_GRANTS: Record<SystemRoleName, PermissionKey[]> = {
     "notification.send.manual",
     "workload.import",
     "timetable.generate",
+    "event.manage",
   ],
   DEAN: [
     "ownership.transfer",
@@ -425,6 +442,7 @@ export const DEFAULT_ROLE_GRANTS: Record<SystemRoleName, PermissionKey[]> = {
   ],
   STUDENT: ["results.view.own", "dailylog.view.own", "timetable.view.own"],
   EXAM_OFFICE: ["exam.records.view"],
+  EVENT_MEMBER: ["event.content.own"],
 };
 
 export const SYSTEM_ROLE_DESCRIPTIONS: Record<SystemRoleName, string> = {
@@ -436,4 +454,6 @@ export const SYSTEM_ROLE_DESCRIPTIONS: Record<SystemRoleName, string> = {
   STUDENT: "Views own published results only.",
   EXAM_OFFICE:
     "Read-only, university-wide view of missed/special exam registrations — no write access anywhere in SAMS.",
+  EVENT_MEMBER:
+    "Works on an event: ticks off content-calendar days and writes scripts / poster text for events they belong to.",
 };

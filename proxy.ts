@@ -13,6 +13,13 @@ const PUBLIC_PATHS = new Set(["/login"]);
 // session (and even mid forced-password-change). No DB lookup needed.
 const ALWAYS_PUBLIC_PATHS = new Set(["/privacy"]);
 
+// Public prefixes — every event's landing page (/e/<slug>) is meant to be
+// shared with anyone. The page itself only renders published events and
+// never exposes phone numbers, scripts or notes.
+export function isAlwaysPublic(pathname: string): boolean {
+  return ALWAYS_PUBLIC_PATHS.has(pathname) || pathname.startsWith("/e/");
+}
+
 // Redirect to /login, clearing whatever session cookie the browser sent —
 // used both for "never had a valid session" and "session just expired"
 // (idle timeout or otherwise), so a stale cookie never lingers past the
@@ -28,7 +35,7 @@ function redirectToLogin(request: NextRequest, reason?: string) {
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  if (ALWAYS_PUBLIC_PATHS.has(pathname)) {
+  if (isAlwaysPublic(pathname)) {
     return NextResponse.next();
   }
 

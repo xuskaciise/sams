@@ -70,6 +70,9 @@ export default async function DashboardPage() {
   if (roleNames.includes("EXAM_OFFICE")) {
     redirect("/exam-office");
   }
+  if (ctx.permissions.has("event.content.own")) {
+    redirect("/my-events");
+  }
 
   // Custom-role-only user: nothing role-specific to show.
   return (

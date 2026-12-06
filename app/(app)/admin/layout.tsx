@@ -30,6 +30,7 @@ const ADMIN_SECTION_PERMISSIONS: PermissionKey[] = [
   "timetable.generate",
   "exam.periods.manage",
   "exam.records.manage",
+  "event.manage",
 ];
 
 export default async function AdminLayout({

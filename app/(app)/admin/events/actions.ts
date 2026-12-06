@@ -1,0 +1,436 @@
+"use server";
+
+import argon2 from "argon2";
+import { revalidatePath } from "next/cache";
+import { prisma } from "@/lib/db";
+import { requirePermission } from "@/lib/auth";
+import { audit } from "@/lib/audit";
+import { invalidateUserPermissions } from "@/lib/permission-cache";
+import { CAMPUS_TIME_ZONE } from "@/lib/timetable-now";
+import {
+  EVENT_MEMBER_TEMP_PASSWORD,
+  slugifyEventName,
+  uniqueSlug,
+  zonedLocalToUtc,
+} from "@/lib/events";
+import {
+  contentItemSchema,
+  eventSchema,
+  memberSchema,
+  memberTitleSchema,
+  type ContentItemInput,
+  type EventInput,
+  type MemberInput,
+} from "./schema";
+
+function revalidateEvent(eventId?: string, slug?: string) {
+  revalidatePath("/admin/events");
+  if (eventId) revalidatePath(`/admin/events/${eventId}`);
+  revalidatePath("/my-events");
+  if (eventId) revalidatePath(`/my-events/${eventId}`);
+  if (slug) revalidatePath(`/e/${slug}`);
+}
+
+function blankToNull(value: string | undefined | null): string | null {
+  const v = value?.trim();
+  return v ? v : null;
+}
+
+function toEventData(data: EventInput) {
+  const startsAt = zonedLocalToUtc(data.startsAt, CAMPUS_TIME_ZONE);
+  const endsAt = data.endsAt ? zonedLocalToUtc(data.endsAt, CAMPUS_TIME_ZONE) : null;
+  if (!startsAt) throw new Error("INVALID_DATE");
+  return {
+    name: data.name.trim(),
+    tagline: blankToNull(data.tagline),
+    description: blankToNull(data.description),
+    venue: blankToNull(data.venue),
+    startsAt,
+    endsAt,
+    primaryColor: data.primaryColor.toUpperCase(),
+    accentColor: data.accentColor.toUpperCase(),
+    isPublished: data.isPublished,
+  };
+}
+
+async function findActiveEvent(eventId: string) {
+  const event = await prisma.event.findFirst({
+    where: { id: eventId, deletedAt: null },
+  });
+  if (!event) throw new Error("NOT_FOUND");
+  return event;
+}
+
+// ---------------------------------------------------------------------------
+// Event
+// ---------------------------------------------------------------------------
+
+export async function createEvent(input: EventInput): Promise<{ id: string }> {
+  const user = await requirePermission("event.manage");
+  const data = eventSchema.parse(input);
+
+  const base = slugifyEventName(data.name);
+  const taken = await prisma.event.findMany({
+    where: { slug: { startsWith: base || "event" } },
+    select: { slug: true },
+  });
+  const slug = uniqueSlug(base, new Set(taken.map((t) => t.slug)));
+
+  const event = await prisma.event.create({
+    data: {
+      ...toEventData(data),
+      logo: data.logo || null,
+      slug,
+      createdById: user.id,
+    },
+  });
+
+  await audit({
+    userId: user.id,
+    action: "EVENT_CREATED",
+    entity: "Event",
+    entityId: event.id,
+    newValue: { name: event.name, slug, startsAt: event.startsAt.toISOString() },
+  });
+  revalidateEvent(event.id, slug);
+  return { id: event.id };
+}
+
+// `logo`: undefined = keep the current logo, "" = remove it, a data URL =
+// replace it.
+export async function updateEvent(eventId: string, input: EventInput): Promise<void> {
+  const user = await requirePermission("event.manage");
+  const data = eventSchema.parse(input);
+  const before = await findActiveEvent(eventId);
+
+  const after = await prisma.event.update({
+    where: { id: eventId },
+    data: {
+      ...toEventData(data),
+      ...(data.logo === undefined ? {} : { logo: data.logo || null }),
+    },
+  });
+
+  await audit({
+    userId: user.id,
+    action: "EVENT_UPDATED",
+    entity: "Event",
+    entityId: eventId,
+    oldValue: {
+      name: before.name,
+      startsAt: before.startsAt.toISOString(),
+      primaryColor: before.primaryColor,
+      accentColor: before.accentColor,
+      isPublished: before.isPublished,
+    },
+    newValue: {
+      name: after.name,
+      startsAt: after.startsAt.toISOString(),
+      primaryColor: after.primaryColor,
+      accentColor: after.accentColor,
+      isPublished: after.isPublished,
+      logoChanged: data.logo !== undefined,
+    },
+  });
+  revalidateEvent(eventId, after.slug);
+}
+
+// Soft delete — the landing page and member views stop showing it at once.
+export async function deleteEvent(eventId: string): Promise<void> {
+  const user = await requirePermission("event.manage");
+  const event = await findActiveEvent(eventId);
+  await prisma.event.update({
+    where: { id: eventId },
+    data: { deletedAt: new Date(), isPublished: false },
+  });
+  await audit({
+    userId: user.id,
+    action: "EVENT_DELETED",
+    entity: "Event",
+    entityId: eventId,
+    oldValue: { name: event.name, slug: event.slug },
+  });
+  revalidateEvent(eventId, event.slug);
+}
+
+// ---------------------------------------------------------------------------
+// Team
+// ---------------------------------------------------------------------------
+
+export interface AddMemberResult {
+  // true = a brand-new login was created (username = phone, password "123");
+  // false = an existing account with that phone number was linked, and its
+  // password was left untouched.
+  accountCreated: boolean;
+  username: string;
+}
+
+export async function addEventMember(
+  eventId: string,
+  input: MemberInput
+): Promise<AddMemberResult> {
+  const admin = await requirePermission("event.manage");
+  const data = memberSchema.parse(input);
+  const event = await findActiveEvent(eventId);
+  const username = data.phoneNumber;
+
+  const [existingUser, memberRole] = await Promise.all([
+    prisma.user.findUnique({ where: { username } }),
+    prisma.role.findUniqueOrThrow({ where: { name: "EVENT_MEMBER" } }),
+  ]);
+
+  if (existingUser?.deletedAt) throw new Error("ACCOUNT_DELETED");
+
+  if (existingUser) {
+    const already = await prisma.eventMember.findUnique({
+      where: { eventId_userId: { eventId, userId: existingUser.id } },
+    });
+    if (already) throw new Error("ALREADY_MEMBER");
+  }
+
+  // Hash before the transaction — argon2id is deliberately slow.
+  const passwordHash = existingUser
+    ? null
+    : await argon2.hash(EVENT_MEMBER_TEMP_PASSWORD, { type: argon2.argon2id });
+
+  const userId = await prisma.$transaction(async (tx) => {
+    const user =
+      existingUser ??
+      (await tx.user.create({
+        data: {
+          username,
+          email: null,
+          fullName: data.fullName,
+          passwordHash: passwordHash!,
+          mustChangePw: true,
+        },
+      }));
+    const hasRole = await tx.userRole.findUnique({
+      where: { userId_roleId: { userId: user.id, roleId: memberRole.id } },
+    });
+    if (!hasRole) {
+      await tx.userRole.create({ data: { userId: user.id, roleId: memberRole.id } });
+    }
+    await tx.eventMember.create({
+      data: { eventId, userId: user.id, title: data.title, phoneNumber: username },
+    });
+    return user.id;
+  });
+
+  invalidateUserPermissions(userId);
+  await audit({
+    userId: admin.id,
+    action: "EVENT_MEMBER_ADDED",
+    entity: "Event",
+    entityId: eventId,
+    newValue: {
+      event: event.name,
+      fullName: existingUser?.fullName ?? data.fullName,
+      username,
+      title: data.title,
+      accountCreated: !existingUser,
+    },
+  });
+  revalidateEvent(eventId, event.slug);
+  return { accountCreated: !existingUser, username };
+}
+
+async function findMember(memberId: string) {
+  const member = await prisma.eventMember.findFirst({
+    where: { id: memberId, event: { deletedAt: null } },
+    include: { event: true, user: { include: { userRoles: { include: { role: true } } } } },
+  });
+  if (!member) throw new Error("NOT_FOUND");
+  return member;
+}
+
+export async function updateEventMemberTitle(
+  memberId: string,
+  input: { title: string }
+): Promise<void> {
+  const admin = await requirePermission("event.manage");
+  const { title } = memberTitleSchema.parse(input);
+  const member = await findMember(memberId);
+  await prisma.eventMember.update({ where: { id: memberId }, data: { title } });
+  await audit({
+    userId: admin.id,
+    action: "EVENT_MEMBER_UPDATED",
+    entity: "Event",
+    entityId: member.eventId,
+    oldValue: { username: member.phoneNumber, title: member.title },
+    newValue: { username: member.phoneNumber, title },
+  });
+  revalidateEvent(member.eventId, member.event.slug);
+}
+
+// Removes the membership (their calendar assignments become unassigned).
+// The EVENT_MEMBER role is dropped once they belong to no event at all; the
+// login itself is kept (it may have other roles, or be re-added later).
+export async function removeEventMember(memberId: string): Promise<void> {
+  const admin = await requirePermission("event.manage");
+  const member = await findMember(memberId);
+
+  await prisma.$transaction(async (tx) => {
+    await tx.eventMember.delete({ where: { id: memberId } });
+    const remaining = await tx.eventMember.count({ where: { userId: member.userId } });
+    if (remaining === 0) {
+      await tx.userRole.deleteMany({
+        where: { userId: member.userId, role: { name: "EVENT_MEMBER" } },
+      });
+    }
+  });
+
+  invalidateUserPermissions(member.userId);
+  await audit({
+    userId: admin.id,
+    action: "EVENT_MEMBER_REMOVED",
+    entity: "Event",
+    entityId: member.eventId,
+    oldValue: { username: member.phoneNumber, fullName: member.user.fullName, title: member.title },
+  });
+  revalidateEvent(member.eventId, member.event.slug);
+}
+
+// Back to "123" + forced change. Only for logins that are PURELY event
+// members — an event admin must never be able to reset the password of a
+// staff/lecturer/student account just because it was added to an event
+// (that's Admin -> Users / Lecturer / Student Accounts' job).
+export async function resetEventMemberPassword(memberId: string): Promise<void> {
+  const admin = await requirePermission("event.manage");
+  const member = await findMember(memberId);
+  const roleNames = member.user.userRoles.map((ur) => ur.role.name);
+  if (roleNames.some((r) => r !== "EVENT_MEMBER")) {
+    throw new Error("NOT_EVENT_ONLY_ACCOUNT");
+  }
+
+  const passwordHash = await argon2.hash(EVENT_MEMBER_TEMP_PASSWORD, {
+    type: argon2.argon2id,
+  });
+  await prisma.user.update({
+    where: { id: member.userId },
+    data: {
+      passwordHash,
+      mustChangePw: true,
+      failedLogins: 0,
+      lockedUntil: null,
+      pendingCredential: null,
+    },
+  });
+  await audit({
+    userId: admin.id,
+    action: "EVENT_MEMBER_PASSWORD_RESET",
+    entity: "User",
+    entityId: member.userId,
+    newValue: { username: member.phoneNumber, event: member.event.name },
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Content calendar
+// ---------------------------------------------------------------------------
+
+async function assertAssigneeInEvent(eventId: string, assigneeId: string | null) {
+  if (!assigneeId) return;
+  const ok = await prisma.eventMember.findFirst({ where: { id: assigneeId, eventId } });
+  if (!ok) throw new Error("ASSIGNEE_NOT_IN_EVENT");
+}
+
+function toItemData(data: ContentItemInput) {
+  return {
+    date: new Date(`${data.date}T00:00:00.000Z`),
+    title: data.title.trim(),
+    contentType: blankToNull(data.contentType),
+    platform: blankToNull(data.platform),
+    assigneeId: blankToNull(data.assigneeId),
+    status: data.status,
+    notes: blankToNull(data.notes),
+    script: blankToNull(data.script),
+    posterText: blankToNull(data.posterText),
+  };
+}
+
+// Completion bookkeeping follows the status: moving an item to DONE from
+// the admin side stamps it as completed by that admin; moving it away from
+// DONE clears the stamp.
+function completionFor(
+  status: ContentItemInput["status"],
+  previous: { status: string; completedAt: Date | null; completedById: string | null } | null,
+  userId: string
+) {
+  if (status !== "DONE") return { completedAt: null, completedById: null };
+  if (previous?.status === "DONE") {
+    return { completedAt: previous.completedAt, completedById: previous.completedById };
+  }
+  return { completedAt: new Date(), completedById: userId };
+}
+
+export async function createContentItem(
+  eventId: string,
+  input: ContentItemInput
+): Promise<{ id: string }> {
+  const user = await requirePermission("event.manage");
+  const data = contentItemSchema.parse(input);
+  const event = await findActiveEvent(eventId);
+  const itemData = toItemData(data);
+  await assertAssigneeInEvent(eventId, itemData.assigneeId);
+
+  const item = await prisma.eventContentItem.create({
+    data: { ...itemData, ...completionFor(data.status, null, user.id), eventId },
+  });
+  await audit({
+    userId: user.id,
+    action: "EVENT_CONTENT_CREATED",
+    entity: "Event",
+    entityId: eventId,
+    newValue: { itemId: item.id, date: data.date, title: item.title },
+  });
+  revalidateEvent(eventId, event.slug);
+  return { id: item.id };
+}
+
+export async function updateContentItem(
+  itemId: string,
+  input: ContentItemInput
+): Promise<void> {
+  const user = await requirePermission("event.manage");
+  const data = contentItemSchema.parse(input);
+  const before = await prisma.eventContentItem.findFirst({
+    where: { id: itemId, event: { deletedAt: null } },
+    include: { event: true },
+  });
+  if (!before) throw new Error("NOT_FOUND");
+  const itemData = toItemData(data);
+  await assertAssigneeInEvent(before.eventId, itemData.assigneeId);
+
+  await prisma.eventContentItem.update({
+    where: { id: itemId },
+    data: { ...itemData, ...completionFor(data.status, before, user.id) },
+  });
+  await audit({
+    userId: user.id,
+    action: "EVENT_CONTENT_UPDATED",
+    entity: "Event",
+    entityId: before.eventId,
+    oldValue: { itemId, title: before.title, status: before.status },
+    newValue: { itemId, title: itemData.title, status: itemData.status },
+  });
+  revalidateEvent(before.eventId, before.event.slug);
+}
+
+export async function deleteContentItem(itemId: string): Promise<void> {
+  const user = await requirePermission("event.manage");
+  const item = await prisma.eventContentItem.findFirst({
+    where: { id: itemId, event: { deletedAt: null } },
+    include: { event: true },
+  });
+  if (!item) throw new Error("NOT_FOUND");
+  await prisma.eventContentItem.delete({ where: { id: itemId } });
+  await audit({
+    userId: user.id,
+    action: "EVENT_CONTENT_DELETED",
+    entity: "Event",
+    entityId: item.eventId,
+    oldValue: { itemId, date: item.date.toISOString().slice(0, 10), title: item.title },
+  });
+  revalidateEvent(item.eventId, item.event.slug);
+}

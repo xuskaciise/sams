@@ -9,7 +9,11 @@ import { invalidateUserPermissions } from "@/lib/permission-cache";
 import { CAMPUS_TIME_ZONE } from "@/lib/timetable-now";
 import {
   EVENT_MEMBER_TEMP_PASSWORD,
+  isCoordinatorTitle,
+  isoDay,
+  planAutoAssign,
   slugifyEventName,
+  type AutoAssignPlan,
   uniqueSlug,
   usernameFromName,
   zonedLocalToUtc,
@@ -229,7 +233,13 @@ export async function addEventMember(
       await tx.userRole.create({ data: { userId: user.id, roleId: memberRole.id } });
     }
     await tx.eventMember.create({
-      data: { eventId, userId: user.id, title: data.title, phoneNumber: phone },
+      data: {
+        eventId,
+        userId: user.id,
+        title: data.title,
+        phoneNumber: phone,
+        isCoordinator: isCoordinatorTitle(data.title),
+      },
     });
     return user.id;
   });
@@ -502,4 +512,128 @@ export async function deleteContentItem(itemId: string): Promise<void> {
     oldValue: { itemId, date: item.date.toISOString().slice(0, 10), title: item.title },
   });
   revalidateEvent(item.eventId, item.event.slug);
+}
+
+// Coordinators see the team report on their own event page.
+export async function setEventMemberCoordinator(memberId: string, isCoordinator: boolean): Promise<void> {
+  const admin = await requirePermission("event.manage");
+  const member = await findMember(memberId);
+  await prisma.eventMember.update({ where: { id: memberId }, data: { isCoordinator } });
+  await audit({
+    userId: admin.id,
+    action: "EVENT_MEMBER_UPDATED",
+    entity: "Event",
+    entityId: member.eventId,
+    oldValue: { username: member.user.username, isCoordinator: member.isCoordinator },
+    newValue: { username: member.user.username, isCoordinator },
+  });
+  revalidateEvent(member.eventId, member.event.slug);
+}
+
+// ---------------------------------------------------------------------------
+// Auto-assign by title
+// ---------------------------------------------------------------------------
+
+async function loadAutoAssignInput(eventId: string) {
+  const event = await findActiveEvent(eventId);
+  const [members, items] = await Promise.all([
+    prisma.eventMember.findMany({
+      where: { eventId },
+      orderBy: { createdAt: "asc" },
+      include: { user: { select: { fullName: true } } },
+    }),
+    prisma.eventContentItem.findMany({
+      where: { eventId },
+      include: { deliverables: true },
+    }),
+  ]);
+  return {
+    event,
+    members,
+    planInput: {
+      members: members.map((m) => ({ id: m.id, title: m.title, isCoordinator: m.isCoordinator })),
+      items: items.map((i) => ({
+        id: i.id,
+        date: isoDay(i.date),
+        status: i.status,
+        assigneeId: i.assigneeId,
+        platform: i.platform,
+        deliverables: i.deliverables.map((d) => ({
+          id: d.id,
+          type: d.type,
+          quantity: d.quantity,
+          platforms: d.platforms,
+          assigneeId: d.assigneeId,
+          done: !!d.doneAt,
+          sortOrder: d.sortOrder,
+        })),
+      })),
+    },
+  };
+}
+
+export interface AutoAssignPreview {
+  addedPieces: number;
+  assignedPieces: number;
+  assignedLeads: number;
+  unassignable: number;
+  perMember: { memberId: string; name: string; title: string; openPieces: number }[];
+}
+
+function summarize(plan: AutoAssignPlan, members: { id: string; title: string; user: { fullName: string } }[]): AutoAssignPreview {
+  return {
+    addedPieces: plan.newDeliverables.length,
+    assignedPieces: plan.deliverableAssignments.length + plan.newDeliverables.filter((d) => d.assigneeId).length,
+    assignedLeads: plan.leadAssignments.length,
+    unassignable: plan.unassignable,
+    perMember: members.map((m) => ({
+      memberId: m.id,
+      name: m.user.fullName,
+      title: m.title,
+      openPieces: plan.load[m.id] ?? 0,
+    })),
+  };
+}
+
+export async function previewAutoAssign(eventId: string, overwrite: boolean): Promise<AutoAssignPreview> {
+  await requirePermission("event.manage");
+  const { members, planInput } = await loadAutoAssignInput(eventId);
+  if (members.length === 0) throw new Error("NO_TEAM");
+  return summarize(planAutoAssign(planInput.items, planInput.members, { overwrite }), members);
+}
+
+export async function autoAssignEventContent(eventId: string, overwrite: boolean): Promise<AutoAssignPreview> {
+  const admin = await requirePermission("event.manage");
+  const { event, members, planInput } = await loadAutoAssignInput(eventId);
+  if (members.length === 0) throw new Error("NO_TEAM");
+  const plan = planAutoAssign(planInput.items, planInput.members, { overwrite });
+
+  await prisma.$transaction([
+    ...plan.deliverableAssignments.map((a) =>
+      prisma.eventDeliverable.update({ where: { id: a.id }, data: { assigneeId: a.assigneeId } })
+    ),
+    ...plan.leadAssignments.map((a) =>
+      prisma.eventContentItem.update({ where: { id: a.itemId }, data: { assigneeId: a.assigneeId } })
+    ),
+    ...(plan.newDeliverables.length
+      ? [prisma.eventDeliverable.createMany({ data: plan.newDeliverables })]
+      : []),
+  ]);
+
+  const result = summarize(plan, members);
+  await audit({
+    userId: admin.id,
+    action: "EVENT_CONTENT_AUTO_ASSIGNED",
+    entity: "Event",
+    entityId: eventId,
+    newValue: {
+      event: event.name,
+      overwrite,
+      addedPieces: result.addedPieces,
+      assignedPieces: result.assignedPieces,
+      assignedLeads: result.assignedLeads,
+    },
+  });
+  revalidateEvent(eventId, event.slug);
+  return result;
 }

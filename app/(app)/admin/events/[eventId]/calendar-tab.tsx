@@ -49,6 +49,7 @@ import { downloadBase64 } from "@/lib/download";
 import { ContentDetails } from "@/components/events/content-details";
 import { DeliverableList, DeliverablesEditor, type DeliverableDraft } from "@/components/events/deliverables";
 import { createContentItem, deleteContentItem, updateContentItem } from "../actions";
+import { AutoAssignButton } from "./auto-assign-dialog";
 import {
   confirmContentImport,
   downloadContentImportTemplate,
@@ -205,7 +206,7 @@ export function CalendarTab({ event }: { event: EventDetail }) {
             </button>
           ))}
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button
             variant="outline"
             disabled={event.contentItems.length === 0}
@@ -221,6 +222,10 @@ export function CalendarTab({ event }: { event: EventDetail }) {
             <Download className="size-4" />
             Export Excel
           </Button>
+          <AutoAssignButton
+            eventId={event.id}
+            disabled={event.contentItems.length === 0 || event.members.length === 0}
+          />
           <Button variant="outline" onClick={() => setImportOpen(true)}>
             <FileSpreadsheet className="size-4" />
             Import Excel

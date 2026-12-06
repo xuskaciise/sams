@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { KeyRound, Loader2, MoreHorizontal, Pencil, Trash2, UserPlus } from "lucide-react";
+import { Crown, KeyRound, Loader2, MoreHorizontal, Pencil, Trash2, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -37,6 +37,7 @@ import {
   removeEventMember,
   resetEventMemberPassword,
   updateEventMemberTitle,
+  setEventMemberCoordinator,
 } from "../actions";
 import { memberSchema } from "../schema";
 import type { EventDetail } from "../queries";
@@ -85,6 +86,16 @@ export function TeamTab({ event }: { event: EventDetail }) {
       toast.error(getActionErrorMessage(error, "Could not add this person."));
     } finally {
       setAdding(false);
+    }
+  }
+
+  async function toggleCoordinator(memberId: string, value: boolean) {
+    try {
+      await setEventMemberCoordinator(memberId, value);
+      toast.success(value ? "Now a coordinator — they can see the team report." : "No longer a coordinator.");
+      router.refresh();
+    } catch (error) {
+      toast.error(getActionErrorMessage(error, "Could not update."));
     }
   }
 
@@ -230,7 +241,14 @@ export function TeamTab({ event }: { event: EventDetail }) {
                       <span className="block text-xs text-muted-foreground">{m.phoneNumber}</span>
                     )}
                   </TableCell>
-                  <TableCell>{m.title}</TableCell>
+                  <TableCell>
+                    {m.title}
+                    {m.isCoordinator && (
+                      <Badge variant="outline" className="ml-2 gap-1 border-amber-300 text-amber-800">
+                        <Crown className="size-3" /> Coordinator
+                      </Badge>
+                    )}
+                  </TableCell>
                   <TableCell>
                     {!m.user.isActive ? (
                       <Badge variant="outline">Deactivated</Badge>
@@ -250,6 +268,10 @@ export function TeamTab({ event }: { event: EventDetail }) {
                         <DropdownMenuItem onClick={() => setEditing({ id: m.id, title: m.title })}>
                           <Pencil className="size-4" />
                           Edit title
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => toggleCoordinator(m.id, !m.isCoordinator)}>
+                          <Crown className="size-4" />
+                          {m.isCoordinator ? "Remove coordinator" : "Make coordinator (sees the report)"}
                         </DropdownMenuItem>
                         {eventOnly && (
                           <DropdownMenuItem onClick={() => reset(m.id, m.user.fullName)}>

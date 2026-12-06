@@ -301,3 +301,281 @@ export function usernameFromName(fullName: string, taken: Set<string>): string {
   if (!taken.has(base)) return base;
   for (let i = 2; ; i++) if (!taken.has(`${base}${i}`)) return `${base}${i}`;
 }
+
+// ---------------------------------------------------------------------------
+// Auto-assign by title
+// ---------------------------------------------------------------------------
+
+export type MemberSkill = "VIDEO" | "DESIGN" | "TIKTOK" | "COORDINATOR";
+
+// What a team member can make, read from their free-text title
+// ("Video Editor & Graphic Designer" -> VIDEO + DESIGN).
+export function skillsFromTitle(title: string): Set<MemberSkill> {
+  const t = title.toLowerCase();
+  const skills = new Set<MemberSkill>();
+  if (/video|edit|muuqaal|videograph|camera|film/.test(t)) skills.add("VIDEO");
+  if (/graphic|design|poster|naqshad/.test(t)) skills.add("DESIGN");
+  if (/tiktok|reel|social|creative|content creator/.test(t)) skills.add("TIKTOK");
+  if (isCoordinatorTitle(t)) skills.add("COORDINATOR");
+  return skills;
+}
+
+// "Media Coordinator", "Program Cordinator" (common spelling), "Co-ordinator".
+export function isCoordinatorTitle(title: string): boolean {
+  return /co-?o?rdinat/i.test(title);
+}
+
+// Every calendar day is expected to produce at least these.
+export const REQUIRED_DAILY_WORK: EventWorkTypeValue[] = ["VIDEO", "POSTER"];
+
+export interface AutoAssignMember {
+  id: string;
+  title: string;
+  isCoordinator: boolean;
+}
+
+export interface AutoAssignItem {
+  id: string;
+  date: string; // YYYY-MM-DD, for ordering
+  status: EventContentStatusValue;
+  assigneeId: string | null;
+  platform: string | null;
+  deliverables: {
+    id: string;
+    type: EventWorkTypeValue;
+    quantity: number;
+    platforms: string[];
+    assigneeId: string | null;
+    done: boolean;
+    sortOrder: number;
+  }[];
+}
+
+export interface AutoAssignPlan {
+  newDeliverables: {
+    itemId: string;
+    type: EventWorkTypeValue;
+    quantity: number;
+    platforms: string[];
+    assigneeId: string | null;
+    sortOrder: number;
+  }[];
+  deliverableAssignments: { id: string; assigneeId: string }[];
+  leadAssignments: { itemId: string; assigneeId: string }[];
+  // memberId -> open pieces (by quantity) after the plan, for the preview.
+  load: Record<string, number>;
+  unassignable: number;
+}
+
+function candidatesFor(
+  type: EventWorkTypeValue,
+  platforms: string[],
+  members: (AutoAssignMember & { skills: Set<MemberSkill> })[]
+) {
+  const has = (s: MemberSkill) => members.filter((m) => m.skills.has(s));
+  const makers = members.filter((m) => !m.isCoordinator);
+  let pool: typeof members;
+  switch (type) {
+    case "VIDEO":
+      pool = [...has("VIDEO"), ...(platforms.includes("TikTok") ? has("TIKTOK") : [])];
+      break;
+    case "POSTER":
+    case "CAROUSEL":
+    case "PHOTO":
+    case "POST":
+      pool = has("DESIGN");
+      break;
+    case "REEL":
+    case "STORY":
+    case "LIVE":
+      pool = [...has("TIKTOK"), ...has("VIDEO")];
+      break;
+    default:
+      pool = makers;
+  }
+  pool = [...new Map(pool.map((m) => [m.id, m])).values()];
+  if (pool.length === 0) pool = makers.length ? makers : members;
+  return pool;
+}
+
+// Fills gaps on every not-yet-DONE day: adds a missing Video / Poster
+// piece, gives every unowned piece to the least-busy member whose title
+// fits the work, and gives an unled day to the least-busy coordinator.
+// `overwrite` re-plans every open (not ticked) piece and day lead too;
+// finished work is never touched.
+export function planAutoAssign(
+  items: AutoAssignItem[],
+  members: AutoAssignMember[],
+  { overwrite = false }: { overwrite?: boolean } = {}
+): AutoAssignPlan {
+  const team = members.map((m) => ({ ...m, skills: skillsFromTitle(m.title) }));
+  const memberIds = new Set(members.map((m) => m.id));
+  const load: Record<string, number> = Object.fromEntries(members.map((m) => [m.id, 0]));
+  const leadLoad: Record<string, number> = Object.fromEntries(members.map((m) => [m.id, 0]));
+  const plan: AutoAssignPlan = {
+    newDeliverables: [],
+    deliverableAssignments: [],
+    leadAssignments: [],
+    load,
+    unassignable: 0,
+  };
+  const open = items
+    .filter((i) => i.status !== "DONE")
+    .sort((a, b) => a.date.localeCompare(b.date));
+
+  // Existing work that stays counts toward each person's load first.
+  for (const item of open) {
+    if (!overwrite && item.assigneeId && memberIds.has(item.assigneeId)) leadLoad[item.assigneeId]++;
+    for (const d of item.deliverables) {
+      if (d.done || !d.assigneeId || !memberIds.has(d.assigneeId)) continue;
+      if (!overwrite) load[d.assigneeId] += d.quantity;
+    }
+  }
+
+  const pick = (pool: typeof team, counts: Record<string, number>) =>
+    pool.reduce<(typeof team)[number] | null>(
+      (best, m) => (!best || counts[m.id] < counts[best.id] ? m : best),
+      null
+    );
+
+  const coordinators = team.filter((m) => m.isCoordinator);
+  for (const item of open) {
+    if (coordinators.length && (overwrite || !item.assigneeId || !memberIds.has(item.assigneeId))) {
+      const lead = pick(coordinators, leadLoad)!;
+      leadLoad[lead.id]++;
+      if (lead.id !== item.assigneeId) plan.leadAssignments.push({ itemId: item.id, assigneeId: lead.id });
+    }
+
+    const basePlatforms = [...new Set(item.deliverables.flatMap((d) => d.platforms))];
+    const platforms = basePlatforms.length ? basePlatforms : platformsFromText(item.platform ?? "");
+    let sortOrder = Math.max(-1, ...item.deliverables.map((d) => d.sortOrder)) + 1;
+
+    // Pieces needing an owner today: open unowned ones, plus a Video /
+    // Poster if the day has none. The scarcest skill picks first, so the
+    // only designer gets the poster before a video lands on them too.
+    const tasks: {
+      existing?: AutoAssignItem["deliverables"][number];
+      type: EventWorkTypeValue;
+      quantity: number;
+      platforms: string[];
+      sortOrder: number;
+      pool: typeof team;
+    }[] = [];
+    for (const d of item.deliverables) {
+      if (d.done) continue;
+      if (!overwrite && d.assigneeId && memberIds.has(d.assigneeId)) continue;
+      tasks.push({ existing: d, type: d.type, quantity: d.quantity, platforms: d.platforms, sortOrder: d.sortOrder, pool: candidatesFor(d.type, d.platforms, team) });
+    }
+    for (const type of REQUIRED_DAILY_WORK) {
+      if (item.deliverables.some((d) => d.type === type)) continue;
+      tasks.push({ type, quantity: 1, platforms, sortOrder: sortOrder++, pool: candidatesFor(type, platforms, team) });
+    }
+    const added: AutoAssignPlan["newDeliverables"] = [];
+    for (const task of [...tasks].sort((a, b) => a.pool.length - b.pool.length)) {
+      const who = pick(task.pool, load);
+      if (who) load[who.id] += task.quantity;
+      else plan.unassignable++;
+      if (task.existing) {
+        if (who && who.id !== task.existing.assigneeId)
+          plan.deliverableAssignments.push({ id: task.existing.id, assigneeId: who.id });
+      } else {
+        added.push({
+          itemId: item.id,
+          type: task.type,
+          quantity: task.quantity,
+          platforms: task.platforms,
+          assigneeId: who?.id ?? null,
+          sortOrder: task.sortOrder,
+        });
+      }
+    }
+    plan.newDeliverables.push(...added.sort((a, b) => a.sortOrder - b.sortOrder));
+  }
+  return plan;
+}
+
+// ---------------------------------------------------------------------------
+// Team report (coordinators + admin)
+// ---------------------------------------------------------------------------
+
+export interface ReportItem {
+  id: string;
+  date: string; // YYYY-MM-DD
+  title: string;
+  status: EventContentStatusValue;
+  assigneeId: string | null;
+  deliverables: { type: EventWorkTypeValue; quantity: number; assigneeId: string | null; done: boolean }[];
+}
+
+export interface ReportMemberRow {
+  memberId: string;
+  name: string;
+  title: string;
+  isCoordinator: boolean;
+  pieces: number;
+  piecesDone: number;
+  overdue: number;
+  dueToday: number;
+  leadDays: number;
+  leadDaysDone: number;
+}
+
+export function buildEventReport(
+  items: ReportItem[],
+  members: { id: string; name: string; title: string; isCoordinator: boolean }[],
+  today: string
+) {
+  const rows: ReportMemberRow[] = members.map((m) => ({
+    memberId: m.id,
+    name: m.name,
+    title: m.title,
+    isCoordinator: m.isCoordinator,
+    pieces: 0,
+    piecesDone: 0,
+    overdue: 0,
+    dueToday: 0,
+    leadDays: 0,
+    leadDaysDone: 0,
+  }));
+  const byId = new Map(rows.map((r) => [r.memberId, r]));
+  let pieces = 0;
+  let piecesDone = 0;
+  let unassignedPieces = 0;
+  const overdueDays: ReportItem[] = [];
+  const todayItems: ReportItem[] = [];
+
+  for (const item of items) {
+    const lead = item.assigneeId ? byId.get(item.assigneeId) : undefined;
+    if (lead) {
+      lead.leadDays++;
+      if (item.status === "DONE") lead.leadDaysDone++;
+    }
+    if (item.status !== "DONE" && item.date < today) overdueDays.push(item);
+    if (item.date === today) todayItems.push(item);
+    for (const d of item.deliverables) {
+      pieces += d.quantity;
+      if (d.done) piecesDone += d.quantity;
+      const row = d.assigneeId ? byId.get(d.assigneeId) : undefined;
+      if (!row) {
+        if (!d.done) unassignedPieces += d.quantity;
+        continue;
+      }
+      row.pieces += d.quantity;
+      if (d.done) row.piecesDone += d.quantity;
+      else if (item.date < today) row.overdue += d.quantity;
+      else if (item.date === today) row.dueToday += d.quantity;
+    }
+  }
+
+  return {
+    days: items.length,
+    daysDone: items.filter((i) => i.status === "DONE").length,
+    pieces,
+    piecesDone,
+    unassignedPieces,
+    overdueDays,
+    todayItems,
+    members: rows,
+  };
+}
+export type EventReport = ReturnType<typeof buildEventReport>;

@@ -1438,6 +1438,9 @@ model EventMember {
   // Optional: a member without a phone logs in with a username derived
   // from their name instead (see addEventMember).
   phoneNumber String?  @map("phone_number")
+  // Coordinators see the team report (who has what, what's late) on their
+  // own event page. Defaults from the title ("…Coordinator") when added.
+  isCoordinator Boolean @default(false) @map("is_coordinator")
   createdAt   DateTime @default(now()) @map("created_at")
 
   event         Event              @relation(fields: [eventId], references: [id], onDelete: Cascade)

@@ -47,6 +47,7 @@ import {
   type EventWorkTypeValue,
 } from "@/lib/events";
 import { cn } from "@/lib/utils";
+import { TeamReport } from "@/components/events/team-report";
 import { ContentDetails } from "@/components/events/content-details";
 import {
   completeContentItem,
@@ -81,9 +82,10 @@ export function MyEventClient({
   const { event, membership } = detail;
   const isMine = (i: Item) =>
     i.assigneeId === membership.id || i.deliverables.some((d) => d.assigneeId === membership.id);
-  const [scope, setScope] = useState<"mine" | "all">(
-    event.contentItems.some(isMine) ? "mine" : "all"
+  const [scope, setScope] = useState<"mine" | "all" | "report">(
+    membership.isCoordinator ? "report" : event.contentItems.some(isMine) ? "mine" : "all"
   );
+  const scopes = membership.isCoordinator ? (["report", "mine", "all"] as const) : (["mine", "all"] as const);
   const [busyDeliverable, setBusyDeliverable] = useState<string | null>(null);
 
   async function toggle(d: DeliverableView) {
@@ -251,9 +253,9 @@ export function MyEventClient({
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-lg font-semibold">Content calendar</h2>
+        <h2 className="text-lg font-semibold">{scope === "report" ? "Warbixinta kooxda" : "Content calendar"}</h2>
         <div className="inline-flex rounded-lg border border-border bg-card p-0.5 text-sm">
-          {(["mine", "all"] as const).map((s) => (
+          {scopes.map((s) => (
             <button
               key={s}
               type="button"
@@ -263,13 +265,19 @@ export function MyEventClient({
                 scope === s ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"
               )}
             >
-              {s === "mine" ? `Kayga (${mine.length})` : `Dhammaan (${event.contentItems.length})`}
+              {s === "report"
+                ? "Warbixin (Report)"
+                : s === "mine"
+                  ? `Kayga (${mine.length})`
+                  : `Dhammaan (${event.contentItems.length})`}
             </button>
           ))}
         </div>
       </div>
 
-      {groups.length === 0 ? (
+      {scope === "report" ? (
+        <TeamReport members={event.members} items={event.contentItems} timeZone={timeZone} />
+      ) : groups.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-border bg-card px-6 py-14 text-center text-sm text-muted-foreground">
           {scope === "mine"
             ? "Nothing is assigned to you yet — switch to “Dhammaan” to see the whole calendar."

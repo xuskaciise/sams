@@ -20,8 +20,14 @@ vi.mock("@/lib/db", () => ({
     user: { findUnique: vi.fn(), findMany: vi.fn(), update: vi.fn() },
     role: { findUniqueOrThrow: vi.fn() },
     eventMember: { findUnique: vi.fn(), findFirst: vi.fn(), findMany: vi.fn() },
-    eventContentItem: { create: vi.fn(), findFirst: vi.fn(), update: vi.fn() },
-    eventDeliverable: { findMany: vi.fn(), deleteMany: vi.fn(), update: vi.fn(), create: vi.fn() },
+    eventContentItem: { create: vi.fn(), findFirst: vi.fn(), findMany: vi.fn(), update: vi.fn() },
+    eventDeliverable: {
+      findMany: vi.fn(),
+      deleteMany: vi.fn(),
+      update: vi.fn(),
+      create: vi.fn(),
+      createMany: vi.fn(),
+    },
     $transaction: vi.fn(),
   },
 }));
@@ -33,6 +39,7 @@ import { prisma } from "@/lib/db";
 import { invalidateUserPermissions } from "@/lib/permission-cache";
 import {
   addEventMember,
+  autoAssignEventContent,
   createContentItem,
   createEvent,
   updateContentItem,
@@ -118,7 +125,7 @@ describe("addEventMember", () => {
     });
     expect(tx.userRole.create).toHaveBeenCalledWith({ data: { userId: "u-new", roleId: "role-em" } });
     expect(tx.eventMember.create).toHaveBeenCalledWith({
-      data: { eventId: "ev-1", userId: "u-new", title: "Videographer", phoneNumber: "252634001234" },
+      data: { eventId: "ev-1", userId: "u-new", title: "Videographer", phoneNumber: "252634001234", isCoordinator: false },
     });
     expect(invalidateUserPermissions).toHaveBeenCalledWith("u-new");
   });
@@ -150,7 +157,7 @@ describe("addEventMember", () => {
       data: expect.objectContaining({ username: "amoore2", passwordHash: "hash(123)", mustChangePw: true }),
     });
     expect(tx.eventMember.create).toHaveBeenCalledWith({
-      data: { eventId: "ev-1", userId: "u-am", title: "Video Editor", phoneNumber: null },
+      data: { eventId: "ev-1", userId: "u-am", title: "Video Editor", phoneNumber: null, isCoordinator: false },
     });
   });
 
@@ -306,5 +313,49 @@ describe("updateContentItem deliverables", () => {
       data: expect.objectContaining({ itemId: "i-1", type: "POSTER" }),
     });
     expect(prisma.eventDeliverable.update).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("autoAssignEventContent", () => {
+  const members = [
+    { id: "m-amoore", title: "Video Editor & Graphic Designer", isCoordinator: false, createdAt: new Date(), user: { fullName: "Eng Amoore" } },
+    { id: "m-axsan", title: "Video Editor", isCoordinator: false, createdAt: new Date(), user: { fullName: "Axsan Boy" } },
+    { id: "m-amir", title: "Media Coordinator", isCoordinator: true, createdAt: new Date(), user: { fullName: "Eng Amir" } },
+  ];
+
+  it("requires event.manage", async () => {
+    vi.mocked(requirePermission).mockRejectedValue(new Error("FORBIDDEN"));
+    await expect(autoAssignEventContent("ev-1", false)).rejects.toThrow("FORBIDDEN");
+    expect(requirePermission).toHaveBeenCalledWith("event.manage");
+  });
+
+  it("refuses an event with no team", async () => {
+    vi.mocked(prisma.eventMember.findMany).mockResolvedValue([] as never);
+    vi.mocked(prisma.eventContentItem.findMany).mockResolvedValue([] as never);
+    await expect(autoAssignEventContent("ev-1", false)).rejects.toThrow("NO_TEAM");
+  });
+
+  it("adds Video + Poster per open day, assigns by title, and audits", async () => {
+    vi.mocked(prisma.eventMember.findMany).mockResolvedValue(members as never);
+    vi.mocked(prisma.eventContentItem.findMany).mockResolvedValue([
+      {
+        id: "d1",
+        date: new Date("2027-01-01T00:00:00Z"),
+        status: "PLANNED",
+        assigneeId: null,
+        platform: "TikTok",
+        deliverables: [],
+      },
+    ] as never);
+    const r = await autoAssignEventContent("ev-1", false);
+    expect(prisma.eventMember.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { eventId: "ev-1" } }));
+    const created = vi.mocked(prisma.eventDeliverable.createMany).mock.calls[0][0] as { data: { type: string; assigneeId: string }[] };
+    expect(created.data.map((d) => [d.type, d.assigneeId])).toEqual([
+      ["VIDEO", "m-axsan"],
+      ["POSTER", "m-amoore"],
+    ]);
+    expect(prisma.eventContentItem.update).toHaveBeenCalledWith({ where: { id: "d1" }, data: { assigneeId: "m-amir" } });
+    expect(r).toMatchObject({ addedPieces: 2, assignedPieces: 2, assignedLeads: 1 });
+    expect(audit).toHaveBeenCalledWith(expect.objectContaining({ action: "EVENT_CONTENT_AUTO_ASSIGNED", entityId: "ev-1" }));
   });
 });

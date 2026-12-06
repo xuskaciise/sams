@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
   ArrowLeft,
+  BarChart3,
   CalendarDays,
   ExternalLink,
   ListChecks,
@@ -23,6 +24,7 @@ import { EventForm, type EventFormValues } from "../event-form";
 import type { EventDetail } from "../queries";
 import { TeamTab } from "./team-tab";
 import { CalendarTab } from "./calendar-tab";
+import { TeamReport } from "@/components/events/team-report";
 
 export function EventDetailClient({
   event,
@@ -31,7 +33,7 @@ export function EventDetailClient({
 }: {
   event: EventDetail;
   timeZone: string;
-  initialTab: "details" | "team" | "calendar";
+  initialTab: "details" | "team" | "calendar" | "report";
 }) {
   const router = useRouter();
   const [tab, setTab] = useState<string>(initialTab);
@@ -181,6 +183,10 @@ export function EventDetailClient({
             <ListChecks className="size-4" />
             Content calendar ({event.contentItems.length})
           </TabsTrigger>
+          <TabsTrigger value="report">
+            <BarChart3 className="size-4" />
+            Report
+          </TabsTrigger>
         </TabsList>
 
         <TabsContent value="details" className="pt-4">
@@ -212,6 +218,9 @@ export function EventDetailClient({
         </TabsContent>
         <TabsContent value="calendar" className="pt-4">
           <CalendarTab event={event} />
+        </TabsContent>
+        <TabsContent value="report" className="pt-4">
+          <TeamReport members={event.members} items={event.contentItems} timeZone={timeZone} />
         </TabsContent>
       </Tabs>
     </div>

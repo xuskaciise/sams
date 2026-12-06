@@ -56,6 +56,7 @@ export function getActionErrorMessage(
     // Events module
     const eventMessages: Record<string, string> = {
       ALREADY_MEMBER: "This person is already on this event's team.",
+      NO_TEAM: "Add team members first — there is nobody to assign work to.",
       ACCOUNT_DELETED: "An account with this phone number was deleted — use a different number.",
       NOT_EVENT_ONLY_ACCOUNT:
         "This account is also used for other parts of SAMS — reset its password from Users instead.",

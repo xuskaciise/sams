@@ -21,7 +21,7 @@ export default async function EventDetailPage({
     <EventDetailClient
       event={event}
       timeZone={CAMPUS_TIME_ZONE}
-      initialTab={tab === "team" || tab === "calendar" ? tab : "details"}
+      initialTab={tab === "team" || tab === "calendar" || tab === "report" ? tab : "details"}
     />
   );
 }

@@ -16,6 +16,11 @@ import {
   utcToZonedLocal,
   zonedLocalToUtc,
   MAX_LOGO_BYTES,
+  buildEventReport,
+  isCoordinatorTitle,
+  planAutoAssign,
+  skillsFromTitle,
+  type AutoAssignItem,
 } from "./events";
 
 describe("slugs", () => {
@@ -134,5 +139,154 @@ describe("usernameFromName", () => {
   it("never reuses a taken login", () => {
     expect(usernameFromName("Eng Amir", new Set(["amir"]))).toBe("amir2");
     expect(usernameFromName("Eng Amir", new Set(["amir", "amir2"]))).toBe("amir3");
+  });
+});
+
+describe("skillsFromTitle / isCoordinatorTitle", () => {
+  it("reads skills from free-text titles", () => {
+    expect([...skillsFromTitle("Video Editor & Graphic Designer")].sort()).toEqual(["DESIGN", "VIDEO"]);
+    expect([...skillsFromTitle("TikTok Creative")]).toEqual(["TIKTOK"]);
+    expect([...skillsFromTitle("Media Cordinator")]).toEqual(["COORDINATOR"]);
+  });
+  it("accepts both coordinator spellings", () => {
+    expect(isCoordinatorTitle("Program Coordinator")).toBe(true);
+    expect(isCoordinatorTitle("Media Cordinator")).toBe(true);
+    expect(isCoordinatorTitle("Video Editor")).toBe(false);
+  });
+});
+
+describe("planAutoAssign", () => {
+  const members = [
+    { id: "amoore", title: "Video Editor & Graphic Designer", isCoordinator: false },
+    { id: "axsan", title: "Video Editor", isCoordinator: false },
+    { id: "abdifitah", title: "TikTok Creative", isCoordinator: false },
+    { id: "amir", title: "Media Coordinator", isCoordinator: true },
+    { id: "casanyo", title: "Program Coordinator", isCoordinator: true },
+  ];
+  const day = (id: string, date: string, extra: Partial<AutoAssignItem> = {}): AutoAssignItem => ({
+    id,
+    date,
+    status: "PLANNED",
+    assigneeId: null,
+    platform: "Instagram + Facebook",
+    deliverables: [],
+    ...extra,
+  });
+
+  it("adds a Video and a Poster to every open day, by title", () => {
+    const plan = planAutoAssign([day("d1", "2027-01-01"), day("d2", "2027-01-02")], members);
+    expect(plan.newDeliverables).toHaveLength(4);
+    const posters = plan.newDeliverables.filter((d) => d.type === "POSTER");
+    expect(posters.every((d) => d.assigneeId === "amoore")).toBe(true);
+    const videos = plan.newDeliverables.filter((d) => d.type === "VIDEO");
+    // Amoore is busy with posters, so videos lean to the other editor.
+    expect(videos.every((d) => d.assigneeId === "axsan" || d.assigneeId === "amoore")).toBe(true);
+    expect(videos.some((d) => d.assigneeId === "axsan")).toBe(true);
+    expect(plan.newDeliverables[0].platforms).toEqual(["Instagram", "Facebook"]);
+    // Coordinators never get production work…
+    expect(plan.newDeliverables.some((d) => d.assigneeId === "amir" || d.assigneeId === "casanyo")).toBe(false);
+    // …but lead the days, shared between them.
+    expect(new Set(plan.leadAssignments.map((l) => l.assigneeId))).toEqual(new Set(["amir", "casanyo"]));
+  });
+
+  it("gives TikTok videos and reels to the TikTok creative too", () => {
+    const plan = planAutoAssign(
+      [
+        day("d1", "2027-01-01", {
+          deliverables: [
+            { id: "r1", type: "REEL", quantity: 1, platforms: ["TikTok"], assigneeId: null, done: false, sortOrder: 0 },
+          ],
+        }),
+      ],
+      members
+    );
+    expect(plan.deliverableAssignments).toEqual([{ id: "r1", assigneeId: "abdifitah" }]);
+  });
+
+  it("leaves DONE days, ticked pieces and existing owners alone", () => {
+    const plan = planAutoAssign(
+      [
+        day("done", "2027-01-01", { status: "DONE" }),
+        day("d2", "2027-01-02", {
+          assigneeId: "amir",
+          deliverables: [
+            { id: "v", type: "VIDEO", quantity: 1, platforms: [], assigneeId: "amoore", done: false, sortOrder: 0 },
+            { id: "p", type: "POSTER", quantity: 1, platforms: [], assigneeId: null, done: true, sortOrder: 1 },
+          ],
+        }),
+      ],
+      members
+    );
+    expect(plan.newDeliverables).toEqual([]);
+    expect(plan.deliverableAssignments).toEqual([]);
+    expect(plan.leadAssignments).toEqual([]);
+  });
+
+  it("overwrite re-plans open pieces but never ticked ones", () => {
+    const plan = planAutoAssign(
+      [
+        day("d1", "2027-01-01", {
+          deliverables: [
+            { id: "p1", type: "POSTER", quantity: 1, platforms: [], assigneeId: "axsan", done: false, sortOrder: 0 },
+            { id: "p2", type: "POSTER", quantity: 1, platforms: [], assigneeId: "axsan", done: true, sortOrder: 1 },
+            { id: "v1", type: "VIDEO", quantity: 1, platforms: [], assigneeId: "axsan", done: false, sortOrder: 2 },
+          ],
+        }),
+      ],
+      members,
+      { overwrite: true }
+    );
+    expect(plan.deliverableAssignments).toContainEqual({ id: "p1", assigneeId: "amoore" });
+    expect(plan.deliverableAssignments.find((a) => a.id === "p2")).toBeUndefined();
+  });
+
+  it("falls back to any maker when nobody's title fits", () => {
+    const plan = planAutoAssign([day("d1", "2027-01-01")], [
+      { id: "x", title: "Photographer", isCoordinator: false },
+    ]);
+    expect(plan.newDeliverables.map((d) => d.assigneeId)).toEqual(["x", "x"]);
+    expect(plan.leadAssignments).toEqual([]);
+  });
+});
+
+describe("buildEventReport", () => {
+  it("counts per member, today and overdue", () => {
+    const r = buildEventReport(
+      [
+        {
+          id: "a",
+          date: "2027-01-01",
+          title: "Late",
+          status: "PLANNED",
+          assigneeId: "amir",
+          deliverables: [
+            { type: "VIDEO", quantity: 2, assigneeId: "axsan", done: false },
+            { type: "POSTER", quantity: 1, assigneeId: "amoore", done: true },
+          ],
+        },
+        {
+          id: "b",
+          date: "2027-01-03",
+          title: "Today",
+          status: "DONE",
+          assigneeId: "amir",
+          deliverables: [{ type: "VIDEO", quantity: 1, assigneeId: null, done: false }],
+        },
+      ],
+      [
+        { id: "axsan", name: "Axsan", title: "Video Editor", isCoordinator: false },
+        { id: "amoore", name: "Amoore", title: "Designer", isCoordinator: false },
+        { id: "amir", name: "Amir", title: "Media Coordinator", isCoordinator: true },
+      ],
+      "2027-01-03"
+    );
+    expect(r.pieces).toBe(4);
+    expect(r.piecesDone).toBe(1);
+    expect(r.unassignedPieces).toBe(1);
+    expect(r.overdueDays.map((i) => i.id)).toEqual(["a"]);
+    expect(r.todayItems.map((i) => i.id)).toEqual(["b"]);
+    const axsan = r.members.find((m) => m.memberId === "axsan")!;
+    expect(axsan).toMatchObject({ pieces: 2, piecesDone: 0, overdue: 2 });
+    expect(r.members.find((m) => m.memberId === "amir")).toMatchObject({ leadDays: 2, leadDaysDone: 1 });
   });
 });

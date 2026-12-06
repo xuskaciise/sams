@@ -9895,4 +9895,24 @@ Data migration — production seed for The FECT Commerce Expo 2027
   there is none. No team members are seeded. Verified on a scratch
   database (no-admin = no-op, with admin = 1/19/19, re-run = no duplicates).
 
+Follow-up — Events: auto-assign by title + coordinator team report
+  (branch `feature/event-auto-assign`): `EventMember.isCoordinator`
+  (migration `20261207000000_event_member_coordinator`, backfilled from
+  titles matching coordinator/cordinator; new members default from their
+  title; admin toggles it from the Team tab ⋯ menu). Calendar tab
+  "Auto-assign" (`previewAutoAssign`/`autoAssignEventContent`,
+  `event.manage`, audited `EVENT_CONTENT_AUTO_ASSIGNED`) runs the pure
+  `planAutoAssign` in `lib/events.ts`: every not-DONE day gets a Video and a
+  Poster if missing (`REQUIRED_DAILY_WORK`), each open unowned piece goes
+  to the least-busy member whose title fits (`skillsFromTitle`: Video →
+  video editors (+TikTok creatives for TikTok videos), Poster/Carousel/
+  Photo/Post → designers, Reel/Story/Live → TikTok then video), scarcest
+  skill first; unled days go to the least-busy coordinator; coordinators
+  never get production pieces. "Re-assign everything still open" re-plans
+  open pieces; ticked pieces / DONE days are never touched. Team report
+  (`buildEventReport` + `components/events/team-report.tsx`): per-member
+  done/total, due today, overdue, days led; today's and late days. Shown as
+  the admin "Report" tab and as the default "Warbixin" view for
+  coordinators on `/my-events/[eventId]`.
+
 Update this section whenever a phase is completed.

@@ -9884,4 +9884,15 @@ Follow-up — Deliverables: several pieces per day, each with its own owner
   each event card and the event header (it was only at the bottom of the
   Details tab).
 
+Data migration — production seed for The FECT Commerce Expo 2027
+  (`20261206030000_seed_fect_expo_2027`): inserts the event (7 Jan 2027
+  09:00 EAT = 06:00Z, navy/cyan, published) plus its 19-day content
+  calendar transcribed from the team's sheet and one deliverable per day
+  (same derivation as the Excel import). Idempotent and guarded: the event
+  only if no event with slug `the-fect-commerce-expo-2027` exists;
+  days/pieces use fixed ids and only attach to this migration's own event
+  id; `created_by` = earliest active ADMIN, and nothing is inserted if
+  there is none. No team members are seeded. Verified on a scratch
+  database (no-admin = no-op, with admin = 1/19/19, re-run = no duplicates).
+
 Update this section whenever a phase is completed.

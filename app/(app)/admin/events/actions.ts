@@ -19,6 +19,7 @@ import {
   memberSchema,
   memberTitleSchema,
   type ContentItemInput,
+  type DeliverableInput,
   type EventInput,
   type MemberInput,
 } from "./schema";
@@ -329,10 +330,27 @@ export async function resetEventMemberPassword(memberId: string): Promise<void> 
 // Content calendar
 // ---------------------------------------------------------------------------
 
-async function assertAssigneeInEvent(eventId: string, assigneeId: string | null) {
-  if (!assigneeId) return;
-  const ok = await prisma.eventMember.findFirst({ where: { id: assigneeId, eventId } });
-  if (!ok) throw new Error("ASSIGNEE_NOT_IN_EVENT");
+// Every assignee (the day's and each deliverable's) must be on this
+// event's team — checked in one query.
+async function assertAssigneesInEvent(eventId: string, ids: (string | null)[]) {
+  const wanted = [...new Set(ids.filter((i): i is string => !!i))];
+  if (wanted.length === 0) return;
+  const found = await prisma.eventMember.findMany({
+    where: { id: { in: wanted }, eventId },
+    select: { id: true },
+  });
+  if (found.length !== wanted.length) throw new Error("ASSIGNEE_NOT_IN_EVENT");
+}
+
+function deliverableData(d: DeliverableInput, index: number) {
+  return {
+    type: d.type,
+    quantity: d.quantity,
+    platforms: [...d.platforms],
+    assigneeId: blankToNull(d.assigneeId),
+    note: blankToNull(d.note),
+    sortOrder: index,
+  };
 }
 
 function toItemData(data: ContentItemInput) {
@@ -352,6 +370,10 @@ function toItemData(data: ContentItemInput) {
     hashtags: blankToNull(data.hashtags),
     assetsNeeded: blankToNull(data.assetsNeeded),
   };
+}
+
+function allAssignees(data: ContentItemInput) {
+  return [blankToNull(data.assigneeId), ...data.deliverables.map((d) => blankToNull(d.assigneeId))];
 }
 
 // Completion bookkeeping follows the status: moving an item to DONE from
@@ -377,10 +399,15 @@ export async function createContentItem(
   const data = contentItemSchema.parse(input);
   const event = await findActiveEvent(eventId);
   const itemData = toItemData(data);
-  await assertAssigneeInEvent(eventId, itemData.assigneeId);
+  await assertAssigneesInEvent(eventId, allAssignees(data));
 
   const item = await prisma.eventContentItem.create({
-    data: { ...itemData, ...completionFor(data.status, null, user.id), eventId },
+    data: {
+      ...itemData,
+      ...completionFor(data.status, null, user.id),
+      eventId,
+      deliverables: { create: data.deliverables.map(deliverableData) },
+    },
   });
   await audit({
     userId: user.id,
@@ -405,12 +432,33 @@ export async function updateContentItem(
   });
   if (!before) throw new Error("NOT_FOUND");
   const itemData = toItemData(data);
-  await assertAssigneeInEvent(before.eventId, itemData.assigneeId);
+  await assertAssigneesInEvent(before.eventId, allAssignees(data));
 
-  await prisma.eventContentItem.update({
-    where: { id: itemId },
-    data: { ...itemData, ...completionFor(data.status, before, user.id) },
+  // Replace the deliverable list: rows sent with an id (that really belong
+  // to this day) are updated in place — keeping their done tick — rows
+  // without one are created, and rows no longer sent are removed.
+  const existing = await prisma.eventDeliverable.findMany({
+    where: { itemId },
+    select: { id: true },
   });
+  const existingIds = new Set(existing.map((d) => d.id));
+  const kept = data.deliverables.filter((d) => d.id && existingIds.has(d.id));
+  const keptIds = new Set(kept.map((d) => d.id!));
+
+  await prisma.$transaction([
+    prisma.eventDeliverable.deleteMany({
+      where: { itemId, id: { notIn: [...keptIds] } },
+    }),
+    ...data.deliverables.map((d, i) =>
+      d.id && keptIds.has(d.id)
+        ? prisma.eventDeliverable.update({ where: { id: d.id }, data: deliverableData(d, i) })
+        : prisma.eventDeliverable.create({ data: { ...deliverableData(d, i), itemId } })
+    ),
+    prisma.eventContentItem.update({
+      where: { id: itemId },
+      data: { ...itemData, ...completionFor(data.status, before, user.id) },
+    }),
+  ]);
   await audit({
     userId: user.id,
     action: "EVENT_CONTENT_UPDATED",

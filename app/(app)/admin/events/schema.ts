@@ -2,6 +2,8 @@ import { z } from "zod";
 import { PHONE_NUMBER_PATTERN } from "@/lib/whatsapp-notify";
 import {
   EVENT_CONTENT_STATUSES,
+  EVENT_PLATFORMS,
+  EVENT_WORK_TYPES,
   HEX_COLOR_PATTERN,
   isValidLogoDataUrl,
 } from "@/lib/events";
@@ -50,6 +52,17 @@ export const memberTitleSchema = z.object({
   title: z.string().trim().min(2, "Title is required").max(80),
 });
 
+export const deliverableSchema = z.object({
+  // Present for a row that already exists (keeps its done tick).
+  id: z.string().optional(),
+  type: z.enum(EVENT_WORK_TYPES),
+  quantity: z.number().int().min(1, "At least 1").max(50),
+  platforms: z.array(z.enum(EVENT_PLATFORMS)).max(EVENT_PLATFORMS.length),
+  assigneeId: z.string().optional().or(z.literal("")),
+  note: optionalText(300),
+});
+export type DeliverableInput = z.infer<typeof deliverableSchema>;
+
 export const contentItemSchema = z.object({
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Pick a date"),
   title: z.string().trim().min(2, "What should be made this day?").max(300),
@@ -65,5 +78,6 @@ export const contentItemSchema = z.object({
   cta: optionalText(500),
   hashtags: optionalText(500),
   assetsNeeded: optionalText(2000),
+  deliverables: z.array(deliverableSchema).max(20),
 });
 export type ContentItemInput = z.infer<typeof contentItemSchema>;

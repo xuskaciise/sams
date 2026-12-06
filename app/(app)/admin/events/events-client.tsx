@@ -4,7 +4,24 @@ import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { CalendarDays, ExternalLink, MapPin, Plus, Sparkles, Users, ListChecks } from "lucide-react";
+import {
+  CalendarDays,
+  ExternalLink,
+  ListChecks,
+  MapPin,
+  MoreVertical,
+  Pencil,
+  Plus,
+  Sparkles,
+  Trash2,
+  Users,
+} from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -17,7 +34,7 @@ import {
 import { PageHeader } from "@/components/layout/page-header";
 import { getActionErrorMessage } from "@/lib/action-error";
 import { readableTextOn } from "@/lib/events";
-import { createEvent } from "./actions";
+import { createEvent, deleteEvent } from "./actions";
 import { EventForm, EMPTY_EVENT_FORM } from "./event-form";
 import type { EventListRow } from "./queries";
 
@@ -41,6 +58,23 @@ export function EventsClient({ events }: { events: EventListRow[] }) {
       router.push(`/admin/events/${id}?tab=team`);
     } catch (error) {
       toast.error(getActionErrorMessage(error, "Could not create the event."));
+    }
+  }
+
+  async function handleDelete(e: EventListRow) {
+    if (
+      !window.confirm(
+        `Delete "${e.name}"?\n\nIts landing page goes offline and the team can no longer open it. This can't be undone from the app.`
+      )
+    ) {
+      return;
+    }
+    try {
+      await deleteEvent(e.id);
+      toast.success(`"${e.name}" deleted.`);
+      router.refresh();
+    } catch (error) {
+      toast.error(getActionErrorMessage(error, "Could not delete the event."));
     }
   }
 
@@ -81,8 +115,41 @@ export function EventsClient({ events }: { events: EventListRow[] }) {
             return (
               <div
                 key={e.id}
-                className="group flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-lg"
+                className="group relative flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-lg"
               >
+                <div className="absolute top-3 right-3 z-10">
+                  <DropdownMenu>
+                    <DropdownMenuTrigger
+                      render={
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          className="bg-white/15 backdrop-blur hover:bg-white/30"
+                          style={{ color: fg }}
+                        />
+                      }
+                    >
+                      <MoreVertical className="size-4" />
+                      <span className="sr-only">Event actions</span>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem onClick={() => router.push(`/admin/events/${e.id}`)}>
+                        <Pencil className="size-4" />
+                        Open / edit
+                      </DropdownMenuItem>
+                      {e.isPublished && (
+                        <DropdownMenuItem onClick={() => window.open(`/e/${e.slug}`, "_blank")}>
+                          <ExternalLink className="size-4" />
+                          Landing page
+                        </DropdownMenuItem>
+                      )}
+                      <DropdownMenuItem variant="destructive" onClick={() => handleDelete(e)}>
+                        <Trash2 className="size-4" />
+                        Delete event
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </div>
                 <Link href={`/admin/events/${e.id}`} className="flex flex-1 flex-col">
                   <div
                     className="relative flex items-center gap-3 px-5 py-5"
@@ -101,7 +168,7 @@ export function EventsClient({ events }: { events: EventListRow[] }) {
                         </span>
                       )}
                     </span>
-                    <div className="min-w-0">
+                    <div className="min-w-0 pr-8">
                       <p className="truncate text-base font-bold">{e.name}</p>
                       {e.tagline && <p className="truncate text-xs opacity-80">{e.tagline}</p>}
                     </div>

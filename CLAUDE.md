@@ -9859,4 +9859,29 @@ Follow-up — Content calendar matches the team's real sheet (branch
   vertical scroll. Note for local dev: after `prisma generate` the
   running `next dev` must be restarted or it keeps the old client.
 
+Follow-up — Deliverables: several pieces per day, each with its own owner
+  (branch `feature/event-deliverables`): a calendar day is no longer "one
+  poster" — new `EventDeliverable` (item, `type` EventWorkType (+ new
+  `CAROUSEL`), `quantity`, `platforms` String[] from `EVENT_PLATFORMS`,
+  `assigneeId` -> EventMember, `note`, `sortOrder`, `doneAt`/`doneById`/
+  `doneNote`), migration `20261206020000_event_deliverables`. Admin edits
+  them in the day dialog (`components/events/deliverables.tsx`'s
+  `DeliverablesEditor`: quantity + type + owner + platform chips + note);
+  every owner is checked to be on the event's team in one query
+  (`assertAssigneesInEvent`). `updateContentItem` replaces the list —
+  rows whose id really belongs to the day are updated in place (keeping
+  their tick), others are created, missing ones deleted — in one
+  `$transaction([...])`. Members tick pieces individually
+  (`toggleDeliverable`, membership-scoped lookup, any member may tick any
+  piece, who is recorded); the day becomes DONE when the last piece is
+  ticked and reopens (PLANNED) if a piece of a DONE day is un-ticked.
+  "Kayga" now = day lead OR owner of any piece. Excel import creates one
+  piece per day from "Platform / Format" (`workTypeFromLabel` +
+  `platformsFromText`, via `createManyAndReturn`). The landing page shows
+  "2× Video · 1× Poster · TikTok, Instagram". Also: base-ui `Select`
+  showed raw values (member ids, "DONE") — fixed by passing `items` to
+  every Events Select; event delete is now reachable from a ⋮ menu on
+  each event card and the event header (it was only at the bottom of the
+  Details tab).
+
 Update this section whenever a phase is completed.

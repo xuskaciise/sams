@@ -18,6 +18,8 @@ import {
   isoDay,
   parseCalendarDate,
   parseStatusCell,
+  platformsFromText,
+  workTypeFromLabel,
   slugifyEventName,
   type EventContentStatusValue,
 } from "@/lib/events";
@@ -270,7 +272,30 @@ export async function confirmContentImport(
   }
 
   if (toCreate.length > 0) {
-    await prisma.eventContentItem.createMany({ data: toCreate });
+    // Each imported day starts with one deliverable derived from its
+    // "Platform / Format" text (e.g. "Instagram Reel 9:16" -> 1× Reel on
+    // Instagram); more pieces and owners are added in the day's editor.
+    const created = await prisma.eventContentItem.createManyAndReturn({
+      data: toCreate,
+      select: { id: true, contentType: true, platform: true, status: true, completedAt: true, completedById: true },
+    });
+    const deliverables = created.flatMap((c) => {
+      const type = workTypeFromLabel(c.contentType);
+      if (!type) return [];
+      return [
+        {
+          itemId: c.id,
+          type,
+          quantity: 1,
+          platforms: platformsFromText(c.platform ?? ""),
+          doneAt: c.status === "DONE" ? c.completedAt : null,
+          doneById: c.status === "DONE" ? c.completedById : null,
+        },
+      ];
+    });
+    if (deliverables.length > 0) {
+      await prisma.eventDeliverable.createMany({ data: deliverables });
+    }
   }
   await audit({
     userId: user.id,

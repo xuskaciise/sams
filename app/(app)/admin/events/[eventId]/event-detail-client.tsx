@@ -141,18 +141,28 @@ export function EventDetailClient({
                 <p className="text-xs opacity-80">progress</p>
               </div>
             </div>
-            {event.isPublished && (
-              <a
-                href={`/e/${event.slug}`}
-                target="_blank"
-                rel="noreferrer"
-                className="flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold shadow"
-                style={{ background: event.accentColor, color: readableTextOn(event.accentColor) }}
+            <div className="flex flex-wrap items-center gap-2">
+              {event.isPublished && (
+                <a
+                  href={`/e/${event.slug}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold shadow"
+                  style={{ background: event.accentColor, color: readableTextOn(event.accentColor) }}
+                >
+                  <ExternalLink className="size-3.5" />
+                  Open landing page
+                </a>
+              )}
+              <button
+                type="button"
+                onClick={remove}
+                className="flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1.5 text-xs font-semibold backdrop-blur transition-colors hover:bg-red-600 hover:text-white"
               >
-                <ExternalLink className="size-3.5" />
-                Open landing page
-              </a>
-            )}
+                <Trash2 className="size-3.5" />
+                Delete event
+              </button>
+            </div>
           </div>
         </div>
       </div>

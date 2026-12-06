@@ -37,6 +37,7 @@ import { EventStatusBadge } from "@/components/events/status-badge";
 import { getActionErrorMessage } from "@/lib/action-error";
 import {
   EVENT_CONTENT_STATUSES,
+  EVENT_PLATFORMS,
   EVENT_STATUS_LABEL,
   EVENT_WORK_TYPE_LABEL,
   formatSomaliDay,
@@ -46,6 +47,7 @@ import {
 import { cn } from "@/lib/utils";
 import { downloadBase64 } from "@/lib/download";
 import { ContentDetails } from "@/components/events/content-details";
+import { DeliverableList, DeliverablesEditor, type DeliverableDraft } from "@/components/events/deliverables";
 import { createContentItem, deleteContentItem, updateContentItem } from "../actions";
 import {
   confirmContentImport,
@@ -83,6 +85,7 @@ function emptyItem(date: string): ContentItemInput {
     cta: "",
     hashtags: "",
     assetsNeeded: "",
+    deliverables: [],
   };
 }
 
@@ -102,6 +105,16 @@ function toInput(item: Item): ContentItemInput {
     cta: item.cta ?? "",
     hashtags: item.hashtags ?? "",
     assetsNeeded: item.assetsNeeded ?? "",
+    deliverables: item.deliverables.map((d) => ({
+      id: d.id,
+      type: d.type,
+      quantity: d.quantity,
+      platforms: d.platforms.filter((p): p is (typeof EVENT_PLATFORMS)[number] =>
+        (EVENT_PLATFORMS as readonly string[]).includes(p)
+      ),
+      assigneeId: d.assigneeId ?? "",
+      note: d.note ?? "",
+    })),
   };
 }
 
@@ -165,6 +178,11 @@ export function CalendarTab({ event }: { event: EventDetail }) {
   }
 
   const filters: (EventContentStatusValue | "ALL")[] = ["ALL", ...EVENT_CONTENT_STATUSES];
+  const memberOptions = event.members.map((m) => ({ id: m.id, name: m.user.fullName, title: m.title }));
+  const memberItems = {
+    [NONE]: "Unassigned",
+    ...Object.fromEntries(memberOptions.map((m) => [m.id, `${m.name} — ${m.title}`])),
+  };
 
   return (
     <div className="flex flex-col gap-5">
@@ -277,6 +295,7 @@ export function CalendarTab({ event }: { event: EventDetail }) {
                         </p>
                       )}
                       {item.notes && <p className="mt-1.5 text-xs text-muted-foreground">{item.notes}</p>}
+                      <DeliverableList items={item.deliverables} />
                       <ContentDetails item={item} />
                     </div>
                     <div className="flex shrink-0 items-center gap-1">
@@ -347,8 +366,9 @@ export function CalendarTab({ event }: { event: EventDetail }) {
                   />
                 </div>
                 <div className="flex flex-col gap-1.5">
-                  <Label>Assigned to</Label>
+                  <Label>Mas&apos;uulka maalinta (lead)</Label>
                   <Select
+                    items={memberItems}
                     value={dialog.values.assigneeId || NONE}
                     onValueChange={(v) => set("assigneeId", !v || v === NONE ? "" : v)}
                   >
@@ -368,6 +388,7 @@ export function CalendarTab({ event }: { event: EventDetail }) {
                 <div className="flex flex-col gap-1.5">
                   <Label>Status</Label>
                   <Select
+                    items={EVENT_STATUS_LABEL}
                     value={dialog.values.status}
                     onValueChange={(v) => set("status", (v ?? "PLANNED") as EventContentStatusValue)}
                   >
@@ -383,6 +404,24 @@ export function CalendarTab({ event }: { event: EventDetail }) {
                     </SelectContent>
                   </Select>
                 </div>
+              </div>
+              <div className="flex flex-col gap-2 rounded-xl border border-primary/20 bg-brand-soft/40 p-3">
+                <div>
+                  <Label>Waxa la samaynayo (what to make)</Label>
+                  <p className="text-xs text-muted-foreground">
+                    Each piece has its own quantity, platforms and owner — the day is done when every piece is ticked.
+                  </p>
+                </div>
+                <DeliverablesEditor
+                  value={dialog.values.deliverables as DeliverableDraft[]}
+                  onChange={(next) =>
+                    set(
+                      "deliverables",
+                      next.map((d) => ({ ...d, quantity: d.quantity }))
+                    )
+                  }
+                  members={memberOptions}
+                />
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label>Ujeeddada post-ka</Label>

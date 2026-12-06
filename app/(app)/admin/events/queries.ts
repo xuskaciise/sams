@@ -40,6 +40,13 @@ export async function getEventDetail(eventId: string) {
         include: {
           assignee: { include: { user: { select: { fullName: true } } } },
           completedBy: { select: { fullName: true } },
+          deliverables: {
+            orderBy: { sortOrder: "asc" },
+            include: {
+              assignee: { include: { user: { select: { fullName: true } } } },
+              doneBy: { select: { fullName: true } },
+            },
+          },
         },
       },
     },

@@ -21,6 +21,7 @@ export const EVENT_WORK_TYPES = [
   "VIDEO",
   "POSTER",
   "REEL",
+  "CAROUSEL",
   "PHOTO",
   "POST",
   "STORY",
@@ -33,6 +34,7 @@ export const EVENT_WORK_TYPE_LABEL: Record<EventWorkTypeValue, string> = {
   VIDEO: "Video",
   POSTER: "Poster",
   REEL: "Reel",
+  CAROUSEL: "Carousel",
   PHOTO: "Sawir (Photo)",
   POST: "Post",
   STORY: "Story",
@@ -249,3 +251,36 @@ export const CALENDAR_SHEET_COLUMNS = [
   { key: "status", header: "Xaalad" },
   { key: "assignee", header: "Mas'uul (phone)" },
 ] as const;
+
+
+export const EVENT_PLATFORMS = [
+  "Instagram",
+  "Facebook",
+  "TikTok",
+  "YouTube",
+  "X",
+  "LinkedIn",
+  "WhatsApp",
+  "Telegram",
+  "Website",
+] as const;
+
+// Platforms mentioned in free text ("Instagram Reel 9:16 + Facebook").
+export function platformsFromText(text: string): string[] {
+  const v = text.toLowerCase();
+  return EVENT_PLATFORMS.filter((p) =>
+    p === "X" ? /(^|[^a-z])(x|twitter)([^a-z]|$)/.test(v) : v.includes(p.toLowerCase())
+  );
+}
+
+// "Reel" (from contentTypeFromFormat) -> the deliverable enum value.
+export function workTypeFromLabel(label: string | null): EventWorkTypeValue | null {
+  if (!label) return null;
+  const v = label.toUpperCase();
+  return (EVENT_WORK_TYPES as readonly string[]).includes(v) ? (v as EventWorkTypeValue) : null;
+}
+
+// "2× Video · 1× Poster" for a day's deliverables.
+export function deliverablesSummary(list: { type: EventWorkTypeValue; quantity: number }[]): string {
+  return list.map((d) => `${d.quantity}× ${EVENT_WORK_TYPE_LABEL[d.type].split(" (")[0]}`).join(" · ");
+}

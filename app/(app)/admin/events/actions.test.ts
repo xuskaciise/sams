@@ -19,9 +19,10 @@ vi.mock("@/lib/db", () => ({
     event: { findFirst: vi.fn(), findMany: vi.fn(), create: vi.fn(), update: vi.fn() },
     user: { findUnique: vi.fn(), update: vi.fn() },
     role: { findUniqueOrThrow: vi.fn() },
-    eventMember: { findUnique: vi.fn(), findFirst: vi.fn() },
-    eventContentItem: { create: vi.fn() },
-    $transaction: vi.fn(async (fn: (t: typeof tx) => unknown) => fn(tx)),
+    eventMember: { findUnique: vi.fn(), findFirst: vi.fn(), findMany: vi.fn() },
+    eventContentItem: { create: vi.fn(), findFirst: vi.fn(), update: vi.fn() },
+    eventDeliverable: { findMany: vi.fn(), deleteMany: vi.fn(), update: vi.fn(), create: vi.fn() },
+    $transaction: vi.fn(),
   },
 }));
 
@@ -34,6 +35,7 @@ import {
   addEventMember,
   createContentItem,
   createEvent,
+  updateContentItem,
   resetEventMemberPassword,
 } from "./actions";
 
@@ -45,7 +47,8 @@ beforeEach(() => {
   vi.mocked(requirePermission).mockResolvedValue(admin as never);
   vi.mocked(prisma.event.findFirst).mockResolvedValue(event as never);
   vi.mocked(prisma.role.findUniqueOrThrow).mockResolvedValue({ id: "role-em" } as never);
-  vi.mocked(prisma.$transaction).mockImplementation((async (fn: (t: typeof tx) => unknown) => fn(tx)) as never);
+  vi.mocked(prisma.$transaction).mockImplementation((async (arg: unknown) =>
+    typeof arg === "function" ? (arg as (t: typeof tx) => unknown)(tx) : Promise.all(arg as unknown[])) as never);
 });
 
 describe("createEvent", () => {
@@ -195,21 +198,96 @@ describe("createContentItem", () => {
     cta: "",
     hashtags: "",
     assetsNeeded: "",
+    deliverables: [] as {
+      id?: string;
+      type: "VIDEO" | "POSTER";
+      quantity: number;
+      platforms: ("Instagram" | "TikTok")[];
+      assigneeId: string;
+      note: string;
+    }[],
   };
 
   it("rejects an assignee from a different event", async () => {
-    vi.mocked(prisma.eventMember.findFirst).mockResolvedValue(null);
+    vi.mocked(prisma.eventMember.findMany).mockResolvedValue([]);
     await expect(createContentItem("ev-1", item)).rejects.toThrow("ASSIGNEE_NOT_IN_EVENT");
     expect(prisma.eventContentItem.create).not.toHaveBeenCalled();
   });
 
   it("stores the day as a UTC date and stamps completion only for DONE", async () => {
-    vi.mocked(prisma.eventMember.findFirst).mockResolvedValue({ id: "m-other" } as never);
+    vi.mocked(prisma.eventMember.findMany).mockResolvedValue([{ id: "m-other" }] as never);
     vi.mocked(prisma.eventContentItem.create).mockResolvedValue({ id: "i-1", title: "Teaser video" } as never);
     await createContentItem("ev-1", { ...item, status: "DONE" });
     const data = vi.mocked(prisma.eventContentItem.create).mock.calls[0][0].data;
     expect((data.date as Date).toISOString()).toBe("2026-12-07T00:00:00.000Z");
     expect(data.completedById).toBe("admin-1");
     expect(data.platform).toBeNull();
+  });
+
+  it("creates several pieces, each with its own owner and platforms", async () => {
+    vi.mocked(prisma.eventMember.findMany).mockResolvedValue([{ id: "m-1" }, { id: "m-2" }] as never);
+    vi.mocked(prisma.eventContentItem.create).mockResolvedValue({ id: "i-1", title: "Teaser video" } as never);
+    await createContentItem("ev-1", {
+      ...item,
+      assigneeId: "",
+      deliverables: [
+        { type: "VIDEO", quantity: 2, platforms: ["TikTok"], assigneeId: "m-1", note: "" },
+        { type: "POSTER", quantity: 1, platforms: ["Instagram"], assigneeId: "m-2", note: "A3" },
+      ],
+    });
+    expect(prisma.eventMember.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: { in: ["m-1", "m-2"] }, eventId: "ev-1" } })
+    );
+    const data = vi.mocked(prisma.eventContentItem.create).mock.calls[0][0].data as {
+      deliverables: { create: unknown[] };
+    };
+    expect(data.deliverables.create).toEqual([
+      { type: "VIDEO", quantity: 2, platforms: ["TikTok"], assigneeId: "m-1", note: null, sortOrder: 0 },
+      { type: "POSTER", quantity: 1, platforms: ["Instagram"], assigneeId: "m-2", note: "A3", sortOrder: 1 },
+    ]);
+  });
+
+  it("rejects a piece owned by someone outside the event", async () => {
+    // the DB lookup is scoped to this event, so an outsider's id finds nothing
+    vi.mocked(prisma.eventMember.findMany).mockResolvedValue([]);
+    await expect(
+      createContentItem("ev-1", {
+        ...item,
+        assigneeId: "",
+        deliverables: [{ type: "VIDEO", quantity: 1, platforms: [], assigneeId: "m-outsider", note: "" }],
+      })
+    ).rejects.toThrow("ASSIGNEE_NOT_IN_EVENT");
+    expect(prisma.eventContentItem.create).not.toHaveBeenCalled();
+  });
+});
+
+describe("updateContentItem deliverables", () => {
+  it("updates kept rows in place (keeping their tick), creates new ones, removes the rest", async () => {
+    vi.mocked(prisma.eventContentItem.findFirst).mockResolvedValue({
+      id: "i-1", eventId: "ev-1", title: "Day", status: "PLANNED", completedAt: null, completedById: null,
+      event: { slug: "s" },
+    } as never);
+    vi.mocked(prisma.eventMember.findMany).mockResolvedValue([]);
+    vi.mocked(prisma.eventDeliverable.findMany).mockResolvedValue([{ id: "d-keep" }, { id: "d-gone" }] as never);
+    await updateContentItem("i-1", {
+      date: "2026-12-07", title: "Day", contentType: "", platform: "", assigneeId: "",
+      status: "PLANNED", notes: "", purpose: "", script: "", posterText: "", caption: "",
+      cta: "", hashtags: "", assetsNeeded: "",
+      deliverables: [
+        { id: "d-keep", type: "VIDEO", quantity: 3, platforms: [], assigneeId: "", note: "" },
+        { id: "d-from-another-day", type: "POSTER", quantity: 1, platforms: [], assigneeId: "", note: "" },
+      ],
+    });
+    expect(prisma.eventDeliverable.deleteMany).toHaveBeenCalledWith({
+      where: { itemId: "i-1", id: { notIn: ["d-keep"] } },
+    });
+    expect(prisma.eventDeliverable.update).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: "d-keep" }, data: expect.objectContaining({ quantity: 3 }) })
+    );
+    // an id that isn't this day's is treated as a new row, never updated
+    expect(prisma.eventDeliverable.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ itemId: "i-1", type: "POSTER" }),
+    });
+    expect(prisma.eventDeliverable.update).toHaveBeenCalledTimes(1);
   });
 });

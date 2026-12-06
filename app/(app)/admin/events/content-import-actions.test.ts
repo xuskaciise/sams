@@ -7,7 +7,8 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/db", () => ({
   prisma: {
     event: { findFirst: vi.fn() },
-    eventContentItem: { findMany: vi.fn(), createMany: vi.fn() },
+    eventContentItem: { findMany: vi.fn(), createManyAndReturn: vi.fn() },
+    eventDeliverable: { createMany: vi.fn() },
   },
 }));
 
@@ -102,9 +103,15 @@ describe("confirmContentImport", () => {
       script: "s", posterText: "t", caption: "c", cta: "a", hashtags: "#h", assetsNeeded: "x",
       notes: null, assigneeId: "m-other", status: "PLANNED" as const,
     };
+    vi.mocked(prisma.eventContentItem.createManyAndReturn).mockResolvedValue([
+      { id: "i-1", contentType: "Reel", platform: "Instagram Reel 9:16 + Facebook", status: "PLANNED", completedAt: null, completedById: null },
+    ] as never);
     const res = await confirmContentImport("ev-1", [row], "cal.xlsx");
     expect(res).toEqual({ created: 1, skipped: 0 });
-    const call = vi.mocked(prisma.eventContentItem.createMany).mock.calls[0][0] as { data: Record<string, unknown>[] };
+    expect(prisma.eventDeliverable.createMany).toHaveBeenCalledWith({
+      data: [{ itemId: "i-1", type: "REEL", quantity: 1, platforms: ["Instagram", "Facebook"], doneAt: null, doneById: null }],
+    });
+    const call = vi.mocked(prisma.eventContentItem.createManyAndReturn).mock.calls[0][0] as { data: Record<string, unknown>[] };
     expect(call.data[0]).toMatchObject({ caption: "c", hashtags: "#h", assetsNeeded: "x", assigneeId: null, eventId: "ev-1" });
   });
 });

@@ -48,7 +48,13 @@ import {
 } from "@/lib/events";
 import { cn } from "@/lib/utils";
 import { ContentDetails } from "@/components/events/content-details";
-import { completeContentItem, saveContentWriting, setContentItemStatus } from "../actions";
+import {
+  completeContentItem,
+  saveContentWriting,
+  setContentItemStatus,
+  toggleDeliverable,
+} from "../actions";
+import { DeliverableList, type DeliverableView } from "@/components/events/deliverables";
 import type { MyEventDetail } from "../queries";
 
 type Item = MyEventDetail["event"]["contentItems"][number];
@@ -73,9 +79,25 @@ export function MyEventClient({
 }) {
   const router = useRouter();
   const { event, membership } = detail;
+  const isMine = (i: Item) =>
+    i.assigneeId === membership.id || i.deliverables.some((d) => d.assigneeId === membership.id);
   const [scope, setScope] = useState<"mine" | "all">(
-    event.contentItems.some((i) => i.assigneeId === membership.id) ? "mine" : "all"
+    event.contentItems.some(isMine) ? "mine" : "all"
   );
+  const [busyDeliverable, setBusyDeliverable] = useState<string | null>(null);
+
+  async function toggle(d: DeliverableView) {
+    setBusyDeliverable(d.id);
+    try {
+      const { dayDone } = await toggleDeliverable(d.id, { done: !d.doneAt });
+      if (!d.doneAt) toast.success(dayDone ? "Maalinta oo dhan waa dhammaatay! 🎉" : "Waa la calaamadeeyay ✓");
+      router.refresh();
+    } catch (error) {
+      toast.error(getActionErrorMessage(error, "Could not save."));
+    } finally {
+      setBusyDeliverable(null);
+    }
+  }
   const [ticking, setTicking] = useState<{ item: Item; workType: EventWorkTypeValue; note: string } | null>(null);
   const [writing, setWriting] = useState<{
     item: Item;
@@ -90,17 +112,18 @@ export function MyEventClient({
   const today = new Intl.DateTimeFormat("en-CA", { timeZone }).format(new Date());
   const fg = readableTextOn(event.primaryColor);
   const progress = contentProgress(event.contentItems);
-  const mine = event.contentItems.filter((i) => i.assigneeId === membership.id);
+  const mine = event.contentItems.filter(isMine);
 
   const groups = useMemo(() => {
     const map = new Map<string, Item[]>();
     for (const item of event.contentItems) {
-      if (scope === "mine" && item.assigneeId !== membership.id) continue;
+      if (scope === "mine" && !isMine(item)) continue;
       const key = isoDay(new Date(item.date));
       if (!map.has(key)) map.set(key, []);
       map.get(key)!.push(item);
     }
     return [...map.entries()];
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [event.contentItems, scope, membership.id]);
 
   async function confirmTick() {
@@ -288,6 +311,21 @@ export function MyEventClient({
                         )}
                         style={isToday && !done ? ({ "--tw-ring-color": event.accentColor } as React.CSSProperties) : undefined}
                       >
+                        {item.deliverables.length > 0 ? (
+                          <span
+                            className={cn(
+                              "flex size-8 shrink-0 items-center justify-center rounded-full border-2 text-[10px] font-bold",
+                              done ? "border-green-500 bg-green-500 text-white" : "border-slate-300 text-slate-500"
+                            )}
+                            title="Tick each piece below"
+                          >
+                            {done ? (
+                              <Check className="size-4" strokeWidth={3} />
+                            ) : (
+                              `${item.deliverables.filter((d) => d.doneAt).length}/${item.deliverables.length}`
+                            )}
+                          </span>
+                        ) : (
                         <button
                           type="button"
                           onClick={() =>
@@ -305,6 +343,7 @@ export function MyEventClient({
                         >
                           {done ? <Check className="size-4" strokeWidth={3} /> : <Circle className="size-3" />}
                         </button>
+                        )}
                         <div className="min-w-0 flex-1">
                           <p className={cn("font-medium", done && "text-green-900")}>{item.title}</p>
                           {item.purpose && (
@@ -335,6 +374,12 @@ export function MyEventClient({
                             </p>
                           )}
                           {item.notes && <p className="mt-1.5 text-xs text-muted-foreground">{item.notes}</p>}
+                          <DeliverableList
+                            items={item.deliverables}
+                            meMemberId={membership.id}
+                            onToggle={toggle}
+                            busyId={busyDeliverable}
+                          />
                           <ContentDetails item={item} />
                         </div>
                         <div className="flex shrink-0 flex-wrap items-center gap-2">
@@ -342,6 +387,7 @@ export function MyEventClient({
                             <EventStatusBadge status="DONE" />
                           ) : (
                             <Select
+                              items={EVENT_STATUS_LABEL}
                               value={item.status}
                               onValueChange={(v) => v && changeStatus(item, v as EventContentStatusValue)}
                             >
@@ -374,7 +420,7 @@ export function MyEventClient({
                             <PenLine className="size-3.5" />
                             Qoraalka
                           </Button>
-                          {done && (
+                          {done && item.deliverables.length === 0 && (
                             <Button variant="ghost" size="sm" onClick={() => changeStatus(item, "PLANNED")}>
                               <Undo2 className="size-3.5" />
                               Undo

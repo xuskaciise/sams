@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { CalendarDays, CheckCircle2, Clock, MapPin, Sparkles, Users } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { CAMPUS_TIME_ZONE } from "@/lib/timetable-now";
-import { contentProgress, formatSomaliDay, isoDay, readableTextOn } from "@/lib/events";
+import { contentProgress, deliverablesSummary, formatSomaliDay, isoDay, readableTextOn } from "@/lib/events";
 import { Countdown } from "./countdown";
 
 // Public, unauthenticated page (proxy.ts exempts /e/*). Only ever shows
@@ -30,7 +30,15 @@ async function getPublicEvent(slug: string) {
       },
       contentItems: {
         orderBy: [{ date: "asc" }, { createdAt: "asc" }],
-        select: { id: true, date: true, title: true, contentType: true, platform: true, status: true },
+        select: {
+          id: true,
+          date: true,
+          title: true,
+          contentType: true,
+          platform: true,
+          status: true,
+          deliverables: { orderBy: { sortOrder: "asc" }, select: { type: true, quantity: true, platforms: true } },
+        },
       },
     },
   });
@@ -295,10 +303,20 @@ export default async function EventLandingPage({ params }: { params: Promise<{ s
                         >
                           <div className="min-w-0">
                             <p className="font-medium text-slate-800">{item.title}</p>
-                            {(item.contentType || item.platform) && (
+                            {item.deliverables.length > 0 ? (
                               <p className="mt-0.5 text-xs text-slate-500">
-                                {[item.contentType, item.platform].filter(Boolean).join(" · ")}
+                                {deliverablesSummary(item.deliverables)}
+                                {(() => {
+                                  const p = [...new Set(item.deliverables.flatMap((d) => d.platforms))];
+                                  return p.length ? ` · ${p.join(", ")}` : "";
+                                })()}
                               </p>
+                            ) : (
+                              (item.contentType || item.platform) && (
+                                <p className="mt-0.5 text-xs text-slate-500">
+                                  {[item.contentType, item.platform].filter(Boolean).join(" · ")}
+                                </p>
+                              )
                             )}
                           </div>
                           {item.status === "DONE" ? (

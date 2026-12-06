@@ -128,3 +128,69 @@ export async function saveContentWriting(
   });
   revalidate(item.event.id, item.event.slug);
 }
+
+const toggleSchema = z.object({
+  done: z.boolean(),
+  note: z.string().trim().max(500).optional().or(z.literal("")),
+});
+
+// Tick / un-tick ONE piece of a day (e.g. "1× Poster"). Any member of the
+// event may tick any piece (the team covers for each other) — who did it
+// is recorded. When every piece of the day is ticked the day becomes DONE;
+// un-ticking a piece of a DONE day reopens it.
+export async function toggleDeliverable(
+  deliverableId: string,
+  input: z.input<typeof toggleSchema>
+): Promise<{ dayDone: boolean }> {
+  const user = await requirePermission("event.content.own");
+  const data = toggleSchema.parse(input);
+  const deliverable = await prisma.eventDeliverable.findFirst({
+    where: {
+      id: z.string().min(1).parse(deliverableId),
+      item: { event: { deletedAt: null, members: { some: { userId: user.id } } } },
+    },
+    include: { item: { include: { event: { select: { id: true, slug: true } } } } },
+  });
+  if (!deliverable) throw new Error("NOT_FOUND");
+  const item = deliverable.item;
+
+  const dayDone = await prisma.$transaction(async (tx) => {
+    await tx.eventDeliverable.update({
+      where: { id: deliverable.id },
+      data: data.done
+        ? { doneAt: new Date(), doneById: user.id, doneNote: data.note?.trim() || null }
+        : { doneAt: null, doneById: null, doneNote: null },
+    });
+    const remaining = await tx.eventDeliverable.count({
+      where: { itemId: item.id, doneAt: null },
+    });
+    if (remaining === 0 && item.status !== "DONE") {
+      await tx.eventContentItem.update({
+        where: { id: item.id },
+        data: { status: "DONE", completedAt: new Date(), completedById: user.id },
+      });
+    } else if (remaining > 0 && item.status === "DONE") {
+      await tx.eventContentItem.update({
+        where: { id: item.id },
+        data: { status: "PLANNED", completedAt: null, completedById: null },
+      });
+    }
+    return remaining === 0;
+  });
+
+  await audit({
+    userId: user.id,
+    action: data.done ? "EVENT_DELIVERABLE_DONE" : "EVENT_DELIVERABLE_REOPENED",
+    entity: "Event",
+    entityId: item.eventId,
+    newValue: {
+      itemId: item.id,
+      deliverableId: deliverable.id,
+      type: deliverable.type,
+      quantity: deliverable.quantity,
+      dayDone,
+    },
+  });
+  revalidate(item.event.id, item.event.slug);
+  return { dayDone };
+}

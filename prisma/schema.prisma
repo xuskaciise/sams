@@ -200,6 +200,7 @@ model User {
   eventsCreated               Event[]                   @relation("EventCreatedBy")
   eventMemberships            EventMember[]
   eventContentCompleted       EventContentItem[]        @relation("EventContentCompletedBy")
+  eventDeliverablesDone       EventDeliverable[]        @relation("EventDeliverableDoneBy")
 
   @@map("users")
 }
@@ -1393,6 +1394,7 @@ enum EventWorkType {
   VIDEO
   POSTER
   REEL
+  CAROUSEL
   PHOTO
   POST
   STORY
@@ -1439,6 +1441,7 @@ model EventMember {
   event         Event              @relation(fields: [eventId], references: [id], onDelete: Cascade)
   user          User               @relation(fields: [userId], references: [id], onDelete: Cascade)
   assignedItems EventContentItem[]
+  deliverables  EventDeliverable[]
 
   @@unique([eventId, userId])
   @@index([userId])
@@ -1473,10 +1476,37 @@ model EventContentItem {
   createdAt     DateTime           @default(now()) @map("created_at")
   updatedAt     DateTime           @updatedAt @map("updated_at")
 
-  event       Event        @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  assignee    EventMember? @relation(fields: [assigneeId], references: [id], onDelete: SetNull)
-  completedBy User?        @relation("EventContentCompletedBy", fields: [completedById], references: [id], onDelete: SetNull)
+  event        Event              @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  assignee     EventMember?       @relation(fields: [assigneeId], references: [id], onDelete: SetNull)
+  completedBy  User?              @relation("EventContentCompletedBy", fields: [completedById], references: [id], onDelete: SetNull)
+  deliverables EventDeliverable[]
 
   @@index([eventId, date])
   @@map("event_content_items")
+}
+
+// One piece of work inside a calendar day — a day can need several
+// (e.g. 2 videos + 1 poster + 1 reel), each with its own platforms and its
+// own owner on the team. Ticking every deliverable marks the day DONE.
+model EventDeliverable {
+  id         String        @id @default(uuid())
+  itemId     String        @map("item_id")
+  type       EventWorkType
+  quantity   Int           @default(1)
+  platforms  String[]      @default([])
+  assigneeId String?       @map("assignee_id")
+  note       String?
+  sortOrder  Int           @default(0) @map("sort_order")
+  doneAt     DateTime?     @map("done_at")
+  doneById   String?       @map("done_by")
+  doneNote   String?       @map("done_note")
+  createdAt  DateTime      @default(now()) @map("created_at")
+
+  item     EventContentItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  assignee EventMember?     @relation(fields: [assigneeId], references: [id], onDelete: SetNull)
+  doneBy   User?            @relation("EventDeliverableDoneBy", fields: [doneById], references: [id], onDelete: SetNull)
+
+  @@index([itemId])
+  @@index([assigneeId])
+  @@map("event_deliverables")
 }

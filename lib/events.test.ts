@@ -2,6 +2,9 @@ import { describe, it, expect } from "vitest";
 import {
   contentProgress,
   contentTypeFromFormat,
+  deliverablesSummary,
+  platformsFromText,
+  workTypeFromLabel,
   formatSomaliDay,
   isValidLogoDataUrl,
   parseCalendarDate,
@@ -100,5 +103,22 @@ describe("contentTypeFromFormat", () => {
     expect(contentTypeFromFormat("Instagram Poster 4:5 + Story countdown")).toBe("Poster");
     expect(contentTypeFromFormat("Instagram Stories (1–2 saacadood kasta) + muuqaal toos ah (Live)")).toBe("Story");
     expect(contentTypeFromFormat("Newsletter")).toBeNull();
+  });
+});
+
+describe("deliverable helpers", () => {
+  it("finds platforms in free text", () => {
+    expect(platformsFromText("Instagram Reel 9:16 · TikTok, Facebook")).toEqual(["Instagram", "Facebook", "TikTok"]);
+    expect(platformsFromText("Post on X and LinkedIn")).toEqual(["X", "LinkedIn"]);
+    expect(platformsFromText("Instagram Stories (Live)")).toEqual(["Instagram"]);
+  });
+  it("maps a content-type label to a work type", () => {
+    expect(workTypeFromLabel("Reel")).toBe("REEL");
+    expect(workTypeFromLabel("Carousel")).toBe("CAROUSEL");
+    expect(workTypeFromLabel(null)).toBeNull();
+    expect(workTypeFromLabel("Podcast")).toBeNull();
+  });
+  it("summarises a day's pieces", () => {
+    expect(deliverablesSummary([{ type: "VIDEO", quantity: 2 }, { type: "POSTER", quantity: 1 }])).toBe("2× Video · 1× Poster");
   });
 });

@@ -10,14 +10,22 @@ export async function getMyEvents(userId: string) {
       event: {
         include: {
           _count: { select: { members: true } },
-          contentItems: { select: { status: true, assigneeId: true } },
+          contentItems: {
+            select: {
+              status: true,
+              assigneeId: true,
+              deliverables: { select: { assigneeId: true } },
+            },
+          },
         },
       },
     },
   });
   return memberships.map((m) => {
     const { contentItems, ...event } = m.event;
-    const mine = contentItems.filter((i) => i.assigneeId === m.id);
+    const mine = contentItems.filter(
+      (i) => i.assigneeId === m.id || i.deliverables.some((d) => d.assigneeId === m.id)
+    );
     return {
       memberId: m.id,
       title: m.title,
@@ -48,6 +56,13 @@ export async function getMyEventDetail(userId: string, eventId: string) {
         include: {
           assignee: { include: { user: { select: { fullName: true } } } },
           completedBy: { select: { fullName: true } },
+          deliverables: {
+            orderBy: { sortOrder: "asc" },
+            include: {
+              assignee: { include: { user: { select: { fullName: true } } } },
+              doneBy: { select: { fullName: true } },
+            },
+          },
         },
       },
     },

@@ -4,7 +4,22 @@ import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ChevronRight, Menu, X } from "lucide-react";
+import {
+  BookOpen,
+  Building2,
+  CalendarCheck2,
+  ChevronDown,
+  ChevronRight,
+  GraduationCap,
+  Menu,
+  MessageCircle,
+  PartyPopper,
+  Settings2,
+  ShieldCheck,
+  Users,
+  X,
+  type LucideIcon,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
 import { NAV_ITEMS, type NavItem } from "@/components/layout/nav-items";
 import { LogoutButton } from "@/components/layout/logout-button";
@@ -27,6 +42,19 @@ const SIDEBAR_PATTERN =
       `<g fill='#fff' stroke='none'><circle cx='75' cy='45' r='2.6'/><circle cx='30' cy='15' r='2.2'/><circle cx='52' cy='75' r='2.6'/></g>` +
       `</svg>`,
   );
+
+// Icon for a collapsible section header (sections with 2+ visible links).
+const SECTION_ICONS: Record<string, LucideIcon> = {
+  Teaching: BookOpen,
+  "My studies": GraduationCap,
+  Academics: Building2,
+  Students: Users,
+  "People & access": ShieldCheck,
+  Operations: Settings2,
+  Communication: MessageCircle,
+  Exams: CalendarCheck2,
+  Events: PartyPopper,
+};
 
 function initials(name: string) {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -60,6 +88,9 @@ function findActiveHref(pathname: string, items: { href: string }[]) {
 
 export function AppShell({ user, children }: AppShellProps) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  // Sections the user explicitly opened/closed; otherwise a section is open
+  // exactly when it contains the current page.
+  const [sectionOverride, setSectionOverride] = useState<Record<string, boolean>>({});
   const pathname = usePathname();
   const permissionSet = new Set(user.permissions);
   const isDean = user.roleNames.includes("DEAN");
@@ -105,7 +136,7 @@ export function AppShell({ user, children }: AppShellProps) {
 
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-50 flex w-[272px] flex-col overflow-hidden bg-gradient-to-b from-[#204788] to-[#163563] text-white shadow-2xl shadow-[#163563]/30 transition-transform duration-300 ease-out md:sticky md:top-0 md:h-screen md:translate-x-0 md:shadow-none",
+          "fixed inset-y-0 left-0 z-50 flex w-[236px] flex-col overflow-hidden bg-gradient-to-b from-[#204788] via-[#1c3f7a] to-[#132e5a] text-white shadow-2xl shadow-[#163563]/30 transition-transform duration-300 ease-out md:sticky md:top-0 md:h-screen md:translate-x-0 md:shadow-none",
           sidebarOpen ? "translate-x-0" : "-translate-x-full"
         )}
       >
@@ -121,24 +152,32 @@ export function AppShell({ user, children }: AppShellProps) {
         />
         <div
           aria-hidden
-          className="pointer-events-none absolute -bottom-24 -left-16 size-64 rounded-full bg-[#73E89C] opacity-[0.10] blur-3xl"
+          className="pointer-events-none absolute -top-20 -right-20 size-52 rounded-full bg-[#73E89C] opacity-[0.10] blur-3xl"
+        />
+        <div
+          aria-hidden
+          className="pointer-events-none absolute -bottom-24 -left-16 size-56 rounded-full bg-[#73E89C] opacity-[0.08] blur-3xl"
         />
 
-        {/* Brand — the wordmark is navy-on-white, so it sits on a white plate */}
-        <div className="relative flex shrink-0 items-center gap-2 px-4 pt-5 pb-4">
+        {/* Brand — white wordmark straight on the navy, no plate */}
+        <div className="relative flex shrink-0 items-center justify-between gap-2 px-5 pt-6 pb-5">
           <Link
             href="/"
             onClick={() => setSidebarOpen(false)}
-            className="flex flex-1 items-center justify-center rounded-2xl bg-white px-4 py-3 shadow-[0_10px_24px_-12px_rgba(0,0,0,0.45)] ring-1 ring-white/40 transition-transform duration-200 hover:scale-[1.02]"
+            className="group flex flex-col gap-1.5"
           >
             <Image
-              src="/siu_wordmark.png"
+              src="/siu_wordmark_white.png"
               alt="Somali International University (SIU)"
               width={272}
               height={111}
-              className="h-12 w-auto object-contain"
+              className="h-[52px] w-auto object-contain drop-shadow-[0_6px_14px_rgba(0,0,0,0.35)] transition-transform duration-300 group-hover:scale-[1.03]"
               priority
             />
+            <span className="flex items-center gap-1.5 pl-1 text-[10px] font-semibold tracking-[0.24em] text-white/45 uppercase">
+              <span className="size-1.5 rounded-full bg-[#73E89C] shadow-[0_0_8px_#73E89C]" />
+              SAMS Portal
+            </span>
           </Link>
           <button
             type="button"
@@ -149,58 +188,78 @@ export function AppShell({ user, children }: AppShellProps) {
             <span className="sr-only">Close menu</span>
           </button>
         </div>
-        <p className="relative px-5 pb-4 text-center text-[10.5px] font-semibold tracking-[0.22em] text-white/50 uppercase">
-          SAMS Portal
-        </p>
-        <div className="relative mx-5 h-px bg-gradient-to-r from-white/15 via-white/10 to-transparent" />
+        <div className="relative mx-5 h-px bg-gradient-to-r from-white/20 via-white/10 to-transparent" />
 
-        {/* Navigation */}
-        <nav className="sidebar-scroll relative flex flex-1 flex-col gap-5 overflow-y-auto px-3 py-5">
-          {sections.map((section) => (
-            <div key={section.title} className="flex flex-col gap-0.5">
-              <p className="mb-1.5 px-3 text-[10.5px] font-semibold tracking-[0.16em] text-white/40 uppercase">
-                {section.title}
-              </p>
-              {section.items.map((item) => {
-                const active = item.href === activeHref;
-                const Icon = item.icon;
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    onClick={() => setSidebarOpen(false)}
-                    aria-current={active ? "page" : undefined}
+        {/* Navigation — single links stay plain, groups collapse */}
+        <nav className="sidebar-scroll relative flex flex-1 flex-col gap-1 overflow-y-auto px-3 py-4">
+          {sections.map((section) => {
+            if (section.items.length === 1) {
+              return (
+                <NavLink
+                  key={section.title}
+                  item={section.items[0]}
+                  active={section.items[0].href === activeHref}
+                  onNavigate={() => setSidebarOpen(false)}
+                />
+              );
+            }
+            const hasActive = section.items.some((i) => i.href === activeHref);
+            const open = sectionOverride[section.title] ?? hasActive;
+            const SectionIcon = SECTION_ICONS[section.title] ?? Settings2;
+            return (
+              <div key={section.title} className="flex flex-col">
+                <button
+                  type="button"
+                  aria-expanded={open}
+                  onClick={() =>
+                    setSectionOverride((o) => ({ ...o, [section.title]: !open }))
+                  }
+                  className={cn(
+                    "group flex items-center gap-3 rounded-lg px-3 py-2 text-[13.5px] font-medium transition-colors",
+                    hasActive ? "text-white" : "text-white/70 hover:bg-white/[0.06] hover:text-white"
+                  )}
+                >
+                  <SectionIcon
                     className={cn(
-                      "group relative flex items-center gap-3 rounded-lg px-3 py-2 text-[13.5px] font-medium transition-all duration-150",
-                      active
-                        ? "bg-white/[0.12] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
-                        : "text-white/70 hover:bg-white/[0.06] hover:text-white"
+                      "size-[18px] shrink-0 transition-colors",
+                      hasActive ? "text-[#73E89C]" : "text-white/50 group-hover:text-white/90"
                     )}
-                  >
-                    <span
-                      aria-hidden
-                      className={cn(
-                        "absolute top-1/2 -left-3 h-5 w-[3px] -translate-y-1/2 rounded-r-full bg-[#73E89C] shadow-[0_0_10px_#73E89C] transition-opacity",
-                        active ? "opacity-100" : "opacity-0"
-                      )}
-                    />
-                    <Icon
-                      className={cn(
-                        "size-[18px] shrink-0 transition-colors",
-                        active
-                          ? "text-[#73E89C]"
-                          : "text-white/50 group-hover:text-white/90"
-                      )}
-                    />
-                    <span className="truncate">{item.label}</span>
-                  </Link>
-                );
-              })}
-            </div>
-          ))}
+                  />
+                  <span className="flex-1 truncate text-left">{section.title}</span>
+                  <ChevronDown
+                    className={cn(
+                      "size-4 shrink-0 text-white/40 transition-transform duration-200",
+                      open && "rotate-180"
+                    )}
+                  />
+                </button>
+                <div
+                  className={cn(
+                    "grid transition-[grid-template-rows] duration-200 ease-out",
+                    open ? "grid-rows-[1fr]" : "grid-rows-[0fr]"
+                  )}
+                >
+                  <div className="overflow-hidden">
+                    <div className="relative mt-0.5 mb-1 ml-[21px] flex flex-col gap-0.5 border-l border-white/10 pl-2.5">
+                      {section.items.map((item) => (
+                        <NavLink
+                          key={item.href}
+                          item={item}
+                          active={item.href === activeHref}
+                          onNavigate={() => setSidebarOpen(false)}
+                          nested
+                          tabIndex={open ? undefined : -1}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
         </nav>
 
-        <div className="relative shrink-0 border-t border-white/10 px-5 py-4">
+        <div className="relative shrink-0 border-t border-white/10 px-5 py-3.5">
           <p className="flex items-center gap-2 text-[11px] text-white/45">
             <span className="size-1.5 rounded-full bg-[#73E89C]" />
             Knowledge, Skills &amp; Morality
@@ -266,5 +325,54 @@ export function AppShell({ user, children }: AppShellProps) {
         <main className="flex-1 p-4 sm:p-6 lg:p-8">{children}</main>
       </div>
     </div>
+  );
+}
+
+function NavLink({
+  item,
+  active,
+  onNavigate,
+  nested = false,
+  tabIndex,
+}: {
+  item: NavItem;
+  active: boolean;
+  onNavigate: () => void;
+  nested?: boolean;
+  tabIndex?: number;
+}) {
+  const Icon = item.icon;
+  return (
+    <Link
+      href={item.href}
+      onClick={onNavigate}
+      tabIndex={tabIndex}
+      aria-current={active ? "page" : undefined}
+      className={cn(
+        "group relative flex items-center gap-3 rounded-lg transition-all duration-150",
+        nested ? "px-2.5 py-1.5 text-[13px]" : "px-3 py-2 text-[13.5px] font-medium",
+        active
+          ? "bg-white/[0.12] font-medium text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
+          : "text-white/65 hover:bg-white/[0.06] hover:text-white"
+      )}
+    >
+      {active && (
+        <span
+          aria-hidden
+          className={cn(
+            "absolute top-1/2 h-4 w-[3px] -translate-y-1/2 rounded-full bg-[#73E89C] shadow-[0_0_10px_#73E89C]",
+            nested ? "-left-[12px]" : "-left-3"
+          )}
+        />
+      )}
+      <Icon
+        className={cn(
+          "shrink-0 transition-colors",
+          nested ? "size-4" : "size-[18px]",
+          active ? "text-[#73E89C]" : "text-white/45 group-hover:text-white/90"
+        )}
+      />
+      <span className="truncate">{item.label}</span>
+    </Link>
   );
 }

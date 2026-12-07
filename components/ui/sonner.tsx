@@ -1,5 +1,6 @@
 "use client"
 
+import "./toast.css"
 import { useTheme } from "next-themes"
 import { Toaster as Sonner, type ToasterProps } from "sonner"
 import { Check, Info, Loader2, TriangleAlert, X } from "lucide-react"

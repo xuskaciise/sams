@@ -1,0 +1,194 @@
+/* SAMS toasts — loaded by components/ui/sonner.tsx */
+.sams-toast {
+  --tone: #204788;
+  --tone-soft: #e8eefa;
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  width: var(--width, 360px);
+  padding: 14px 40px 16px 14px;
+  overflow: hidden;
+  border-radius: 16px;
+  border: 1px solid color-mix(in oklab, var(--tone) 18%, #e5e7eb);
+  background: linear-gradient(100deg, var(--tone-soft) 0%, #ffffff 38%);
+  color: #0f172a;
+  box-shadow:
+    0 1px 2px rgb(15 23 42 / 0.06),
+    0 12px 32px -8px rgb(15 23 42 / 0.22);
+  font-family: inherit;
+}
+.sams-toast::before {
+  /* accent stripe */
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 4px;
+  background: var(--tone);
+}
+.sams-toast::after {
+  /* time-left bar */
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 3px;
+  width: 100%;
+  background: color-mix(in oklab, var(--tone) 55%, transparent);
+  transform-origin: left;
+  animation: sams-toast-progress var(--sams-duration, 4000ms) linear forwards;
+}
+[data-sonner-toaster]:hover .sams-toast::after {
+  animation-play-state: paused;
+}
+.sams-toast[data-type="loading"]::after {
+  display: none;
+}
+
+.sams-toast[data-type="success"] { --tone: #16a34a; --tone-soft: #ecfdf3; }
+.sams-toast.sams-toast-deleted { --tone: #e11d48; --tone-soft: #fff1f3; }
+.sams-toast[data-type="error"] { --tone: #dc2626; --tone-soft: #fef2f2; }
+.sams-toast[data-type="warning"] { --tone: #d97706; --tone-soft: #fffbeb; }
+.sams-toast[data-type="info"] { --tone: #204788; --tone-soft: #eef3fc; }
+.sams-toast[data-type="loading"] { --tone: #204788; --tone-soft: #eef3fc; }
+
+.sams-toast .sams-toast-icon {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  margin: 0;
+  border-radius: 999px;
+  color: #fff;
+  background: var(--tone);
+  box-shadow: 0 0 0 5px color-mix(in oklab, var(--tone) 16%, transparent);
+  animation: sams-toast-pop 520ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+.sams-toast[data-type="loading"] .sams-toast-icon {
+  animation: none;
+}
+.sams-toast[data-type="success"]:not(.sams-toast-deleted) .sams-toast-icon svg path {
+  stroke-dasharray: 24;
+  stroke-dashoffset: 24;
+  animation: sams-toast-draw 420ms 260ms ease-out forwards;
+}
+.sams-toast[data-type="error"] .sams-toast-icon svg,
+.sams-toast.sams-toast-deleted .sams-toast-icon svg {
+  animation: sams-toast-shake 520ms 300ms ease-in-out both;
+}
+.sams-toast[data-type="warning"] .sams-toast-icon {
+  animation:
+    sams-toast-pop 520ms cubic-bezier(0.34, 1.56, 0.64, 1) both,
+    sams-toast-pulse 1.6s 600ms ease-in-out 2;
+}
+.sams-toast[data-type="info"] .sams-toast-icon svg {
+  animation: sams-toast-spin-in 600ms 120ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.sams-toast .sams-toast-content {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 1px;
+}
+.sams-toast .sams-toast-title {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #0f172a;
+}
+.sams-toast .sams-toast-description {
+  font-size: 13px;
+  line-height: 1.45;
+  color: #475569;
+  overflow-wrap: anywhere;
+}
+
+.sams-toast .sams-toast-close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  left: auto;
+  transform: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 8px;
+  border: 0;
+  background: transparent;
+  color: #94a3b8;
+  cursor: pointer;
+  transition: background 150ms, color 150ms;
+}
+.sams-toast .sams-toast-close:hover {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+
+.sams-toast .sams-toast-action,
+.sams-toast .sams-toast-cancel {
+  align-self: center;
+  margin-left: auto;
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.sams-toast .sams-toast-action { background: var(--tone); color: #fff; border: 0; }
+.sams-toast .sams-toast-cancel { background: #f1f5f9; color: #334155; border: 0; }
+
+@media (max-width: 600px) {
+  .sams-toast { width: 100%; }
+}
+
+.dark .sams-toast {
+  background: linear-gradient(100deg, color-mix(in oklab, var(--tone) 22%, #0f172a) 0%, #111827 45%);
+  border-color: color-mix(in oklab, var(--tone) 35%, #1f2937);
+  color: #f8fafc;
+}
+.dark .sams-toast .sams-toast-title { color: #f8fafc; }
+.dark .sams-toast .sams-toast-description { color: #cbd5e1; }
+.dark .sams-toast .sams-toast-close:hover { background: #1f2937; color: #f8fafc; }
+
+@keyframes sams-toast-progress {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+@keyframes sams-toast-pop {
+  0% { transform: scale(0) rotate(-45deg); opacity: 0; }
+  60% { transform: scale(1.15) rotate(8deg); opacity: 1; }
+  100% { transform: scale(1) rotate(0); }
+}
+@keyframes sams-toast-draw {
+  to { stroke-dashoffset: 0; }
+}
+@keyframes sams-toast-shake {
+  0%, 100% { transform: translateX(0) rotate(0); }
+  20% { transform: translateX(-2px) rotate(-12deg); }
+  40% { transform: translateX(2px) rotate(10deg); }
+  60% { transform: translateX(-1px) rotate(-6deg); }
+  80% { transform: translateX(1px) rotate(4deg); }
+}
+@keyframes sams-toast-pulse {
+  0%, 100% { box-shadow: 0 0 0 5px color-mix(in oklab, var(--tone) 16%, transparent); }
+  50% { box-shadow: 0 0 0 10px color-mix(in oklab, var(--tone) 6%, transparent); }
+}
+@keyframes sams-toast-spin-in {
+  from { transform: rotate(-180deg) scale(0.4); }
+  to { transform: rotate(0) scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sams-toast .sams-toast-icon,
+  .sams-toast .sams-toast-icon svg,
+  .sams-toast .sams-toast-icon svg path {
+    animation: none !important;
+    stroke-dashoffset: 0 !important;
+  }
+}

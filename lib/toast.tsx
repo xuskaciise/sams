@@ -46,6 +46,7 @@ function successHeading(message: Message): string {
 function errorHeading(message: Message): string {
   if (typeof message !== "string") return HEADING.error;
   if (/locked/i.test(message)) return "Account locked";
+  if (/(username|email).*password|password.*(username|email)/i.test(message)) return "Sign-in failed";
   if (/expired|inactivity|session/i.test(message)) return "Session expired";
   if (/invalid|incorrect|wrong|must be|required|format/i.test(message)) return "Check your input";
   if (/permission|not allowed|forbidden|access/i.test(message)) return "Not allowed";

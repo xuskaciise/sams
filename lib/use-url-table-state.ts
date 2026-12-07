@@ -2,7 +2,7 @@
 
 import { useCallback } from "react";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
-import { DEFAULT_PAGE_SIZE } from "./pagination";
+import { DEFAULT_PAGE_SIZE, normalizePageSize } from "./pagination";
 
 // URL-synced page/pageSize/search/filter state for server-paginated
 // tables — pairs with lib/pagination.ts's resolvePageParams on the
@@ -19,19 +19,22 @@ export function useUrlTableState(defaultPageSize: number = DEFAULT_PAGE_SIZE) {
   const searchParams = useSearchParams();
 
   const page = Math.max(1, Math.floor(Number(searchParams.get("page"))) || 1);
-  const pageSizeParam = Math.floor(Number(searchParams.get("pageSize")));
-  const pageSize = [10, 25, 50].includes(pageSizeParam) ? pageSizeParam : defaultPageSize;
+  const pageSize = normalizePageSize(searchParams.get("pageSize"), defaultPageSize);
   const search = searchParams.get("q") ?? "";
 
   const applyParams = useCallback(
-    (updates: Record<string, string | null>, resetPage: boolean) => {
+    (updates: Record<string, string | null>, resetPage: boolean, quiet = false) => {
       const params = new URLSearchParams(searchParams.toString());
       for (const [key, value] of Object.entries(updates)) {
         if (value === null || value === "") params.delete(key);
         else params.set(key, value);
       }
       if (resetPage) params.delete("page");
-      router.push(`${pathname}?${params.toString()}`);
+      const url = `${pathname}?${params.toString()}`;
+      // Loading more rows on scroll must not jump to the top or add a
+      // history entry per chunk.
+      if (quiet) router.replace(url, { scroll: false });
+      else router.push(url);
     },
     [router, pathname, searchParams]
   );
@@ -47,7 +50,9 @@ export function useUrlTableState(defaultPageSize: number = DEFAULT_PAGE_SIZE) {
     search,
     getFilter,
     setPage: (next: number) => applyParams({ page: String(next) }, false),
-    setPageSize: (next: number) => applyParams({ pageSize: String(next) }, true),
+    // Grows the loaded rows (infinite scroll): stays on page 1, keeps the
+    // scroll position, replaces the history entry.
+    setPageSize: (next: number) => applyParams({ pageSize: String(next) }, true, true),
     setSearch: (next: string) => applyParams({ q: next }, true),
     setFilter: (key: string, next: string) => applyParams({ [key]: next }, true),
     // Sets several filter keys in ONE router.push — needed whenever two

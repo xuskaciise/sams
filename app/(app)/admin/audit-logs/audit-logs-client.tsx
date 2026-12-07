@@ -36,7 +36,7 @@ export function AuditLogsClient({
   page: number;
   pageSize: number;
 }) {
-  const table = useUrlTableState(25);
+  const table = useUrlTableState();
   const entityItems = [
     { value: "all", label: "All entities" },
     ...entities.map((entity) => ({ value: entity, label: entity })),
@@ -119,7 +119,6 @@ export function AuditLogsClient({
           total={total}
           onPageChange={table.setPage}
           onPageSizeChange={table.setPageSize}
-          pageSizeOptions={[25, 50, 100]}
         />
       </div>
     </div>

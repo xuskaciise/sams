@@ -111,7 +111,7 @@ export function WhatsAppClient({
   canManageTemplates: boolean;
 }) {
   const router = useRouter();
-  const table = useUrlTableState(25);
+  const table = useUrlTableState();
   const [isPending, startTransition] = useTransition();
   const [retryingId, setRetryingId] = useState<string | null>(null);
   const [domainValue, setDomainValue] = useState(settings?.domainName ?? "");

@@ -15,7 +15,7 @@ export async function AuditLogsPanel({
 }: {
   searchParams: AuditLogsSearchParams;
 }) {
-  const { page, pageSize, skip, take } = resolvePageParams(searchParams, 25);
+  const { page, pageSize, skip, take } = resolvePageParams(searchParams);
 
   const where: Prisma.AuditLogWhereInput = {
     ...(searchParams.entity ? { entity: searchParams.entity } : {}),

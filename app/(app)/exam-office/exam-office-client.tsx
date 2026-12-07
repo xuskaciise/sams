@@ -87,7 +87,7 @@ export function ExamOfficeClient({
   departments: { id: string; name: string }[];
   courses: { id: string; name: string; code: string }[];
 }) {
-  const table = useUrlTableState(25);
+  const table = useUrlTableState();
   const [exporting, setExporting] = useState(false);
 
   const periodItems = [
@@ -303,7 +303,6 @@ export function ExamOfficeClient({
           total={total}
           onPageChange={table.setPage}
           onPageSizeChange={table.setPageSize}
-          pageSizeOptions={[25, 50, 100]}
         />
       </div>
     </div>

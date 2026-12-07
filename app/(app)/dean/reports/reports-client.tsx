@@ -34,6 +34,7 @@ import {
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { TablePagination } from "@/components/ui/table-pagination";
+import { LOAD_STEP } from "@/lib/pagination";
 import { getActionErrorMessage } from "@/lib/action-error";
 import { downloadBase64 } from "@/lib/download";
 import { formatClassLabel } from "@/lib/class-label";
@@ -123,7 +124,7 @@ function CourseReportSection({ assignments }: { assignments: AssignmentRow[] }) 
   const [loading, setLoading] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
+  const [pageSize, setPageSize] = useState(LOAD_STEP);
 
   async function onSelect(value: string) {
     setAssignmentId(value);

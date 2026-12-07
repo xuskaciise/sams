@@ -3053,9 +3053,7 @@ generating, or vice versa).
   report tables whose data arrives via an on-demand Server Action call
   rather than a page-load fetch — e.g. lecturer/dean Reports). Server-
   paginated so far: Assignments, Courses, Students, Enrollments, Users,
-  Audit Logs (new `/admin/audit-logs` page, nav-scoped to ADMIN,
-  default page size 25 instead of the usual 10 — a log table warrants a
-  bigger default), Classes (Academic Structure > Classes tab —
+  Audit Logs (new `/admin/audit-logs` page, nav-scoped to ADMIN), Classes (Academic Structure > Classes tab —
   filters: free-text search on name/batchCode/section, Program
   (`SearchableSelect`), Mode (FT/PT), Period (Morning/Afternoon),
   Semester (1..8 = `currentSemesterNumber`), Status (active/inactive =
@@ -9933,5 +9931,33 @@ UI change — one central, animated toast system (branch
   `lib/toast.test.ts` covers the heading/description/deleted logic.
   Note: Turbopack's dev cache served stale CSS after editing
   `globals.css`; `rm -rf .next` and restarting fixed it.
+
+UI change — infinite-scroll tables (20 at a time), advanced search box,
+  restyled tables and form fields (branch `feature/pro-tables`):
+  - **Loading**: `TablePagination` no longer pages; it shows "Showing X of
+    Y" + a progress bar and loads the next `LOAD_STEP` (20) rows when its
+    bottom sentinel scrolls into view (IntersectionObserver, 240px early),
+    with a "Load N more" button fallback and "All N loaded" / back-to-top.
+    Props are unchanged, so every caller works as before: loading more
+    calls `onPageSizeChange(loaded + 20)`. For URL tables the URL's
+    `pageSize` now simply means "rows loaded so far" (20, 40, 60…, any
+    whole number 1..`MAX_PAGE_SIZE` = 1000, via `normalizePageSize`), and
+    `useUrlTableState.setPageSize` uses `router.replace(..., {scroll:false})`
+    so the page doesn't jump or pile up history entries. Default page size
+    is 20 everywhere (the old 25-row defaults on Audit Logs / WhatsApp /
+    Exam Office and the `pageSizeOptions` prop are gone). Client-side report
+    tables (dean/lecturer Reports) start at `LOAD_STEP` the same way.
+  - **Search** (`TableSearchInput`): rounded box with a primary focus glow,
+    spinner while the debounce is pending, clear (X) button, Esc clears,
+    Enter searches immediately, and "/" anywhere on the page focuses the
+    first search box (ignored while typing elsewhere or in a dialog).
+  - **Tables** (`components/ui/table.tsx` + `globals.css`): tinted header
+    row with smaller semibold muted labels, roomier cells, primary-tint
+    hover, zebra rows and a fade-in for newly loaded rows — the zebra/fade
+    rules use `:where()` (zero specificity) so rows that set their own
+    background still win.
+  - **Form fields** (Input, Textarea, Select, SearchableSelect): h-9, white
+    `bg-card`, subtle shadow, hover border, and a primary border + soft
+    4px ring on focus (and while a select popup is open).
 
 Update this section whenever a phase is completed.

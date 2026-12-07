@@ -20,6 +20,7 @@ import {
   TableCell,
 } from "@/components/ui/table";
 import { TablePagination } from "@/components/ui/table-pagination";
+import { LOAD_STEP } from "@/lib/pagination";
 import { getActionErrorMessage } from "@/lib/action-error";
 import { downloadBase64 } from "@/lib/download";
 import { formatClassLabel } from "@/lib/class-label";
@@ -52,7 +53,7 @@ export function ReportsClient({ assignments }: { assignments: AssignmentRow[] })
   const [search, setSearch] = useState("");
   const [groupView, setGroupView] = useState(false);
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
+  const [pageSize, setPageSize] = useState(LOAD_STEP);
 
   async function onSelect(value: string) {
     setAssignmentId(value);

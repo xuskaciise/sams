@@ -114,7 +114,7 @@ export interface ExamOfficePanelData {
 export async function getExamOfficePanelData(
   searchParams: ExamOfficePanelSearchParams
 ): Promise<ExamOfficePanelData> {
-  const { page, pageSize, skip, take } = resolvePageParams(searchParams, 25);
+  const { page, pageSize, skip, take } = resolvePageParams(searchParams);
   const where = buildExamOfficeWhere(searchParams);
 
   const [{ records, total }, periods, departments, courses] = await Promise.all([

@@ -34,7 +34,7 @@ export async function WhatsAppPanel({
     redirect("/");
   }
 
-  const { page, pageSize, skip, take } = resolvePageParams(searchParams, 25);
+  const { page, pageSize, skip, take } = resolvePageParams(searchParams);
 
   const where: Prisma.WhatsAppNotificationLogWhereInput = {
     ...(searchParams.status && searchParams.status !== "all"

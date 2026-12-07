@@ -2,7 +2,8 @@
 
 import { useMemo, useState } from "react";
 import type { DayOfWeek } from "@prisma/client";
-import { Search } from "lucide-react";
+import { Search, FileSpreadsheet, Loader2 } from "lucide-react";
+import { downloadBlob } from "@/lib/download";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -108,6 +109,60 @@ export function DayLecturersClient({
   }, [slots, day, name]);
 
   const sessionCount = groups.reduce((n, g) => n + g.length, 0);
+  const [exporting, setExporting] = useState(false);
+
+  // Exports exactly what is on screen (the current filtered rows), built
+  // entirely client-side with exceljs — same approach as the workload
+  // preview export (see lib/download.ts).
+  async function exportExcel() {
+    setExporting(true);
+    try {
+      const { Workbook } = await import("exceljs");
+      const workbook = new Workbook();
+      const sheet = workbook.addWorksheet("Lecturers");
+      sheet.columns = [
+        { header: "Lecturer", key: "lecturer", width: 28 },
+        { header: "Day", key: "day", width: 12 },
+        { header: "Time", key: "time", width: 20 },
+        { header: "Course", key: "course", width: 32 },
+        { header: "Course code", key: "code", width: 14 },
+        { header: "Class", key: "class", width: 18 },
+        { header: "Semester", key: "semester", width: 12 },
+        { header: "Mode", key: "mode", width: 8 },
+        { header: "Room", key: "room", width: 22 },
+      ];
+      sheet.getRow(1).font = { bold: true };
+      for (const rows of groups) {
+        for (const s of rows) {
+          sheet.addRow({
+            lecturer: s.assignment.lecturer.fullName,
+            day: DAY_LABELS[s.dayOfWeek],
+            time: formatTimeRange12h(s.startTime, s.endTime),
+            course: s.assignment.course.name,
+            code: s.assignment.course.code,
+            class: s.assignment.class.name,
+            semester:
+              s.assignment.class.currentSemesterNumber != null
+                ? `Semester ${s.assignment.class.currentSemesterNumber}`
+                : "",
+            mode: s.assignment.class.studyMode ?? "",
+            room: s.room.campus
+              ? `${s.room.name} · ${s.room.campus.name}`
+              : s.room.name,
+          });
+        }
+      }
+      const buffer = await workbook.xlsx.writeBuffer();
+      downloadBlob(
+        new Blob([buffer], {
+          type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        }),
+        `lecturers-${day === "all" ? "all-days" : day.toLowerCase()}.xlsx`
+      );
+    } finally {
+      setExporting(false);
+    }
+  }
   const hasFilters =
     day !== today || !!name || !!classId || !!semesterLevel || !!studyMode;
 
@@ -186,6 +241,20 @@ export function DayLecturersClient({
             Clear filters
           </Button>
         )}
+        <Button
+          type="button"
+          variant="outline"
+          className="sm:ml-auto"
+          onClick={exportExcel}
+          disabled={exporting || sessionCount === 0}
+        >
+          {exporting ? (
+            <Loader2 className="size-4 animate-spin" />
+          ) : (
+            <FileSpreadsheet className="size-4" />
+          )}
+          Export Excel
+        </Button>
       </div>
 
       <p className="text-sm text-muted-foreground">

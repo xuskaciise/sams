@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertCircle, Check, Loader2, Send, SquarePen, UserPlus, X } from "lucide-react";
+import { AlertCircle, Check, Loader2, Send, SquarePen, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useRouter } from "next/navigation";
 import { toast } from "@/lib/toast";
@@ -17,13 +17,6 @@ import {
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import {
   Dialog,
   DialogContent,
@@ -57,12 +50,6 @@ export interface GridRow {
   // another lecturer's assessments and can never be edited from here.
   carriedOver?: CarriedOverSource[];
 }
-
-const ATTENDANCE_ITEMS = [
-  { value: "PRESENT", label: "Present" },
-  { value: "ABSENT", label: "Absent" },
-  { value: "EXEMPT", label: "Exempt" },
-];
 
 
 // Typing a valid mark saves it on its own after this pause — no need to
@@ -149,10 +136,6 @@ export function ResultGrid({
   const [correctionSubmitting, setCorrectionSubmitting] = useState(false);
   const [search, setSearch] = useState("");
 
-  const [addingRow, setAddingRow] = useState<GridRow | null>(null);
-  const [addMarkText, setAddMarkText] = useState("");
-  const [addAttendance, setAddAttendance] = useState<AttendanceStatus>("PRESENT");
-  const [addSubmitting, setAddSubmitting] = useState(false);
   const [publishingResultId, setPublishingResultId] = useState<string | null>(null);
 
   const markRefs = useRef<Array<HTMLInputElement | null>>([]);
@@ -278,22 +261,34 @@ export function ResultGrid({
 
     setSaving((prev) => ({ ...prev, [row.enrollmentId]: true }));
     try {
-      const result = await saveResult(assessmentId, {
-        enrollmentId: row.enrollmentId,
-        mark,
-        attendanceStatus,
-        currentUpdatedAt: row.updatedAt,
-        groupId,
-      });
-      updateRow(index, {
+      // On a PUBLISHED assessment a student with no result yet is typed in
+      // inline like any other row: the first save creates their late DRAFT
+      // result (addLateResult), later edits go through saveResult, and the
+      // row's own Publish button publishes it.
+      const isLateCreate = canLateAdd && row.resultId === null;
+      const result = isLateCreate
+        ? await addLateResult(assessmentId, {
+            enrollmentId: row.enrollmentId,
+            mark,
+            attendanceStatus,
+            groupId,
+          })
+        : await saveResult(assessmentId, {
+            enrollmentId: row.enrollmentId,
+            mark,
+            attendanceStatus,
+            currentUpdatedAt: row.updatedAt,
+            groupId,
+          });
+      const patch: Partial<GridRow> = {
         mark,
         attendanceStatus,
         resultId: result.resultId,
         updatedAt: result.updatedAt,
-      });
-      rowsRef.current = rowsRef.current.map((r, i) =>
-        i === index ? { ...r, mark, attendanceStatus, resultId: result.resultId, updatedAt: result.updatedAt } : r
-      );
+        ...(isLateCreate ? { resultStatus: "DRAFT" as const } : {}),
+      };
+      updateRow(index, patch);
+      rowsRef.current = rowsRef.current.map((r, i) => (i === index ? { ...r, ...patch } : r));
       flashSaved(row.enrollmentId);
       onResultRecorded?.(row.enrollmentId);
     } catch (error) {
@@ -307,7 +302,7 @@ export function ResultGrid({
       const message =
         error instanceof Error && error.message === "MARK_OUT_OF_RANGE"
           ? `Must be 0–${maximumMarks}`
-          : "Could not save. Try again.";
+          : getActionErrorMessage(error, "Could not save. Try again.");
       setErrors((prev) => ({ ...prev, [row.enrollmentId]: message }));
     } finally {
       setSaving((prev) => ({ ...prev, [row.enrollmentId]: false }));
@@ -374,55 +369,6 @@ export function ResultGrid({
       toast.error("Something went wrong. Please try again.");
     } finally {
       setCorrectionSubmitting(false);
-    }
-  }
-
-  // Add result — a NEW draft row for a student who currently has none, on
-  // an already-published assessment. Deliberately only ever offered for a
-  // row whose resultId is null (see the action cell below), so there's no
-  // way to reach this for a student who already has a result.
-  function openAddLate(row: GridRow) {
-    setAddingRow(row);
-    setAddMarkText("");
-    setAddAttendance("PRESENT");
-  }
-
-  async function submitAddLate() {
-    if (!addingRow) return;
-
-    let mark: number | null = null;
-    if (addAttendance === "PRESENT") {
-      const text = addMarkText.trim();
-      if (text !== "") {
-        const parsed = Number(text);
-        if (Number.isNaN(parsed) || parsed < 0 || parsed > maximumMarks) {
-          toast.error(`Enter a mark between 0 and ${maximumMarks}, or leave it blank.`);
-          return;
-        }
-        mark = parsed;
-      }
-    }
-
-    setAddSubmitting(true);
-    try {
-      await addLateResult(assessmentId, {
-        enrollmentId: addingRow.enrollmentId,
-        mark,
-        attendanceStatus: addAttendance,
-        groupId,
-      });
-      toast.success(
-        `${addingRow.studentName} added as a draft result — publish it when ready.`
-      );
-      onResultRecorded?.(addingRow.enrollmentId);
-      setAddingRow(null);
-      router.refresh();
-    } catch (error) {
-      toast.error(
-        getActionErrorMessage(error, "Could not add this student. Try again.")
-      );
-    } finally {
-      setAddSubmitting(false);
     }
   }
 
@@ -511,7 +457,8 @@ export function ResultGrid({
             // assessment overall is PUBLISHED — the only case where a row
             // stays editable even though the rest of the grid is read-only.
             const isLateDraft = canLateAdd && row.resultStatus === "DRAFT";
-            const rowEditable = !readOnly || isLateDraft;
+            const isLateNew = canLateAdd && row.resultId === null;
+            const rowEditable = !readOnly || isLateDraft || isLateNew;
             const isSaving = !!saving[row.enrollmentId];
             const saved = !!justSaved[row.enrollmentId];
             const error = errors[row.enrollmentId];
@@ -652,11 +599,6 @@ export function ResultGrid({
                         <SquarePen className="size-3.5" /> Correct
                       </Button>
                     )}
-                    {canLateAdd && row.resultId === null && (
-                      <Button variant="outline" size="sm" onClick={() => openAddLate(row)}>
-                        <UserPlus className="size-3.5" /> Add result
-                      </Button>
-                    )}
                     {isLateDraft && (
                       <Button
                         size="sm"
@@ -736,64 +678,7 @@ export function ResultGrid({
         </DialogContent>
       </Dialog>
 
-      <Dialog
-        open={!!addingRow}
-        onOpenChange={(open) => !open && setAddingRow(null)}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Add student to published results</DialogTitle>
-          </DialogHeader>
-          <div className="flex flex-col gap-4">
-            <p className="text-sm text-muted-foreground">
-              {addingRow?.studentName} ({addingRow?.studentNo}) has no result
-              yet for this assessment — e.g. a late enrollment, class
-              transfer, or repeater added after this assessment was already
-              published. This creates a new DRAFT result for them only;
-              every other student&apos;s published mark is untouched. You&apos;ll
-              need to publish it separately once you&apos;re ready.
-            </p>
-            <div className="flex flex-col gap-1">
-              <Label htmlFor="add-late-attendance">Attendance</Label>
-              <Select
-                value={addAttendance}
-                onValueChange={(value) => {
-                  const status = value as AttendanceStatus;
-                  setAddAttendance(status);
-                  if (status !== "PRESENT") setAddMarkText("");
-                }}
-                items={ATTENDANCE_ITEMS}
-              >
-                <SelectTrigger id="add-late-attendance">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {ATTENDANCE_ITEMS.map((item) => (
-                    <SelectItem key={item.value} value={item.value}>
-                      {item.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="flex flex-col gap-1">
-              <Label htmlFor="add-late-mark">Mark</Label>
-              <Input
-                id="add-late-mark"
-                type="text"
-                inputMode="decimal"
-                placeholder="Leave blank to enter later"
-                disabled={addAttendance !== "PRESENT"}
-                value={addMarkText}
-                onChange={(e) => setAddMarkText(e.target.value)}
-              />
-            </div>
-            <Button onClick={submitAddLate} disabled={addSubmitting}>
-              {addSubmitting ? "Adding…" : "Add as draft"}
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
+
     </div>
   );
 }

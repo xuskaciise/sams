@@ -10068,4 +10068,17 @@ Business rule change — lecturers can edit/delete PUBLISHED assessments;
     (`scoreTone` in `result-grid.tsx`, `.sams-emoji-float` in
     `globals.css`).
 
+UI change — late-add a result is typed INLINE, no popup (branch `main`):
+  on a PUBLISHED assessment, a student with no result row now has a normal,
+  editable mark box (same as every other row) instead of an "Add result"
+  button + dialog. `result-grid.tsx`'s save path calls `addLateResult` for
+  that row's FIRST save (creates the late DRAFT result, row flips to
+  `resultStatus: "DRAFT"` with the Draft badge), then `saveResult` for later
+  edits, and the row's own "Publish" button still calls `publishLateResult`.
+  The server actions, permissions, audit actions (`LATE_RESULT_ADDED`/
+  `LATE_RESULT_PUBLISHED`) and the "no notification re-send" rule in the
+  "Late-add a result" business rule above are unchanged — only the entry
+  UI moved from a dialog to the grid. The dialog and its state were
+  removed.
+
 Update this section whenever a phase is completed.

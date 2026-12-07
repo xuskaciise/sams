@@ -10019,12 +10019,14 @@ New feature — public per-course results links + lecturer UI polish
     ACTIVE enrollments), status pill, and icon actions (enter marks /
     edit / delete — the last two only for DRAFT). The add/edit dialog uses
     option cards for Mode and Part.
-  - **Marks grid** (`result-grid.tsx`): avatar + name + ID, a
-    Present/Absent/Exempt segmented control (replaces the Select), a big
-    mark box with "/ max" and a focus glow, and **autosave while typing**
-    (900ms after a valid mark; Enter/Tab/blur still save at once). A row
-    flashes green with an animated ✓ tick when saved (`.sams-saved-tick` in
-    `globals.css`). Rows read the latest state through refs so timer-fired
+  - **Marks grid** (`result-grid.tsx`): avatar + name + ID and a big
+    mark box with "/ max" and a focus glow — the Attendance column was
+    REMOVED by request (marks only; a legacy ABSENT/EXEMPT row shows a
+    small badge next to the mark whose ✕ sets it back to PRESENT). **Autosave
+    while typing** (900ms after a valid mark; Enter/Tab/blur still save at
+    once). Every saved mark keeps a PERMANENT green ✓ next to its box (it
+    pops in with `.sams-saved-tick` from `globals.css` on a fresh save);
+    an unentered mark shows an empty dashed circle. Rows read the latest state through refs so timer-fired
     saves never use a stale `updatedAt`, and an unchanged row is no longer
     re-saved on blur (so tabbing past a blank row doesn't create an empty
     result). A summary strip shows marked count, average and top mark.

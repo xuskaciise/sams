@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertCircle, Check, Loader2, Send, SquarePen, UserCheck, UserMinus, UserPlus, UserX } from "lucide-react";
+import { AlertCircle, Check, Loader2, Send, SquarePen, UserPlus, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useRouter } from "next/navigation";
 import { toast } from "@/lib/toast";
@@ -64,11 +64,6 @@ const ATTENDANCE_ITEMS = [
   { value: "EXEMPT", label: "Exempt" },
 ];
 
-const ATTENDANCE_BUTTONS = [
-  { value: "PRESENT", label: "Present", short: "P", icon: UserCheck, on: "bg-emerald-600 text-white shadow-sm" },
-  { value: "ABSENT", label: "Absent", short: "A", icon: UserX, on: "bg-red-600 text-white shadow-sm" },
-  { value: "EXEMPT", label: "Exempt", short: "E", icon: UserMinus, on: "bg-slate-600 text-white shadow-sm" },
-] as const;
 
 // Typing a valid mark saves it on its own after this pause — no need to
 // press Enter or leave the box (Enter/Tab/blur still save immediately).
@@ -456,7 +451,7 @@ export function ResultGrid({
   const numeric = rows.filter((r) => r.mark !== null).map((r) => r.mark as number);
   const average = numeric.length ? Math.round((numeric.reduce((a, b) => a + b, 0) / numeric.length) * 10) / 10 : null;
   const highest = numeric.length ? Math.max(...numeric) : null;
-  const colCount = mode === "GROUP" ? 5 : 4;
+  const colCount = mode === "GROUP" ? 4 : 3;
 
   return (
     <div className="flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-xs">
@@ -495,7 +490,6 @@ export function ResultGrid({
           <TableRow>
             <TableHead>Student</TableHead>
             {mode === "GROUP" && <TableHead>Group</TableHead>}
-            <TableHead>Attendance</TableHead>
             <TableHead className="text-right">Mark</TableHead>
             <TableHead className="w-40" />
           </TableRow>
@@ -511,6 +505,8 @@ export function ResultGrid({
             const saved = !!justSaved[row.enrollmentId];
             const error = errors[row.enrollmentId];
             const markDisabled = !rowEditable || row.attendanceStatus !== "PRESENT";
+            const hasSaved =
+              row.resultId !== null && (row.mark !== null || row.attendanceStatus !== "PRESENT");
 
             return (
               <TableRow
@@ -547,44 +543,21 @@ export function ResultGrid({
                   </div>
                 </TableCell>
                 {mode === "GROUP" && <TableCell>{row.groupName ?? "—"}</TableCell>}
-                <TableCell>
-                  <div
-                    role="radiogroup"
-                    aria-label={`Attendance for ${row.studentName}`}
-                    className={cn(
-                      "inline-flex rounded-lg border border-border bg-muted/40 p-0.5",
-                      !rowEditable && "opacity-60"
-                    )}
-                  >
-                    {ATTENDANCE_BUTTONS.map((b) => {
-                      const active = row.attendanceStatus === b.value;
-                      const Icon = b.icon;
-                      return (
-                        <button
-                          key={b.value}
-                          type="button"
-                          role="radio"
-                          aria-checked={active}
-                          title={b.label}
-                          disabled={!rowEditable}
-                          onClick={() => !active && onAttendanceChange(index, b.value)}
-                          className={cn(
-                            "flex h-7 items-center gap-1 rounded-md px-2 text-xs font-semibold transition-all",
-                            active ? b.on : "text-muted-foreground hover:bg-card hover:text-foreground",
-                            !rowEditable && "cursor-not-allowed"
-                          )}
-                        >
-                          <Icon className="size-3.5" />
-                          <span className="hidden xl:inline">{b.label}</span>
-                          <span className="xl:hidden">{b.short}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </TableCell>
                 <TableCell className="text-right">
                   <div className="flex flex-col items-end gap-1">
                     <div className="flex items-center gap-2">
+                      {row.attendanceStatus !== "PRESENT" && (
+                        <button
+                          type="button"
+                          disabled={!rowEditable}
+                          onClick={() => onAttendanceChange(index, "PRESENT")}
+                          title={rowEditable ? "Mark as present to enter a mark" : undefined}
+                          className="flex items-center gap-1 rounded-md bg-slate-100 px-2 py-1 text-xs font-medium text-slate-700 enabled:hover:bg-slate-200"
+                        >
+                          {row.attendanceStatus === "ABSENT" ? "Absent" : "Exempt"}
+                          {rowEditable && <X className="size-3" />}
+                        </button>
+                      )}
                       {row.isCorrected && <Badge variant="outline">Corrected</Badge>}
                       {isLateDraft && <Badge variant="draft">Draft</Badge>}
                       <div
@@ -622,6 +595,25 @@ export function ResultGrid({
                         />
                         <span className="text-xs whitespace-nowrap text-muted-foreground">/ {maximumMarks}</span>
                       </div>
+                      <span className="flex size-7 shrink-0 items-center justify-center" aria-live="polite">
+                        {isSaving ? (
+                          <Loader2 className="size-4 animate-spin text-primary" aria-label="Saving" />
+                        ) : error ? (
+                          <AlertCircle className="size-5 text-destructive" />
+                        ) : hasSaved ? (
+                          <span
+                            title="Saved"
+                            className={cn(
+                              "flex size-7 items-center justify-center rounded-full bg-emerald-500 text-white shadow-[0_0_0_4px_rgb(16_185_129/0.16)]",
+                              saved && "sams-saved-tick"
+                            )}
+                          >
+                            <Check className="size-4" strokeWidth={3} aria-label="Saved" />
+                          </span>
+                        ) : (
+                          <span className="size-7 rounded-full border-2 border-dashed border-border" title="Not entered yet" />
+                        )}
+                      </span>
                     </div>
                     {error && (
                       <span className="flex items-center gap-1 text-xs text-destructive">
@@ -632,17 +624,6 @@ export function ResultGrid({
                 </TableCell>
                 <TableCell>
                   <div className="flex items-center justify-end gap-2">
-                    <span className="flex size-7 items-center justify-center" aria-live="polite">
-                      {isSaving ? (
-                        <Loader2 className="size-4 animate-spin text-primary" aria-label="Saving" />
-                      ) : saved ? (
-                        <span className="sams-saved-tick flex size-7 items-center justify-center rounded-full bg-emerald-500 text-white shadow-[0_0_0_4px_rgb(16_185_129/0.18)]">
-                          <Check className="size-4" strokeWidth={3} aria-label="Saved" />
-                        </span>
-                      ) : error ? (
-                        <AlertCircle className="size-4 text-destructive" />
-                      ) : null}
-                    </span>
                     {readOnly && row.resultStatus === "PUBLISHED" && row.resultId && (
                       <Button variant="outline" size="sm" onClick={() => openCorrection(row)}>
                         <SquarePen className="size-3.5" /> Correct

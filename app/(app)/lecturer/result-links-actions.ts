@@ -17,6 +17,11 @@ const scopeSchema = z.object({ courseId: z.string().min(1), semesterId: z.string
 export interface ResultLinkState {
   token: string;
   disabled: boolean;
+  requirePhone: boolean;
+}
+
+function toState(l: { token: string; revokedAt: Date | null; requirePhone: boolean }): ResultLinkState {
+  return { token: l.token, disabled: l.revokedAt !== null, requirePhone: l.requirePhone };
 }
 
 async function resolveLecturer(userId: string, courseId: string, semesterId: string) {
@@ -39,7 +44,7 @@ export async function getOrCreateResultLink(input: {
   const existing = await prisma.courseResultLink.findUnique({
     where: { lecturerId_courseId_semesterId: { lecturerId, courseId, semesterId } },
   });
-  if (existing) return { token: existing.token, disabled: existing.revokedAt !== null };
+  if (existing) return toState(existing);
 
   const created = await prisma.courseResultLink.create({
     data: { token: newResultLinkToken(), lecturerId, courseId, semesterId, createdById: user.id },
@@ -52,7 +57,7 @@ export async function getOrCreateResultLink(input: {
     newValue: { courseId, semesterId },
   });
   revalidatePath("/lecturer");
-  return { token: created.token, disabled: false };
+  return toState(created);
 }
 
 export async function regenerateResultLink(input: {
@@ -75,7 +80,7 @@ export async function regenerateResultLink(input: {
     newValue: { courseId, semesterId },
   });
   revalidatePath("/lecturer");
-  return { token: link.token, disabled: false };
+  return toState(link);
 }
 
 export async function setResultLinkEnabled(input: {
@@ -100,5 +105,30 @@ export async function setResultLinkEnabled(input: {
     newValue: { courseId, semesterId },
   });
   revalidatePath("/lecturer");
-  return { token: link.token, disabled: !enabled };
+  return toState(link);
+}
+
+export async function setResultLinkRequirePhone(input: {
+  courseId: string;
+  semesterId: string;
+  requirePhone: boolean;
+}): Promise<ResultLinkState> {
+  const user = await requirePermission("results.enter");
+  const { courseId, semesterId } = scopeSchema.parse(input);
+  const requirePhone = z.boolean().parse(input.requirePhone);
+  const lecturerId = await resolveLecturer(user.id, courseId, semesterId);
+
+  const link = await prisma.courseResultLink.update({
+    where: { lecturerId_courseId_semesterId: { lecturerId, courseId, semesterId } },
+    data: { requirePhone },
+  });
+  await audit({
+    userId: user.id,
+    action: "COURSE_RESULT_LINK_PHONE_CHECK_CHANGED",
+    entity: "CourseResultLink",
+    entityId: link.id,
+    newValue: { courseId, semesterId, requirePhone },
+  });
+  revalidatePath("/lecturer");
+  return toState(link);
 }

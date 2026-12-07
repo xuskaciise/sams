@@ -3,6 +3,7 @@
 export interface MyResultLink {
   token: string;
   disabled: boolean;
+  requirePhone: boolean;
 }
 
 /** Key for a course group (one card per course per semester). */

@@ -4,10 +4,11 @@ import { formatClassLabel } from "@/lib/class-label";
 
 // Public "check your marks" links (CourseResultLink) — one per lecturer +
 // course + semester, covering every class that lecturer teaches the course
-// to. The public page asks for a student ID AND the last 4 digits of the
-// phone number on that student's record: a bare student ID is guessable,
-// and marks are private (CLAUDE.md security rule 4), so the ID alone is
-// never enough. Only PUBLISHED results are ever read, same rule as the
+// to. The public page asks for the student ID; when the link has
+// `requirePhone` on, it also asks for the last 4 digits of the phone on the
+// Student record (off by default, by the app owner's choice — student IDs
+// are sequential, so with it off anyone holding the link can look up a
+// classmate). Only PUBLISHED results are ever read, same rule as the
 // student portal — a draft mark is not fetched at all.
 
 export function newResultLinkToken(): string {
@@ -26,6 +27,7 @@ export interface ResultLinkInfo {
   lecturerName: string;
   classLabels: string[];
   disabled: boolean;
+  requirePhone: boolean;
 }
 
 async function loadLink(token: string) {
@@ -61,6 +63,7 @@ export async function getResultLinkInfo(token: string): Promise<ResultLinkInfo |
     lecturerName: link.lecturer.fullName,
     classLabels: assignments.map((a) => formatClassLabel(a.class)).sort(),
     disabled: link.revokedAt !== null,
+    requirePhone: link.requirePhone,
   };
 }
 
@@ -89,12 +92,12 @@ export type LookupOutcome =
   | { ok: false; reason: "LINK_NOT_FOUND" | "LINK_DISABLED" | "NO_MATCH" };
 
 // NO_MATCH deliberately covers unknown ID, wrong digits, no phone on file,
-// and "not in this course" alike, so the form can't be used to probe which
-// student IDs exist or who is enrolled.
+// and "not in this course" alike. `last4` is only checked when the link
+// has requirePhone on.
 export async function lookupResultsByLink(
   token: string,
   studentNo: string,
-  last4: string
+  last4?: string | null
 ): Promise<LookupOutcome> {
   const link = await loadLink(token);
   if (!link) return { ok: false, reason: "LINK_NOT_FOUND" };
@@ -103,8 +106,11 @@ export async function lookupResultsByLink(
   const student = await prisma.student.findFirst({
     where: { studentNo: { equals: studentNo.trim(), mode: "insensitive" } },
   });
-  const expected = phoneLast4(student?.phoneNumber);
-  if (!student || !expected || expected !== last4) return { ok: false, reason: "NO_MATCH" };
+  if (!student) return { ok: false, reason: "NO_MATCH" };
+  if (link.requirePhone) {
+    const expected = phoneLast4(student.phoneNumber);
+    if (!expected || expected !== last4) return { ok: false, reason: "NO_MATCH" };
+  }
 
   const assignments = await linkAssignments(link);
   if (assignments.length === 0) return { ok: false, reason: "NO_MATCH" };

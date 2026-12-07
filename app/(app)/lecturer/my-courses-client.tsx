@@ -13,6 +13,7 @@ import {
   FileClock,
   GraduationCap,
   LayoutGrid,
+  Link2,
   List,
   Lock,
   School,
@@ -149,6 +150,9 @@ export function MyCoursesClient({
   };
 
   const selectedSemester = semesters.find((s) => s.id === semesterId);
+  const allGroups = useMemo(() => groupCourses(inSemester), [inSemester]);
+  const [linkKey, setLinkKey] = useState<string>("");
+  const linkGroup = allGroups.find((g) => g.key === linkKey) ?? allGroups[0];
   const colorOf = (name: string) => colors.get(name)?.hex ?? "#204788";
 
   return (
@@ -182,6 +186,50 @@ export function MyCoursesClient({
               className="col-span-2 sm:col-span-1"
             />
           </div>
+
+          {linkGroup && (
+            <div className="mt-5 flex flex-col gap-3 rounded-xl border border-primary/15 bg-primary/[0.03] p-4 sm:flex-row sm:items-center">
+              <div className="flex items-center gap-3 sm:flex-1">
+                <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground">
+                  <Link2 className="size-5" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-sm font-semibold">Public results page</div>
+                  <div className="text-xs text-muted-foreground">
+                    Pick a course and share one link — students enter their ID and see their marks.
+                  </div>
+                </div>
+              </div>
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                <Select
+                  value={linkGroup.key}
+                  onValueChange={(v) => v && setLinkKey(v)}
+                  items={allGroups.map((g) => ({ value: g.key, label: g.courseName }))}
+                >
+                  <SelectTrigger className="w-full sm:w-64">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {allGroups.map((g) => (
+                      <SelectItem key={g.key} value={g.key}>
+                        {g.courseName}
+                        <span className="text-xs text-muted-foreground">· {g.classes.length} classes</span>
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <ResultLinkButton
+                  key={linkGroup.key}
+                  courseId={linkGroup.courseId}
+                  semesterId={linkGroup.semesterId}
+                  courseName={linkGroup.courseName}
+                  classCount={linkGroup.classes.length}
+                  initial={links[linkGroup.key] ?? null}
+                  label={links[linkGroup.key] ? "Open link" : "Generate link"}
+                />
+              </div>
+            </div>
+          )}
         </div>
       </section>
 
@@ -385,7 +433,7 @@ function CourseGroupCard({
   color: string;
   link: MyResultLink | null;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(true);
   const pct = g.assessments ? Math.round((g.published / g.assessments) * 100) : 0;
   const single = g.classes.length === 1;
 

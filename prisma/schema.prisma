@@ -1526,15 +1526,18 @@ model EventDeliverable {
 // lecturer+course+semester; regenerating swaps the token, disabling sets
 // revokedAt (the old URL then shows "link disabled").
 model CourseResultLink {
-  id          String    @id @default(uuid())
-  token       String    @unique
-  lecturerId  String    @map("lecturer_id")
-  courseId    String    @map("course_id")
-  semesterId  String    @map("semester_id")
-  createdById String    @map("created_by_id")
-  createdAt   DateTime  @default(now()) @map("created_at")
-  updatedAt   DateTime  @updatedAt @map("updated_at")
-  revokedAt   DateTime? @map("revoked_at")
+  id           String    @id @default(uuid())
+  token        String    @unique
+  lecturerId   String    @map("lecturer_id")
+  courseId     String    @map("course_id")
+  semesterId   String    @map("semester_id")
+  createdById  String    @map("created_by_id")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+  revokedAt    DateTime? @map("revoked_at")
+  // false (default) = the student ID alone opens their marks; true = also
+  // ask for the last 4 digits of the phone on the Student record.
+  requirePhone Boolean   @default(false) @map("require_phone")
 
   lecturer Lecturer @relation(fields: [lecturerId], references: [id], onDelete: Cascade)
   course   Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)

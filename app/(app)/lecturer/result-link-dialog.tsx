@@ -21,6 +21,7 @@ import {
   getOrCreateResultLink,
   regenerateResultLink,
   setResultLinkEnabled,
+  setResultLinkRequirePhone,
   type ResultLinkState,
 } from "./result-links-actions";
 
@@ -35,6 +36,8 @@ export function ResultLinkButton({
   classCount,
   initial,
   compact = false,
+  label,
+  className,
 }: {
   courseId: string;
   semesterId: string;
@@ -42,11 +45,13 @@ export function ResultLinkButton({
   classCount: number;
   initial: ResultLinkState | null;
   compact?: boolean;
+  label?: string;
+  className?: string;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [link, setLink] = useState<ResultLinkState | null>(initial);
-  const [busy, setBusy] = useState<null | "open" | "regen" | "toggle">(null);
+  const [busy, setBusy] = useState<null | "open" | "regen" | "toggle" | "phone">(null);
   const [copied, setCopied] = useState(false);
 
   const url = link && typeof window !== "undefined" ? `${window.location.origin}/r/${link.token}` : "";
@@ -102,7 +107,23 @@ export function ResultLinkButton({
     }
   }
 
-  const shareText = `${courseName} — check your published marks here (enter your student ID and the last 4 digits of your phone): ${url}`;
+  async function togglePhone() {
+    if (!link) return;
+    setBusy("phone");
+    try {
+      setLink(
+        await setResultLinkRequirePhone({ courseId, semesterId, requirePhone: !link.requirePhone })
+      );
+      toast.success(link.requirePhone ? "Student ID alone now opens marks." : "Phone digits are now required.");
+      router.refresh();
+    } catch (e) {
+      toast.error(getActionErrorMessage(e, "Could not update the link. Try again."));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const shareText = `${courseName} — check your marks here (enter your student ID${link?.requirePhone ? " and the last 4 digits of your phone" : ""}): ${url}`;
 
   return (
     <>
@@ -111,10 +132,13 @@ export function ResultLinkButton({
         size={compact ? "sm" : "default"}
         onClick={openDialog}
         title="Public results link"
-        className={cn(link && !link.disabled && "border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100")}
+        className={cn(
+          link && !link.disabled && "border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100",
+          className
+        )}
       >
         <Link2 className="size-4" />
-        {compact ? "Link" : "Results link"}
+        {label ?? (compact ? "Link" : "Results link")}
         {link && !link.disabled && <span className="size-1.5 rounded-full bg-emerald-500" />}
       </Button>
 
@@ -137,8 +161,9 @@ export function ResultLinkButton({
             <div className="flex flex-col gap-4">
               <p className="text-sm text-muted-foreground">
                 One link for <span className="font-medium text-foreground">{courseName}</span> across all{" "}
-                {classCount} class{classCount === 1 ? "" : "es"}. Students open it, enter their student ID and the
-                last 4 digits of their phone, and see only their own <b>published</b> marks.
+                {classCount} class{classCount === 1 ? "" : "es"}. Students open it, enter their student ID
+                {link.requirePhone ? " and the last 4 digits of their phone" : ""}, and see their own{" "}
+                <b>published</b> marks for every assessment.
               </p>
 
               <div
@@ -188,10 +213,39 @@ export function ResultLinkButton({
                 </Button>
               </div>
 
+              <button
+                type="button"
+                onClick={togglePhone}
+                disabled={busy !== null}
+                className="flex items-center gap-3 rounded-xl border border-border p-3 text-left transition-colors hover:bg-muted/40"
+              >
+                <span
+                  className={cn(
+                    "relative h-6 w-11 shrink-0 rounded-full transition-colors",
+                    link.requirePhone ? "bg-primary" : "bg-muted-foreground/30"
+                  )}
+                >
+                  <span
+                    className={cn(
+                      "absolute top-0.5 size-5 rounded-full bg-white shadow transition-all",
+                      link.requirePhone ? "left-[22px]" : "left-0.5"
+                    )}
+                  />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-semibold">Require phone digits</span>
+                  <span className="block text-xs text-muted-foreground">
+                    {link.requirePhone
+                      ? "Students must also enter the last 4 digits of their phone — classmates can't see each other's marks."
+                      : "Off: the student ID alone opens the marks, so anyone with the link can look up any ID."}
+                  </span>
+                </span>
+                {busy === "phone" && <Loader2 className="size-4 animate-spin" />}
+              </button>
+
               <div className="flex gap-2 rounded-xl bg-emerald-50 p-3 text-xs text-emerald-800">
                 <ShieldCheck className="size-4 shrink-0" />
-                Draft marks never appear. Repeated wrong guesses are locked out for 15 minutes. Students with no phone
-                number on file can&apos;t use the link — add their phone in Student Registration.
+                Draft marks never appear — only published ones. Lookups are rate-limited per device.
               </div>
             </div>
           )}

@@ -11,7 +11,12 @@ vi.mock("@/lib/auth", () => ({ requirePermission: (k: string) => requirePermissi
 const audit = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/audit", () => ({ audit: (a: unknown) => audit(a) }));
 
-import { getOrCreateResultLink, regenerateResultLink, setResultLinkEnabled } from "./result-links-actions";
+import {
+  getOrCreateResultLink,
+  regenerateResultLink,
+  setResultLinkEnabled,
+  setResultLinkRequirePhone,
+} from "./result-links-actions";
 
 describe("result link actions", () => {
   beforeEach(() => {
@@ -59,5 +64,15 @@ describe("result link actions", () => {
     expect((await setResultLinkEnabled({ courseId: "c1", semesterId: "s1", enabled: false })).disabled).toBe(true);
     expect(db.courseResultLink.update.mock.calls[0][0].data.revokedAt).toBeInstanceOf(Date);
     expect((await setResultLinkEnabled({ courseId: "c1", semesterId: "s1", enabled: true })).disabled).toBe(false);
+  });
+
+  it("switches the phone-digit check on and audits it", async () => {
+    db.courseResultLink.update.mockImplementation(({ data }) => ({ id: "l1", token: "t", revokedAt: null, ...data }));
+    const res = await setResultLinkRequirePhone({ courseId: "c1", semesterId: "s1", requirePhone: true });
+    expect(res.requirePhone).toBe(true);
+    expect(db.courseResultLink.update.mock.calls[0][0].data).toEqual({ requirePhone: true });
+    expect(audit).toHaveBeenCalledWith(
+      expect.objectContaining({ action: "COURSE_RESULT_LINK_PHONE_CHECK_CHANGED" })
+    );
   });
 });

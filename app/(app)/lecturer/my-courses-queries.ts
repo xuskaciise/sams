@@ -32,12 +32,12 @@ export interface MyCourseCard {
 export async function getMyResultLinks(userId: string): Promise<Record<string, MyResultLink>> {
   const links = await prisma.courseResultLink.findMany({
     where: { lecturer: { userId } },
-    select: { courseId: true, semesterId: true, token: true, revokedAt: true },
+    select: { courseId: true, semesterId: true, token: true, revokedAt: true, requirePhone: true },
   });
   return Object.fromEntries(
     links.map((l) => [
       courseGroupKey(l.courseId, l.semesterId),
-      { token: l.token, disabled: l.revokedAt !== null },
+      { token: l.token, disabled: l.revokedAt !== null, requirePhone: l.requirePhone },
     ])
   );
 }

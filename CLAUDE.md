@@ -9998,20 +9998,31 @@ New feature — public per-course results links + lecturer UI polish
     dialog copies the URL, shares it via a phone-less `wa.me/?text=` link,
     opens it, regenerates or turns it off.
   - **Public page `/r/[token]`** (outside the app shell; `proxy.ts`
-    `isAlwaysPublic` now also exempts the `/r/` prefix, noindex): the
-    student enters their student ID **and the last 4 digits of the phone
-    number on their Student record** — a bare student ID is guessable and
-    marks are private (security rule 4), so the ID alone is never enough.
+    `isAlwaysPublic` now also exempts the `/r/` prefix, noindex): mobile-
+    first; the student enters their **student ID** and sees each
+    assessment's max marks, their mark, a % bar, and a published total.
+    **ID-only is the DEFAULT, by the app owner's explicit choice** (asked
+    twice, after being told student IDs are sequential so anyone with the
+    link can look up a classmate). Each link has a `requirePhone` switch
+    (`CourseResultLink.requirePhone`, migration
+    `20261207110000_result_link_require_phone`, `setResultLinkRequirePhone`,
+    audited `COURSE_RESULT_LINK_PHONE_CHECK_CHANGED`) that additionally
+    requires the last 4 digits of the phone on the Student record.
     `lib/result-links.ts`'s `lookupResultsByLink` returns one generic
-    `NO_MATCH` for unknown ID / wrong digits / no phone on file / not
-    enrolled (no probing), scopes the enrollment to this link's
-    course+semester and the lecturer's classes (status ACTIVE/COMPLETED),
-    and reads ONLY `status: "PUBLISHED"` results (a draft mark is never
-    fetched; the assessment shows "Not published yet"). The public Server
-    Action `app/r/[token]/actions.ts` (`lookupMyResults`) is a documented
-    no-session exception like login: Zod-validated, and throttled with the
-    in-memory `lib/attempt-limiter.ts` (5 wrong tries per link+student and
-    40 per IP per 15 min). Students with no phone on file can't use it.
+    `NO_MATCH` for unknown ID / wrong digits / no phone / not enrolled,
+    scopes the enrollment to this link's course+semester and the
+    lecturer's classes (status ACTIVE/COMPLETED), and reads ONLY
+    `status: "PUBLISHED"` results (a draft mark is never fetched; it shows
+    "Not published yet"). The public Server Action
+    `app/r/[token]/actions.ts` (`lookupMyResults`) is a documented
+    no-session exception like login: Zod-validated and throttled with the
+    in-memory `lib/attempt-limiter.ts` — 5 wrong tries per link+student,
+    40 wrong tries per IP, and 60 lookups of any kind per IP, per 15 min.
+  - **Link entry points**: the "Public results page" strip at the top of
+    My Courses (pick a course → Generate/Open link) and a "Link" button on
+    every course card; both open the same dialog (copy, WhatsApp share,
+    open, new link, turn off, require-phone switch). Course cards' class
+    dropdown is OPEN by default.
   - **Assessments page** (`lecturer/assignments/[assignmentId]`): header
     card with course/class/mode/semester + Students/Assessments/Published/
     Drafts tiles; assessments grouped by Midterm/Final as rows with a

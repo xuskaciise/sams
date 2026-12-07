@@ -18,6 +18,7 @@ const link = {
   courseId: "c1",
   semesterId: "s1",
   revokedAt: null,
+  requirePhone: true,
   course: { name: "E-Commerce", code: "EC1" },
   lecturer: { fullName: "Dr X" },
   semester: { name: "Semester 1", academicYear: { name: "2026-2027" } },
@@ -87,6 +88,15 @@ describe("lookupResultsByLink", () => {
     db.studentCourseEnrollment.findFirst.mockResolvedValueOnce(null);
     expect(await lookupResultsByLink("tok", "CMS001", "1234")).toEqual({ ok: false, reason: "NO_MATCH" });
     expect(db.assessment.findMany).not.toHaveBeenCalled();
+  });
+
+  it("ID-only links (requirePhone off) open marks without phone digits", async () => {
+    db.courseResultLink.findUnique.mockResolvedValue({ ...link, requirePhone: false });
+    db.student.findFirst.mockResolvedValue({ ...student, phoneNumber: null });
+    const res = await lookupResultsByLink("tok", "CMS001", null);
+    expect(res.ok).toBe(true);
+    db.student.findFirst.mockResolvedValueOnce(null);
+    expect(await lookupResultsByLink("tok", "NOPE", null)).toEqual({ ok: false, reason: "NO_MATCH" });
   });
 
   it("rejects unknown and disabled links before touching student data", async () => {

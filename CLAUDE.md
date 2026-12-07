@@ -9960,4 +9960,20 @@ UI change — infinite-scroll tables (20 at a time), advanced search box,
     `bg-card`, subtle shadow, hover border, and a primary border + soft
     4px ring on focus (and while a select popup is open).
 
+UI change — lecturer "My Courses" (`/lecturer`) is an icon-based card
+  dashboard (branch `feature/lecturer-courses-cards`): a navy hero with a
+  greeting and 5 stat tiles (courses, classes, students, sessions/week,
+  drafts to publish), a toolbar (instant search over course/code/class,
+  All/Fulltime/Parttime pills with counts, a semester picker when the
+  lecturer has more than one semester — defaults to the active one — and a
+  card/list toggle). Each card is colored by course (`assignCourseColors`),
+  shows class + FT/PT badge, students / assessments / sessions-per-week,
+  a results-published bar with a draft count, and Assessments / Groups /
+  Reports actions; closed semesters get a "Closed" badge. Data comes from
+  `lecturer/my-courses-queries.ts`'s `getMyCoursesOverview` — scoped by
+  `lecturer: { userId }`, one `assessment.groupBy` for status counts and
+  one `studentCourseEnrollment.groupBy` (ACTIVE, by the assignment
+  course+class+semester tuples) for student counts; pure reads, no new
+  permission.
+
 Update this section whenever a phase is completed.

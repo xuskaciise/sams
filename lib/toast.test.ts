@@ -39,8 +39,13 @@ describe("toast", () => {
   it("names the error and keeps it on screen longer", () => {
     toast.error("Invalid username or password.");
     expect(sonner.error).toHaveBeenCalledWith(
-      "Check your input",
+      "Sign-in failed",
       expect.objectContaining({ description: "Invalid username or password.", duration: 6500 })
+    );
+    toast.error("Credit hours must be a positive number.");
+    expect(sonner.error).toHaveBeenCalledWith(
+      "Check your input",
+      expect.objectContaining({ description: "Credit hours must be a positive number." })
     );
   });
 

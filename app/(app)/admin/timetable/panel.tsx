@@ -155,6 +155,7 @@ export async function TimetablePanel({
       canManage={canManage}
       canManageShifts={canManageShifts}
       nowView={nowView}
+      today={getCurrentDayAndTime(new Date()).day}
     />
   );
 }

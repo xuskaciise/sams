@@ -43,6 +43,8 @@ import { formatClassLabel } from "@/lib/class-label";
 import { ShiftsClient } from "./shifts/shifts-client";
 import { BuildTimetableClient } from "./build-timetable-client";
 import { NowViewClient } from "./now-view-client";
+import { DayLecturersClient } from "./day-lecturers-client";
+import type { DayOfWeek } from "@prisma/client";
 import { timetableSlotSchema, type TimetableSlotInput } from "./schema";
 import type { TimetablePanelData, SlotRow } from "./queries";
 import type { NowViewData } from "./panel";
@@ -79,7 +81,10 @@ export function TimetableClient({
   canManage,
   canManageShifts,
   nowView,
+  today,
 }: TimetablePanelData & {
+  // Campus-local "today", the default day of the Lecturers tab.
+  today: DayOfWeek;
   // timetable.manage — gates the Build Timetable tab, the "Add slot"
   // button, and the per-session Edit/Delete menu on the report grid. A
   // timetable.view-only user gets the read-only Timetable Report only.
@@ -384,6 +389,7 @@ export function TimetableClient({
         <Tabs value={activeTab} onValueChange={(value) => value && setActiveTab(value)}>
           <TabsList>
             <TabsTrigger value="now">Timetable</TabsTrigger>
+            <TabsTrigger value="lecturers">Lecturers</TabsTrigger>
             {canManage && <TabsTrigger value="build">Build Timetable</TabsTrigger>}
             {(canManage || canManageShifts) && (
               <TabsTrigger value="shifts">Shifts</TabsTrigger>
@@ -407,6 +413,10 @@ export function TimetableClient({
                 canManage || canManageShifts ? () => setActiveTab("shifts") : undefined
               }
             />
+          </TabsContent>
+
+          <TabsContent value="lecturers" className="pt-4">
+            <DayLecturersClient slots={slots} classes={classes} today={today} />
           </TabsContent>
 
           {canManage && (

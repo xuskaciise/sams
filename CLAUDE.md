@@ -9999,8 +9999,13 @@ New feature — public per-course results links + lecturer UI polish
     opens it, regenerates or turns it off.
   - **Public page `/r/[token]`** (outside the app shell; `proxy.ts`
     `isAlwaysPublic` now also exempts the `/r/` prefix, noindex): mobile-
-    first; the student enters their **student ID** and sees each
-    assessment's max marks, their mark, a % bar, and a published total.
+    first, app-style (navy hero, floating cards, sticky "Check another
+    student" bar); the student enters their **student ID** and gets an
+    encouragement banner picked from their published % (English title +
+    Somali line; "marks on the way" when nothing is published yet), a
+    total ring, Assessments/Published/Best-score tiles, and one card per
+    assessment (max marks, their mark, colored % bar; "Pending" card for
+    unpublished ones).
     **ID-only is the DEFAULT, by the app owner's explicit choice** (asked
     twice, after being told student IDs are sequential so anyone with the
     link can look up a classmate). Each link has a `requirePhone` switch

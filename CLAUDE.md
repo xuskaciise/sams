@@ -10047,4 +10047,25 @@ New feature — public per-course results links + lecturer UI polish
     re-saved on blur (so tabbing past a blank row doesn't create an empty
     result). A summary strip shows marked count, average and top mark.
 
+Business rule change — lecturers can edit/delete PUBLISHED assessments;
+  score-coloured ticks in the marks grid (branch `main`):
+  - **Edit/delete is no longer draft-only** (app owner's explicit
+    decision): `updateAssessment`/`deleteAssessment`
+    (`lecturer/assignments/[assignmentId]/actions.ts`) now allow DRAFT and
+    PUBLISHED; only CLOSED (semester closed) stays immutable
+    (`NOT_EDITABLE`). Guards on a PUBLISHED one: `mode` can't change
+    (`MODE_LOCKED`) and `maximumMarks` can never drop below the highest
+    mark already recorded on it (`MAX_BELOW_EXISTING_MARK`). Delete stays a
+    SOFT delete (`deletedAt`, result rows kept) and the client warns how
+    many student marks will disappear from students' results. Both are now
+    audited (`ASSESSMENT_UPDATED` old->new, `ASSESSMENT_DELETED` with
+    `resultCount`) — they weren't audited at all before. Individual MARKS
+    on a published assessment are still only changed via the correction
+    flow (security rule 5 is about marks, and is unchanged).
+  - **Marks grid tick colour follows the score**: full marks = green,
+    at least half = yellow, under half = red (absent/exempt = grey), and a
+    matching emoji (🤩 / 😊 / 😟) floats up from the tick on each save
+    (`scoreTone` in `result-grid.tsx`, `.sams-emoji-float` in
+    `globals.css`).
+
 Update this section whenever a phase is completed.

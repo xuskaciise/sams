@@ -194,3 +194,20 @@
   from { transform: scaleX(0); }
   to { transform: scaleX(1); }
 }
+
+/* Marks grid: emoji that floats up from the tick on save. */
+.sams-emoji-float {
+  transform: translateX(-50%);
+  opacity: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sams-emoji-float {
+    animation: sams-emoji-float 1.6s ease-out both;
+  }
+}
+@keyframes sams-emoji-float {
+  0% { opacity: 0; transform: translate(-50%, 6px) scale(0.4); }
+  20% { opacity: 1; transform: translate(-50%, -14px) scale(1.25); }
+  70% { opacity: 1; transform: translate(-50%, -26px) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -38px) scale(0.9); }
+}

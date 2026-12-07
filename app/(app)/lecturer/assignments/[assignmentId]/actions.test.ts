@@ -5,8 +5,10 @@ vi.mock("@/lib/db", () => ({
   prisma: {
     lecturerCourseAssignment: { findUniqueOrThrow: vi.fn() },
     assessment: { create: vi.fn(), update: vi.fn() },
+    assessmentResult: { aggregate: vi.fn(), count: vi.fn() },
   },
 }));
+vi.mock("@/lib/audit", () => ({ audit: vi.fn() }));
 vi.mock("@/lib/auth", () => ({
   requirePermission: vi.fn(),
   requireAssessmentOwner: vi.fn(),
@@ -14,7 +16,8 @@ vi.mock("@/lib/auth", () => ({
 
 import { prisma } from "@/lib/db";
 import { requirePermission, requireAssessmentOwner } from "@/lib/auth";
-import { createAssessment, updateAssessment } from "./actions";
+import { audit } from "@/lib/audit";
+import { createAssessment, deleteAssessment, updateAssessment } from "./actions";
 
 const input = {
   title: "Final Exam",
@@ -60,11 +63,53 @@ describe("assessment examPhase", () => {
     );
   });
 
-  it("still refuses to edit a non-DRAFT assessment", async () => {
+  it("lets the owner edit a PUBLISHED assessment and audits it", async () => {
     vi.mocked(requireAssessmentOwner).mockResolvedValue({
-      assessment: { id: "a1", assignmentId: "assign-1", status: "PUBLISHED" },
+      assessment: { id: "a1", assignmentId: "assign-1", status: "PUBLISHED", mode: "INDIVIDUAL", maximumMarks: 50 },
+    } as never);
+    vi.mocked(prisma.assessmentResult.aggregate).mockResolvedValue({ _max: { mark: 40 } } as never);
+    await updateAssessment("a1", input);
+    expect(prisma.assessment.update).toHaveBeenCalled();
+    expect(audit).toHaveBeenCalledWith(expect.objectContaining({ action: "ASSESSMENT_UPDATED" }));
+  });
+
+  it("refuses to drop max marks below an existing mark on a PUBLISHED assessment", async () => {
+    vi.mocked(requireAssessmentOwner).mockResolvedValue({
+      assessment: { id: "a1", assignmentId: "assign-1", status: "PUBLISHED", mode: "INDIVIDUAL" },
+    } as never);
+    vi.mocked(prisma.assessmentResult.aggregate).mockResolvedValue({ _max: { mark: 45 } } as never);
+    await expect(updateAssessment("a1", { ...input, maximumMarks: 40 })).rejects.toThrow("MAX_BELOW_EXISTING_MARK");
+    expect(prisma.assessment.update).not.toHaveBeenCalled();
+  });
+
+  it("refuses to change mode on a PUBLISHED assessment", async () => {
+    vi.mocked(requireAssessmentOwner).mockResolvedValue({
+      assessment: { id: "a1", assignmentId: "assign-1", status: "PUBLISHED", mode: "GROUP" },
+    } as never);
+    await expect(updateAssessment("a1", input)).rejects.toThrow("MODE_LOCKED");
+  });
+
+  it("still refuses to edit or delete a CLOSED assessment", async () => {
+    vi.mocked(requireAssessmentOwner).mockResolvedValue({
+      assessment: { id: "a1", assignmentId: "assign-1", status: "CLOSED" },
     } as never);
     await expect(updateAssessment("a1", input)).rejects.toThrow("NOT_EDITABLE");
+    await expect(deleteAssessment("a1")).rejects.toThrow("NOT_EDITABLE");
     expect(prisma.assessment.update).not.toHaveBeenCalled();
+  });
+
+  it("soft-deletes a PUBLISHED assessment and audits how many results it hid", async () => {
+    vi.mocked(requireAssessmentOwner).mockResolvedValue({
+      assessment: { id: "a1", assignmentId: "assign-1", status: "PUBLISHED", title: "Quiz" },
+    } as never);
+    vi.mocked(prisma.assessmentResult.count).mockResolvedValue(7 as never);
+    await deleteAssessment("a1");
+    expect(prisma.assessment.update).toHaveBeenCalledWith({
+      where: { id: "a1" },
+      data: { deletedAt: expect.any(Date) },
+    });
+    expect(audit).toHaveBeenCalledWith(
+      expect.objectContaining({ action: "ASSESSMENT_DELETED", oldValue: expect.objectContaining({ resultCount: 7 }) })
+    );
   });
 });

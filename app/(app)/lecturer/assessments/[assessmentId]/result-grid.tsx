@@ -69,6 +69,17 @@ const ATTENDANCE_ITEMS = [
 // press Enter or leave the box (Enter/Tab/blur still save immediately).
 const AUTOSAVE_DELAY_MS = 900;
 
+// Tick colour + celebration emoji by how the mark compares to the max:
+// full marks = green, at least half = yellow, under half = red.
+function scoreTone(mark: number | null, max: number, attendance: AttendanceStatus) {
+  if (attendance !== "PRESENT" || mark === null || max <= 0)
+    return { tick: "bg-slate-400 shadow-[0_0_0_4px_rgb(148_163_184/0.18)]", emoji: "📝", label: "Saved" };
+  const r = mark / max;
+  if (r >= 1) return { tick: "bg-emerald-500 shadow-[0_0_0_4px_rgb(16_185_129/0.18)]", emoji: "🤩", label: "Full marks" };
+  if (r >= 0.5) return { tick: "bg-amber-400 shadow-[0_0_0_4px_rgb(251_191_36/0.22)]", emoji: "😊", label: "Good" };
+  return { tick: "bg-red-500 shadow-[0_0_0_4px_rgb(239_68_68/0.18)]", emoji: "😟", label: "Low mark" };
+}
+
 function initials(name: string) {
   return name
     .split(/\s+/)
@@ -507,6 +518,7 @@ export function ResultGrid({
             const markDisabled = !rowEditable || row.attendanceStatus !== "PRESENT";
             const hasSaved =
               row.resultId !== null && (row.mark !== null || row.attendanceStatus !== "PRESENT");
+            const tone = scoreTone(row.mark, maximumMarks, row.attendanceStatus);
 
             return (
               <TableRow
@@ -601,14 +613,25 @@ export function ResultGrid({
                         ) : error ? (
                           <AlertCircle className="size-5 text-destructive" />
                         ) : hasSaved ? (
-                          <span
-                            title="Saved"
-                            className={cn(
-                              "flex size-7 items-center justify-center rounded-full bg-emerald-500 text-white shadow-[0_0_0_4px_rgb(16_185_129/0.16)]",
-                              saved && "sams-saved-tick"
+                          <span className="relative flex size-7">
+                            <span
+                              title={tone.label}
+                              className={cn(
+                                "flex size-7 items-center justify-center rounded-full text-white",
+                                tone.tick,
+                                saved && "sams-saved-tick"
+                              )}
+                            >
+                              <Check className="size-4" strokeWidth={3} aria-label={tone.label} />
+                            </span>
+                            {saved && (
+                              <span
+                                aria-hidden
+                                className="sams-emoji-float pointer-events-none absolute -top-1 left-1/2 text-xl"
+                              >
+                                {tone.emoji}
+                              </span>
                             )}
-                          >
-                            <Check className="size-4" strokeWidth={3} aria-label="Saved" />
                           </span>
                         ) : (
                           <span className="size-7 rounded-full border-2 border-dashed border-border" title="Not entered yet" />

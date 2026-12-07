@@ -23,6 +23,15 @@ export function getActionErrorMessage(
     if (error.message === "NO_FILE") {
       return "Please choose a file to upload.";
     }
+    if (error.message === "MAX_BELOW_EXISTING_MARK") {
+      return "Max marks can't be lower than a mark a student already has.";
+    }
+    if (error.message === "MODE_LOCKED") {
+      return "Individual/Group can't be changed after results are published.";
+    }
+    if (error.message === "NOT_EDITABLE") {
+      return "This assessment is closed and can no longer be changed.";
+    }
     if (error.message === "CLOSED_SEMESTER") {
       return "This semester is closed. No further changes are allowed.";
     }

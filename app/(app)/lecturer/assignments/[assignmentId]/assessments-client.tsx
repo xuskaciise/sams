@@ -150,7 +150,11 @@ export function AssessmentsClient({
   }
 
   async function onDelete(assessment: AssessmentRow) {
-    if (!window.confirm(`Delete "${assessment.title}"?`)) return;
+    const warning =
+      assessment.status === "PUBLISHED" && assessment.resultCount > 0
+        ? `Delete "${assessment.title}"?\n\nIt is PUBLISHED — ${assessment.resultCount} student mark(s) will disappear from students' results. This is recorded in the audit log.`
+        : `Delete "${assessment.title}"?`;
+    if (!window.confirm(warning)) return;
     try {
       await deleteAssessment(assessment.id);
       toast.success("Assessment deleted.");
@@ -512,7 +516,7 @@ function AssessmentRowView({
   const status = STATUS_META[a.status];
   const StatusIcon = status.icon;
   const pct = studentCount ? Math.min(100, Math.round((a.resultCount / studentCount) * 100)) : 0;
-  const isDraft = a.status === "DRAFT";
+  const canChange = a.status !== "CLOSED";
   const href = `/lecturer/assessments/${a.id}`;
 
   return (
@@ -564,13 +568,13 @@ function AssessmentRowView({
           <IconAction label="Enter marks" onClick={undefined} href={href} primary>
             <PenLine className="size-4" />
           </IconAction>
-          <IconAction label={isDraft ? "Edit" : "Only drafts can be edited"} onClick={onEdit} disabled={!isDraft}>
+          <IconAction label={canChange ? "Edit" : "Closed — can't be edited"} onClick={onEdit} disabled={!canChange}>
             <Pencil className="size-4" />
           </IconAction>
           <IconAction
-            label={isDraft ? "Delete" : "Only drafts can be deleted"}
+            label={canChange ? "Delete" : "Closed — can't be deleted"}
             onClick={onDelete}
-            disabled={!isDraft}
+            disabled={!canChange}
             danger
           >
             <Trash2 className="size-4" />

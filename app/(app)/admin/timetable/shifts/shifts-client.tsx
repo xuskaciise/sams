@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { MoreHorizontal, Plus } from "lucide-react";
 import type { Shift } from "@prisma/client";
 import { formatTimeRange12h } from "@/lib/time-format";

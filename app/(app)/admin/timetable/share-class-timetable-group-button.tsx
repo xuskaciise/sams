@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { AlertTriangle, Check, Loader2, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {

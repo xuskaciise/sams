@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useRouter, usePathname } from "next/navigation";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { Loader2, Save, Pencil, Trash2, Search, CheckCircle2 } from "lucide-react";
 import type { MissedExamType, MissedExamReasonType } from "@prisma/client";
 import { Button } from "@/components/ui/button";

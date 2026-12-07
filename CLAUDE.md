@@ -9915,4 +9915,23 @@ Follow-up — Events: auto-assign by title + coordinator team report
   the admin "Report" tab and as the default "Warbixin" view for
   coordinators on `/my-events/[eventId]`.
 
+UI change — one central, animated toast system (branch
+  `feature/pro-toasts`): every app message now goes through
+  `lib/toast.tsx` — always `import { toast } from "@/lib/toast"`, never
+  from `sonner` directly (only `components/ui/sonner.tsx` and
+  `lib/toast.tsx` import sonner). It wraps sonner with the same API
+  (`success`/`error`/`warning`/`info`/`loading`/`promise`/`dismiss`) plus
+  `deleted`, adds a bold heading (Saved / Created / Deleted / Check your
+  input / Not allowed / Session expired / …) with the message as the
+  description, and gives delete/remove/deactivate success messages a red
+  trash-can look automatically. Per-type durations (errors stay longer).
+  `components/ui/sonner.tsx` renders unstyled sonner toasts with
+  `sams-toast*` classes; the styling + icon animations (pop, check-mark
+  draw, error/delete shake, warning pulse, info spin, time-left bar that
+  pauses on hover, dark mode, reduced-motion off-switch) live in
+  `app/globals.css`. 66 client files were switched to the new import;
+  `lib/toast.test.ts` covers the heading/description/deleted logic.
+  Note: Turbopack's dev cache served stale CSS after editing
+  `globals.css`; `rm -rf .next` and restarting fixed it.
+
 Update this section whenever a phase is completed.

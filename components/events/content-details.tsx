@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { ChevronDown, Copy } from "lucide-react";
 import { cn } from "@/lib/utils";
 

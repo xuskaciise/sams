@@ -2,7 +2,7 @@
 
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { Loader2, MoreHorizontal, Plus, ShieldCheck } from "lucide-react";
 import type { Permission, Role, RolePermission } from "@prisma/client";
 import { Button } from "@/components/ui/button";

@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { AlertTriangle, Loader2 } from "lucide-react";
 import type { Class, Program } from "@prisma/client";
 import { Button } from "@/components/ui/button";

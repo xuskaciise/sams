@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import type { StudyMode } from "@prisma/client";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { AlertTriangle, ArrowRight, CheckCircle2, Loader2, MapPin, Maximize, Minimize } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";

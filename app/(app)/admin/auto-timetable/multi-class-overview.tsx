@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { Loader2, FileSpreadsheet, FileText } from "lucide-react";
 import type { DayOfWeek, StudyMode, Period } from "@prisma/client";
 import { Badge } from "@/components/ui/badge";

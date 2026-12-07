@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { RotateCcw, Save, Plus, Ban, Undo2 } from "lucide-react";
 import type { WhatsAppMessageTemplate, WhatsAppTriggerKind } from "@prisma/client";
 import { Card, CardHeader, CardTitle, CardContent, CardFooter } from "@/components/ui/card";

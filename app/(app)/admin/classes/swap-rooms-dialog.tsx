@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { ArrowLeftRight, Loader2 } from "lucide-react";
 import type { Class, Program, Room, Campus } from "@prisma/client";
 import { Button } from "@/components/ui/button";

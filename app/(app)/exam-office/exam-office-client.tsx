@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { Download, Loader2 } from "lucide-react";
 import type { MissedExamType, MissedExamReasonType } from "@prisma/client";
 import { Button } from "@/components/ui/button";

@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { RotateCcw } from "lucide-react";
 import type { WhatsAppNotificationLog, WhatsAppSettings, WhatsAppMessageTemplate } from "@prisma/client";
 import { PageHeader } from "@/components/layout/page-header";

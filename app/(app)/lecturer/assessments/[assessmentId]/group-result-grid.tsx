@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { AlertTriangle, Loader2 } from "lucide-react";
 import type { Student, StudentGroup, GroupMember } from "@prisma/client";
 import { Button } from "@/components/ui/button";

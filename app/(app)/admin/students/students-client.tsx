@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { Loader2, UserPlus, Upload, Pencil, MoreHorizontal } from "lucide-react";
 import type { Class, Student, User } from "@prisma/client";
 import { Button } from "@/components/ui/button";

@@ -34,12 +34,14 @@ export function ResultLinkButton({
   courseName,
   classCount,
   initial,
+  compact = false,
 }: {
   courseId: string;
   semesterId: string;
   courseName: string;
   classCount: number;
   initial: ResultLinkState | null;
+  compact?: boolean;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -106,11 +108,13 @@ export function ResultLinkButton({
     <>
       <Button
         variant="outline"
+        size={compact ? "sm" : "default"}
         onClick={openDialog}
+        title="Public results link"
         className={cn(link && !link.disabled && "border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100")}
       >
         <Link2 className="size-4" />
-        Results link
+        {compact ? "Link" : "Results link"}
         {link && !link.disabled && <span className="size-1.5 rounded-full bg-emerald-500" />}
       </Button>
 

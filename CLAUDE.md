@@ -9980,9 +9980,11 @@ New feature — public per-course results links + lecturer UI polish
   (branch `feature/course-result-links`):
   - **My Courses groups by course**: one large card per course+semester
     (`groupCourses` in `lecturer/my-courses-client.tsx`) listing every
-    class that lecturer teaches it to (each class row links to its own
-    assessments page), with aggregate classes/students/assessments/
-    sessions and a results-published bar. The header is now a white card
+    class that lecturer teaches it to. Cards are COMPACT (icon + name,
+    stat chips, a thin results-published bar, one action row); the class
+    list is a collapsible "N classes" dropdown (closed by default; a
+    single-class course gets an "Open class" button instead). Grid is
+    1/2/3 columns (md/2xl). The header is now a white card
     with a thin brand line instead of the full navy banner.
   - **Public results link** (`CourseResultLink`, migration
     `20261207100000_course_result_links`): ONE link per lecturer + course

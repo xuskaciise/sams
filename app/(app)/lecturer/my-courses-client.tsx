@@ -7,6 +7,7 @@ import {
   BarChart3,
   BookOpen,
   CalendarDays,
+  ChevronDown,
   ChevronRight,
   ClipboardList,
   FileClock,
@@ -271,7 +272,7 @@ export function MyCoursesClient({
       ) : groups.length === 0 ? (
         <EmptyState icon={SearchX} title="No matches" text="Nothing matches your search or filters." />
       ) : view === "grid" ? (
-        <div className="grid gap-5 xl:grid-cols-2">
+        <div className="grid items-start gap-4 md:grid-cols-2 2xl:grid-cols-3">
           {groups.map((g) => (
             <CourseGroupCard
               key={g.key}
@@ -384,129 +385,141 @@ function CourseGroupCard({
   color: string;
   link: MyResultLink | null;
 }) {
+  const [open, setOpen] = useState(false);
   const pct = g.assessments ? Math.round((g.published / g.assessments) * 100) : 0;
+  const single = g.classes.length === 1;
+
   return (
-    <article className="group/card flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-xs transition-all duration-200 hover:shadow-[0_18px_44px_-16px_rgb(15_23_42/0.25)]">
-      <div className="h-1.5 w-full" style={{ background: color }} />
-      <div className="flex flex-col gap-5 p-6">
-        {/* Course header */}
-        <div className="flex items-start gap-4">
+    <article className="flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-xs transition-shadow hover:shadow-[0_12px_32px_-14px_rgb(15_23_42/0.22)]">
+      <div className="flex flex-col gap-3.5 p-4">
+        {/* Header */}
+        <div className="flex items-start gap-3">
           <div
-            className="flex size-14 shrink-0 items-center justify-center rounded-2xl transition-transform duration-200 group-hover/card:-rotate-3 group-hover/card:scale-105"
+            className="flex size-10 shrink-0 items-center justify-center rounded-xl"
             style={{ background: `${color}1f`, color }}
           >
-            <BookOpen className="size-7" />
+            <BookOpen className="size-5" />
           </div>
           <div className="min-w-0 flex-1">
-            <h3 className="text-lg leading-snug font-semibold text-foreground">{g.courseName}</h3>
-            <p className="mt-0.5 text-sm text-muted-foreground">
+            <h3 className="truncate leading-snug font-semibold text-foreground" title={g.courseName}>
+              {g.courseName}
+            </h3>
+            <p className="truncate text-xs text-muted-foreground">
               <span className="font-mono">{g.courseCode}</span> · {g.semesterLabel}
             </p>
           </div>
           {g.semesterClosed && (
-            <span className="flex items-center gap-1 rounded-md bg-muted px-2 py-1 text-xs font-medium text-muted-foreground">
+            <span className="flex items-center gap-1 rounded-md bg-muted px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">
               <Lock className="size-3" /> Closed
             </span>
           )}
         </div>
 
-        {/* Aggregate stats */}
-        <div className="grid grid-cols-4 gap-2">
-          <MiniStat icon={School} value={g.classes.length} label="Classes" />
-          <MiniStat icon={UsersRound} value={g.students} label="Students" />
-          <MiniStat icon={ClipboardList} value={g.assessments} label="Assessments" />
-          <MiniStat icon={CalendarDays} value={g.sessions} label="Sessions/wk" />
+        {/* Stat chips */}
+        <div className="flex flex-wrap gap-1.5 text-xs">
+          <Chip icon={School} value={g.classes.length} label={g.classes.length === 1 ? "class" : "classes"} />
+          <Chip icon={UsersRound} value={g.students} label="students" />
+          <Chip icon={ClipboardList} value={g.assessments} label="assessments" />
+          {g.drafts > 0 && (
+            <span className="flex items-center gap-1 rounded-md bg-amber-100 px-2 py-1 font-medium text-amber-800">
+              <FileClock className="size-3.5" />
+              {g.drafts} draft{g.drafts === 1 ? "" : "s"}
+            </span>
+          )}
         </div>
 
-        <div className="flex flex-col gap-1.5">
-          <div className="flex items-center justify-between text-xs">
-            <span className="text-muted-foreground">Results published</span>
-            {g.drafts > 0 ? (
-              <span className="flex items-center gap-1 font-medium text-amber-700">
-                <FileClock className="size-3.5" />
-                {g.drafts} draft{g.drafts === 1 ? "" : "s"} to publish
-              </span>
-            ) : (
-              <span className="font-medium text-foreground tabular-nums">{g.assessments ? `${pct}%` : "—"}</span>
-            )}
-          </div>
-          <div className="h-2 overflow-hidden rounded-full bg-muted">
-            <div className="h-full rounded-full transition-[width] duration-700" style={{ width: `${pct}%`, background: color }} />
-          </div>
-        </div>
-
-        {/* Classes in this course */}
-        <div className="overflow-hidden rounded-xl border border-border">
-          <div className="flex items-center justify-between bg-muted/40 px-3.5 py-2 text-xs font-semibold text-muted-foreground">
-            <span>Classes</span>
-            <span>Students · Assessments</span>
-          </div>
-          {g.classes.map((c) => (
-            <Link
-              key={c.id}
-              href={`/lecturer/assignments/${c.id}`}
-              className="group/row flex items-center gap-3 border-t border-border/70 px-3.5 py-3 transition-colors hover:bg-primary/[0.045]"
-            >
-              <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground transition-colors group-hover/row:bg-primary group-hover/row:text-primary-foreground">
-                <School className="size-4" />
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="truncate text-sm font-medium text-foreground">{c.classLabel}</span>
-                  <ModeBadge mode={c.studyMode} />
-                </div>
-              </div>
-              <div className="flex shrink-0 items-center gap-3 text-sm">
-                <span className="flex items-center gap-1 text-muted-foreground" title="Students">
-                  <UsersRound className="size-3.5" />
-                  <span className="font-medium text-foreground tabular-nums">{c.students}</span>
-                </span>
-                <span className="flex items-center gap-1 text-muted-foreground" title="Assessments">
-                  <ClipboardList className="size-3.5" />
-                  <span className="font-medium text-foreground tabular-nums">{c.assessments.total}</span>
-                </span>
-                {c.assessments.draft > 0 && (
-                  <span className="flex items-center gap-1 rounded-md bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-800" title="Drafts">
-                    <FileClock className="size-3" />
-                    {c.assessments.draft}
-                  </span>
-                )}
-                <ChevronRight className="size-4 text-muted-foreground transition-transform group-hover/row:translate-x-0.5 group-hover/row:text-primary" />
-              </div>
-            </Link>
-          ))}
+        {/* Thin published bar */}
+        <div className="h-1 overflow-hidden rounded-full bg-muted" title={`Results published: ${pct}%`}>
+          <div className="h-full rounded-full transition-[width] duration-700" style={{ width: `${pct}%`, background: color }} />
         </div>
 
         {/* Actions */}
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-2">
+          {single ? (
+            <Button size="sm" className="flex-1" nativeButton={false} render={<Link href={`/lecturer/assignments/${g.classes[0].id}`} />}>
+              Open class <ArrowRight className="size-3.5" />
+            </Button>
+          ) : (
+            <Button
+              size="sm"
+              variant={open ? "default" : "outline"}
+              className="flex-1"
+              onClick={() => setOpen((o) => !o)}
+              aria-expanded={open}
+            >
+              <School className="size-3.5" />
+              {g.classes.length} classes
+              <ChevronDown className={cn("size-3.5 transition-transform duration-200", open && "rotate-180")} />
+            </Button>
+          )}
           <ResultLinkButton
             courseId={g.courseId}
             semesterId={g.semesterId}
             courseName={g.courseName}
             classCount={g.classes.length}
             initial={link}
+            compact
           />
-          <Button variant="outline" nativeButton={false} render={<Link href="/lecturer/reports" />}>
-            <BarChart3 className="size-4" /> Reports
+          <Button
+            size="icon-sm"
+            variant="outline"
+            title="Reports"
+            aria-label="Reports"
+            nativeButton={false}
+            render={<Link href="/lecturer/reports" />}
+          >
+            <BarChart3 className="size-4" />
           </Button>
-          {g.classes.length === 1 && (
-            <Button className="ml-auto" nativeButton={false} render={<Link href={`/lecturer/assignments/${g.classes[0].id}`} />}>
-              Assessments <ArrowRight className="size-4" />
-            </Button>
-          )}
         </div>
       </div>
+
+      {/* Class dropdown */}
+      {!single && (
+        <div
+          className={cn(
+            "grid transition-[grid-template-rows] duration-300 ease-out",
+            open ? "grid-rows-[1fr]" : "grid-rows-[0fr]"
+          )}
+        >
+          <div className="overflow-hidden">
+            <div className="border-t border-border bg-muted/20">
+              {g.classes.map((c) => (
+                <Link
+                  key={c.id}
+                  href={`/lecturer/assignments/${c.id}`}
+                  tabIndex={open ? 0 : -1}
+                  className="group/row flex items-center gap-2.5 border-b border-border/60 px-4 py-2.5 text-sm transition-colors last:border-0 hover:bg-primary/[0.05]"
+                >
+                  <School className="size-4 shrink-0 text-muted-foreground group-hover/row:text-primary" />
+                  <span className="min-w-0 flex-1 truncate font-medium">{c.classLabel}</span>
+                  <ModeBadge mode={c.studyMode} />
+                  <span className="flex items-center gap-1 text-xs text-muted-foreground tabular-nums" title="Students">
+                    <UsersRound className="size-3.5" />
+                    {c.students}
+                  </span>
+                  {c.assessments.draft > 0 && (
+                    <span className="rounded bg-amber-100 px-1 text-[11px] font-medium text-amber-800" title="Drafts">
+                      {c.assessments.draft}
+                    </span>
+                  )}
+                  <ChevronRight className="size-4 text-muted-foreground transition-transform group-hover/row:translate-x-0.5 group-hover/row:text-primary" />
+                </Link>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
     </article>
   );
 }
 
-function MiniStat({ icon: Icon, value, label }: { icon: React.ElementType; value: number; label: string }) {
+function Chip({ icon: Icon, value, label }: { icon: React.ElementType; value: number; label: string }) {
   return (
-    <div className="flex flex-col items-center gap-0.5 rounded-xl bg-muted/50 px-2 py-3 text-center">
-      <Icon className="size-4 text-muted-foreground" />
-      <span className="text-lg leading-tight font-semibold tabular-nums">{value}</span>
-      <span className="text-[11px] text-muted-foreground">{label}</span>
-    </div>
+    <span className="flex items-center gap-1 rounded-md bg-muted/70 px-2 py-1 text-muted-foreground">
+      <Icon className="size-3.5" />
+      <span className="font-semibold text-foreground tabular-nums">{value}</span>
+      {label}
+    </span>
   );
 }
 

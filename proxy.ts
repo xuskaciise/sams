@@ -17,7 +17,11 @@ const ALWAYS_PUBLIC_PATHS = new Set(["/privacy"]);
 // shared with anyone. The page itself only renders published events and
 // never exposes phone numbers, scripts or notes.
 export function isAlwaysPublic(pathname: string): boolean {
-  return ALWAYS_PUBLIC_PATHS.has(pathname) || pathname.startsWith("/e/");
+  return (
+    ALWAYS_PUBLIC_PATHS.has(pathname) ||
+    pathname.startsWith("/e/") ||
+    pathname.startsWith("/r/")
+  );
 }
 
 // Redirect to /login, clearing whatever session cookie the browser sent —

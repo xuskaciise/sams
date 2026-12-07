@@ -26,25 +26,41 @@ export default async function AssignmentAssessmentsPage({
     notFound();
   }
 
-  const [assessments, assessmentTypes] = await Promise.all([
+  const [assessments, assessmentTypes, studentCount] = await Promise.all([
     prisma.assessment.findMany({
       where: { assignmentId, deletedAt: null },
-      include: { assessmentType: true },
+      include: {
+        assessmentType: true,
+        _count: { select: { results: true } },
+      },
       orderBy: { createdAt: "desc" },
     }),
     prisma.assessmentType.findMany({
       where: { isActive: true },
       orderBy: { name: "asc" },
     }),
+    prisma.studentCourseEnrollment.count({
+      where: {
+        courseId: assignment.courseId,
+        classId: assignment.classId,
+        semesterId: assignment.semesterId,
+        status: "ACTIVE",
+      },
+    }),
   ]);
 
   return (
     <AssessmentsClient
       assignmentId={assignmentId}
-      assessments={assessments.map((assessment) => ({
+      assessments={assessments.map(({ _count, ...assessment }) => ({
         ...assessment,
         maximumMarks: Number(assessment.maximumMarks),
+        resultCount: _count.results,
       }))}
+      studentCount={studentCount}
+      courseCode={assignment.course.code}
+      studyMode={assignment.class.studyMode}
+      semesterClosed={assignment.semester.isClosed}
       assessmentTypes={assessmentTypes}
       courseName={assignment.course.name}
       className={formatClassLabel(assignment.class)}

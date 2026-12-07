@@ -9976,4 +9976,55 @@ UI change — lecturer "My Courses" (`/lecturer`) is an icon-based card
   course+class+semester tuples) for student counts; pure reads, no new
   permission.
 
+New feature — public per-course results links + lecturer UI polish
+  (branch `feature/course-result-links`):
+  - **My Courses groups by course**: one large card per course+semester
+    (`groupCourses` in `lecturer/my-courses-client.tsx`) listing every
+    class that lecturer teaches it to (each class row links to its own
+    assessments page), with aggregate classes/students/assessments/
+    sessions and a results-published bar. The header is now a white card
+    with a thin brand line instead of the full navy banner.
+  - **Public results link** (`CourseResultLink`, migration
+    `20261207100000_course_result_links`): ONE link per lecturer + course
+    + semester, covering all that lecturer's classes for the course.
+    Created on first open of the card's "Results link" dialog
+    (`lecturer/result-links-actions.ts` — `getOrCreateResultLink`,
+    `regenerateResultLink` (new token, old URL dies), `setResultLinkEnabled`
+    (sets/clears `revokedAt`); all gated on `results.enter` AND an
+    assignment lookup through `lecturer: { userId }`; audited
+    `COURSE_RESULT_LINK_CREATED/_REGENERATED/_ENABLED/_DISABLED`). The
+    dialog copies the URL, shares it via a phone-less `wa.me/?text=` link,
+    opens it, regenerates or turns it off.
+  - **Public page `/r/[token]`** (outside the app shell; `proxy.ts`
+    `isAlwaysPublic` now also exempts the `/r/` prefix, noindex): the
+    student enters their student ID **and the last 4 digits of the phone
+    number on their Student record** — a bare student ID is guessable and
+    marks are private (security rule 4), so the ID alone is never enough.
+    `lib/result-links.ts`'s `lookupResultsByLink` returns one generic
+    `NO_MATCH` for unknown ID / wrong digits / no phone on file / not
+    enrolled (no probing), scopes the enrollment to this link's
+    course+semester and the lecturer's classes (status ACTIVE/COMPLETED),
+    and reads ONLY `status: "PUBLISHED"` results (a draft mark is never
+    fetched; the assessment shows "Not published yet"). The public Server
+    Action `app/r/[token]/actions.ts` (`lookupMyResults`) is a documented
+    no-session exception like login: Zod-validated, and throttled with the
+    in-memory `lib/attempt-limiter.ts` (5 wrong tries per link+student and
+    40 per IP per 15 min). Students with no phone on file can't use it.
+  - **Assessments page** (`lecturer/assignments/[assignmentId]`): header
+    card with course/class/mode/semester + Students/Assessments/Published/
+    Drafts tiles; assessments grouped by Midterm/Final as rows with a
+    type icon, max-marks chip, "Marked x/y" progress (results count vs
+    ACTIVE enrollments), status pill, and icon actions (enter marks /
+    edit / delete — the last two only for DRAFT). The add/edit dialog uses
+    option cards for Mode and Part.
+  - **Marks grid** (`result-grid.tsx`): avatar + name + ID, a
+    Present/Absent/Exempt segmented control (replaces the Select), a big
+    mark box with "/ max" and a focus glow, and **autosave while typing**
+    (900ms after a valid mark; Enter/Tab/blur still save at once). A row
+    flashes green with an animated ✓ tick when saved (`.sams-saved-tick` in
+    `globals.css`). Rows read the latest state through refs so timer-fired
+    saves never use a stale `updatedAt`, and an unchanged row is no longer
+    re-saved on blur (so tabbing past a blank row doesn't create an empty
+    result). A summary strip shows marked count, average and top mark.
+
 Update this section whenever a phase is completed.

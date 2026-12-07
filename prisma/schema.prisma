@@ -475,6 +475,7 @@ model Semester {
   timetableNotifications LecturerTimetableNotification[]
   timetableShares        ClassTimetableShare[]
   specialExamPeriods     SpecialExamPeriod[]
+  resultLinks            CourseResultLink[]
 
   @@unique([academicYearId, name])
   @@unique([academicYearId, semesterNumber])
@@ -493,6 +494,7 @@ model Course {
   coursePlans           ClassCoursePlan[]
   missedExamRecords     MissedExamRecord[]
   recourseRegistrations RecourseRegistration[]
+  resultLinks           CourseResultLink[]
 
   @@map("courses")
 }
@@ -612,6 +614,7 @@ model Lecturer {
   // wizard, never a permanent Lecturer Registration field.
   availability           LecturerAvailability[]
   timetableNotifications LecturerTimetableNotification[]
+  resultLinks            CourseResultLink[]
 
   @@index([departmentId])
   @@map("lecturers")
@@ -1431,17 +1434,17 @@ model Event {
 }
 
 model EventMember {
-  id          String   @id @default(uuid())
-  eventId     String   @map("event_id")
-  userId      String   @map("user_id")
-  title       String
+  id            String   @id @default(uuid())
+  eventId       String   @map("event_id")
+  userId        String   @map("user_id")
+  title         String
   // Optional: a member without a phone logs in with a username derived
   // from their name instead (see addEventMember).
-  phoneNumber String?  @map("phone_number")
+  phoneNumber   String?  @map("phone_number")
   // Coordinators see the team report (who has what, what's late) on their
   // own event page. Defaults from the title ("…Coordinator") when added.
-  isCoordinator Boolean @default(false) @map("is_coordinator")
-  createdAt   DateTime @default(now()) @map("created_at")
+  isCoordinator Boolean  @default(false) @map("is_coordinator")
+  createdAt     DateTime @default(now()) @map("created_at")
 
   event         Event              @relation(fields: [eventId], references: [id], onDelete: Cascade)
   user          User               @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -1514,4 +1517,29 @@ model EventDeliverable {
   @@index([itemId])
   @@index([assigneeId])
   @@map("event_deliverables")
+}
+
+// A lecturer's public "check your marks" link for ONE course in ONE
+// semester — covers every class they teach that course to. The public page
+// (/r/[token]) asks for a student ID + the last 4 digits of that student's
+// phone on file and shows ONLY published marks (see app/r/). One row per
+// lecturer+course+semester; regenerating swaps the token, disabling sets
+// revokedAt (the old URL then shows "link disabled").
+model CourseResultLink {
+  id          String    @id @default(uuid())
+  token       String    @unique
+  lecturerId  String    @map("lecturer_id")
+  courseId    String    @map("course_id")
+  semesterId  String    @map("semester_id")
+  createdById String    @map("created_by_id")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  revokedAt   DateTime? @map("revoked_at")
+
+  lecturer Lecturer @relation(fields: [lecturerId], references: [id], onDelete: Cascade)
+  course   Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  semester Semester @relation(fields: [semesterId], references: [id], onDelete: Cascade)
+
+  @@unique([lecturerId, courseId, semesterId])
+  @@map("course_result_links")
 }

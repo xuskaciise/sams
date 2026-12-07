@@ -1,6 +1,8 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { AlertCircle, Check, Loader2, Send, SquarePen, UserCheck, UserMinus, UserPlus, UserX } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { useRouter } from "next/navigation";
 import { toast } from "@/lib/toast";
 import { formatCarriedOverMark, type CarriedOverSource } from "@/lib/carry-over-format";
@@ -62,6 +64,40 @@ const ATTENDANCE_ITEMS = [
   { value: "EXEMPT", label: "Exempt" },
 ];
 
+const ATTENDANCE_BUTTONS = [
+  { value: "PRESENT", label: "Present", short: "P", icon: UserCheck, on: "bg-emerald-600 text-white shadow-sm" },
+  { value: "ABSENT", label: "Absent", short: "A", icon: UserX, on: "bg-red-600 text-white shadow-sm" },
+  { value: "EXEMPT", label: "Exempt", short: "E", icon: UserMinus, on: "bg-slate-600 text-white shadow-sm" },
+] as const;
+
+// Typing a valid mark saves it on its own after this pause — no need to
+// press Enter or leave the box (Enter/Tab/blur still save immediately).
+const AUTOSAVE_DELAY_MS = 900;
+
+function initials(name: string) {
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0])
+    .join("")
+    .toUpperCase();
+}
+
+const AVATAR_TONES = [
+  "bg-blue-100 text-blue-700",
+  "bg-emerald-100 text-emerald-700",
+  "bg-violet-100 text-violet-700",
+  "bg-amber-100 text-amber-800",
+  "bg-rose-100 text-rose-700",
+  "bg-cyan-100 text-cyan-700",
+];
+function avatarTone(key: string) {
+  let h = 0;
+  for (const ch of key) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return AVATAR_TONES[h % AVATAR_TONES.length];
+}
+
 export function ResultGrid({
   assessmentId,
   maximumMarks,
@@ -100,6 +136,7 @@ export function ResultGrid({
   );
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState<Record<string, boolean>>({});
+  const [justSaved, setJustSaved] = useState<Record<string, boolean>>({});
   const [correcting, setCorrecting] = useState<GridRow | null>(null);
   const [correctionMark, setCorrectionMark] = useState("");
   const [correctionReason, setCorrectionReason] = useState("");
@@ -113,6 +150,49 @@ export function ResultGrid({
   const [publishingResultId, setPublishingResultId] = useState<string | null>(null);
 
   const markRefs = useRef<Array<HTMLInputElement | null>>([]);
+  // Latest rows/markText for saves fired from timers (autosave), which
+  // would otherwise read a stale render's closure.
+  const rowsRef = useRef(rows);
+  const markTextRef = useRef(markText);
+  useEffect(() => {
+    rowsRef.current = rows;
+    markTextRef.current = markText;
+  });
+  const autosaveTimers = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+  const savedTimers = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+  useEffect(() => {
+    const autosave = autosaveTimers.current;
+    const saved = savedTimers.current;
+    return () => {
+      autosave.forEach(clearTimeout);
+      saved.forEach(clearTimeout);
+    };
+  }, []);
+
+  function flashSaved(enrollmentId: string) {
+    setJustSaved((prev) => ({ ...prev, [enrollmentId]: true }));
+    const prevTimer = savedTimers.current.get(enrollmentId);
+    if (prevTimer) clearTimeout(prevTimer);
+    savedTimers.current.set(
+      enrollmentId,
+      setTimeout(() => setJustSaved((prev) => ({ ...prev, [enrollmentId]: false })), 2600)
+    );
+  }
+
+  function scheduleAutosave(index: number, enrollmentId: string, text: string) {
+    const existing = autosaveTimers.current.get(enrollmentId);
+    if (existing) clearTimeout(existing);
+    const trimmed = text.trim();
+    const parsed = Number(trimmed);
+    if (trimmed === "" || Number.isNaN(parsed) || parsed < 0 || parsed > maximumMarks) return;
+    autosaveTimers.current.set(
+      enrollmentId,
+      setTimeout(() => {
+        autosaveTimers.current.delete(enrollmentId);
+        saveRow(index);
+      }, AUTOSAVE_DELAY_MS)
+    );
+  }
   const inFlightRef = useRef<Set<string>>(new Set());
   const pendingRef = useRef<Map<string, AttendanceStatus | undefined>>(
     new Map()
@@ -128,7 +208,12 @@ export function ResultGrid({
   // Without this guard, a second save starts before the first's fresh
   // updatedAt comes back, and gets spuriously rejected as a stale write.
   async function saveRow(index: number, overrideAttendance?: AttendanceStatus) {
-    const enrollmentId = rows[index].enrollmentId;
+    const enrollmentId = rowsRef.current[index].enrollmentId;
+    const pendingTimer = autosaveTimers.current.get(enrollmentId);
+    if (pendingTimer) {
+      clearTimeout(pendingTimer);
+      autosaveTimers.current.delete(enrollmentId);
+    }
     if (inFlightRef.current.has(enrollmentId)) {
       pendingRef.current.set(enrollmentId, overrideAttendance);
       return;
@@ -147,13 +232,13 @@ export function ResultGrid({
   }
 
   async function performSave(index: number, overrideAttendance?: AttendanceStatus) {
-    const row = rows[index];
+    const row = rowsRef.current[index];
     const attendanceStatus = overrideAttendance ?? row.attendanceStatus;
     setErrors((prev) => ({ ...prev, [row.enrollmentId]: "" }));
 
     let mark: number | null = null;
     if (attendanceStatus === "PRESENT") {
-      const text = (markText[row.enrollmentId] ?? "").trim();
+      const text = (markTextRef.current[row.enrollmentId] ?? "").trim();
       if (text !== "") {
         const parsed = Number(text);
         if (Number.isNaN(parsed)) {
@@ -174,6 +259,17 @@ export function ResultGrid({
       }
     }
 
+    // Nothing changed since the last save (e.g. tabbing past an untouched
+    // row) — don't write, and don't create an empty result row.
+    if (
+      overrideAttendance === undefined &&
+      attendanceStatus === row.attendanceStatus &&
+      mark === row.mark &&
+      (row.resultId !== null || mark === null)
+    ) {
+      return;
+    }
+
     setSaving((prev) => ({ ...prev, [row.enrollmentId]: true }));
     try {
       const result = await saveResult(assessmentId, {
@@ -189,6 +285,10 @@ export function ResultGrid({
         resultId: result.resultId,
         updatedAt: result.updatedAt,
       });
+      rowsRef.current = rowsRef.current.map((r, i) =>
+        i === index ? { ...r, mark, attendanceStatus, resultId: result.resultId, updatedAt: result.updatedAt } : r
+      );
+      flashSaved(row.enrollmentId);
       onResultRecorded?.(row.enrollmentId);
     } catch (error) {
       if (error instanceof Error && error.message === "STALE_WRITE") {
@@ -352,24 +452,52 @@ export function ResultGrid({
     );
   }, [rows, normalizedSearch]);
 
+  const marked = rows.filter((r) => r.resultId !== null && (r.mark !== null || r.attendanceStatus !== "PRESENT")).length;
+  const numeric = rows.filter((r) => r.mark !== null).map((r) => r.mark as number);
+  const average = numeric.length ? Math.round((numeric.reduce((a, b) => a + b, 0) / numeric.length) * 10) / 10 : null;
+  const highest = numeric.length ? Math.max(...numeric) : null;
+  const colCount = mode === "GROUP" ? 5 : 4;
+
   return (
-    <div className="flex flex-col gap-3 rounded-lg border border-border bg-card">
-      <div className="p-3 pb-0">
+    <div className="flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-xs">
+      <div className="flex flex-col gap-3 border-b border-border p-3 sm:flex-row sm:items-center">
         <TableSearchInput
           value={search}
           onChange={setSearch}
+          delay={120}
           placeholder="Search by student name or ID…"
-          className="max-w-sm"
+          className="sm:max-w-sm"
         />
+        <div className="flex flex-wrap items-center gap-2 text-xs sm:ml-auto">
+          <span className="flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 font-medium">
+            <Check className="size-3.5 text-emerald-600" />
+            {marked}/{rows.length} marked
+          </span>
+          {average !== null && (
+            <span className="rounded-full bg-muted px-2.5 py-1 font-medium">
+              Avg <span className="tabular-nums">{average}</span> / {maximumMarks}
+            </span>
+          )}
+          {highest !== null && (
+            <span className="rounded-full bg-muted px-2.5 py-1 font-medium">
+              Top <span className="tabular-nums">{highest}</span>
+            </span>
+          )}
+          {!readOnly && (
+            <span className="hidden items-center gap-1 text-muted-foreground lg:flex">
+              <SquarePen className="size-3.5" /> Saves automatically
+            </span>
+          )}
+        </div>
       </div>
       <Table>
-        <TableHeader className="sticky top-0 bg-card">
+        <TableHeader>
           <TableRow>
             <TableHead>Student</TableHead>
             {mode === "GROUP" && <TableHead>Group</TableHead>}
             <TableHead>Attendance</TableHead>
             <TableHead className="text-right">Mark</TableHead>
-            <TableHead className="w-32" />
+            <TableHead className="w-40" />
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -379,103 +507,150 @@ export function ResultGrid({
             // stays editable even though the rest of the grid is read-only.
             const isLateDraft = canLateAdd && row.resultStatus === "DRAFT";
             const rowEditable = !readOnly || isLateDraft;
+            const isSaving = !!saving[row.enrollmentId];
+            const saved = !!justSaved[row.enrollmentId];
+            const error = errors[row.enrollmentId];
+            const markDisabled = !rowEditable || row.attendanceStatus !== "PRESENT";
 
             return (
-              <TableRow key={row.enrollmentId}>
-                <TableCell className="font-medium">
-                  {row.studentName}{" "}
-                  <span className="text-muted-foreground">
-                    ({row.studentNo})
-                  </span>
-                  {row.carriedOver?.map((source) => (
-                    <p
-                      key={source.enrollmentId}
-                      className="mt-1 max-w-xs text-xs font-normal text-muted-foreground"
-                      title="Read-only — earned in the student's previous class"
-                    >
-                      <span className="font-medium text-foreground/80">
-                        Carried over from {source.classLabel} ({source.lecturerName})
-                      </span>
-                      {" — "}
-                      {source.marks.map(formatCarriedOverMark).join(", ")}
-                    </p>
-                  ))}
-                </TableCell>
-                {mode === "GROUP" && (
-                  <TableCell>{row.groupName ?? "—"}</TableCell>
-                )}
+              <TableRow
+                key={row.enrollmentId}
+                className={cn(saved && "bg-emerald-50/70 transition-colors duration-700")}
+              >
                 <TableCell>
-                  <Select
-                    value={row.attendanceStatus}
-                    onValueChange={(value) =>
-                      onAttendanceChange(index, value as AttendanceStatus)
-                    }
-                    disabled={!rowEditable}
-                    items={ATTENDANCE_ITEMS}
-                  >
-                    <SelectTrigger size="sm" className="w-28">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {ATTENDANCE_ITEMS.map((item) => (
-                        <SelectItem key={item.value} value={item.value}>
-                          {item.label}
-                        </SelectItem>
+                  <div className="flex items-center gap-3">
+                    <div
+                      className={cn(
+                        "flex size-9 shrink-0 items-center justify-center rounded-full text-xs font-semibold",
+                        avatarTone(row.studentNo)
+                      )}
+                    >
+                      {initials(row.studentName)}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="font-medium text-foreground">{row.studentName}</div>
+                      <div className="font-mono text-xs text-muted-foreground">{row.studentNo}</div>
+                      {row.carriedOver?.map((source) => (
+                        <p
+                          key={source.enrollmentId}
+                          className="mt-1 max-w-xs text-xs font-normal whitespace-normal text-muted-foreground"
+                          title="Read-only — earned in the student's previous class"
+                        >
+                          <span className="font-medium text-foreground/80">
+                            Carried over from {source.classLabel} ({source.lecturerName})
+                          </span>
+                          {" — "}
+                          {source.marks.map(formatCarriedOverMark).join(", ")}
+                        </p>
                       ))}
-                    </SelectContent>
-                  </Select>
+                    </div>
+                  </div>
+                </TableCell>
+                {mode === "GROUP" && <TableCell>{row.groupName ?? "—"}</TableCell>}
+                <TableCell>
+                  <div
+                    role="radiogroup"
+                    aria-label={`Attendance for ${row.studentName}`}
+                    className={cn(
+                      "inline-flex rounded-lg border border-border bg-muted/40 p-0.5",
+                      !rowEditable && "opacity-60"
+                    )}
+                  >
+                    {ATTENDANCE_BUTTONS.map((b) => {
+                      const active = row.attendanceStatus === b.value;
+                      const Icon = b.icon;
+                      return (
+                        <button
+                          key={b.value}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          title={b.label}
+                          disabled={!rowEditable}
+                          onClick={() => !active && onAttendanceChange(index, b.value)}
+                          className={cn(
+                            "flex h-7 items-center gap-1 rounded-md px-2 text-xs font-semibold transition-all",
+                            active ? b.on : "text-muted-foreground hover:bg-card hover:text-foreground",
+                            !rowEditable && "cursor-not-allowed"
+                          )}
+                        >
+                          <Icon className="size-3.5" />
+                          <span className="hidden xl:inline">{b.label}</span>
+                          <span className="xl:hidden">{b.short}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </TableCell>
                 <TableCell className="text-right">
                   <div className="flex flex-col items-end gap-1">
                     <div className="flex items-center gap-2">
-                      {row.isCorrected && (
-                        <Badge variant="outline">Corrected</Badge>
-                      )}
+                      {row.isCorrected && <Badge variant="outline">Corrected</Badge>}
                       {isLateDraft && <Badge variant="draft">Draft</Badge>}
-                      <Input
-                        ref={(el) => {
-                          markRefs.current[index] = el;
-                        }}
-                        type="text"
-                        inputMode="decimal"
-                        className="w-24 text-right"
-                        disabled={!rowEditable || row.attendanceStatus !== "PRESENT"}
-                        value={markText[row.enrollmentId] ?? ""}
-                        onChange={(e) =>
-                          setMarkText((prev) => ({
-                            ...prev,
-                            [row.enrollmentId]: e.target.value,
-                          }))
-                        }
-                        onKeyDown={(e) => handleKeyDown(e, index)}
-                        onBlur={() => saveRow(index)}
-                      />
+                      <div
+                        className={cn(
+                          "flex h-10 w-32 items-center rounded-xl border bg-card pr-2.5 shadow-xs transition-all",
+                          "focus-within:border-primary focus-within:shadow-[0_0_0_4px_color-mix(in_oklab,var(--primary)_14%,transparent)]",
+                          error
+                            ? "border-red-400 shadow-[0_0_0_3px_rgb(239_68_68/0.12)]"
+                            : saved
+                              ? "border-emerald-400 shadow-[0_0_0_3px_rgb(16_185_129/0.14)]"
+                              : "border-input",
+                          markDisabled && "bg-muted/50 opacity-70"
+                        )}
+                      >
+                        <input
+                          ref={(el) => {
+                            markRefs.current[index] = el;
+                          }}
+                          type="text"
+                          inputMode="decimal"
+                          aria-label={`Mark for ${row.studentName}`}
+                          placeholder={markDisabled ? "—" : "0"}
+                          className="h-full min-w-0 flex-1 bg-transparent px-2.5 text-right text-base font-semibold tabular-nums outline-none placeholder:font-normal placeholder:text-muted-foreground/60 disabled:cursor-not-allowed"
+                          disabled={markDisabled}
+                          value={markText[row.enrollmentId] ?? ""}
+                          onChange={(e) => {
+                            const text = e.target.value;
+                            setMarkText((prev) => ({ ...prev, [row.enrollmentId]: text }));
+                            if (error) setErrors((prev) => ({ ...prev, [row.enrollmentId]: "" }));
+                            scheduleAutosave(index, row.enrollmentId, text);
+                          }}
+                          onKeyDown={(e) => handleKeyDown(e, index)}
+                          onFocus={(e) => e.currentTarget.select()}
+                          onBlur={() => saveRow(index)}
+                        />
+                        <span className="text-xs whitespace-nowrap text-muted-foreground">/ {maximumMarks}</span>
+                      </div>
                     </div>
-                    {errors[row.enrollmentId] && (
-                      <span className="text-xs text-destructive">
-                        {errors[row.enrollmentId]}
+                    {error && (
+                      <span className="flex items-center gap-1 text-xs text-destructive">
+                        <AlertCircle className="size-3.5" /> {error}
                       </span>
                     )}
                   </div>
                 </TableCell>
                 <TableCell>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center justify-end gap-2">
+                    <span className="flex size-7 items-center justify-center" aria-live="polite">
+                      {isSaving ? (
+                        <Loader2 className="size-4 animate-spin text-primary" aria-label="Saving" />
+                      ) : saved ? (
+                        <span className="sams-saved-tick flex size-7 items-center justify-center rounded-full bg-emerald-500 text-white shadow-[0_0_0_4px_rgb(16_185_129/0.18)]">
+                          <Check className="size-4" strokeWidth={3} aria-label="Saved" />
+                        </span>
+                      ) : error ? (
+                        <AlertCircle className="size-4 text-destructive" />
+                      ) : null}
+                    </span>
                     {readOnly && row.resultStatus === "PUBLISHED" && row.resultId && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => openCorrection(row)}
-                      >
-                        Correct
+                      <Button variant="outline" size="sm" onClick={() => openCorrection(row)}>
+                        <SquarePen className="size-3.5" /> Correct
                       </Button>
                     )}
                     {canLateAdd && row.resultId === null && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => openAddLate(row)}
-                      >
-                        Add result
+                      <Button variant="outline" size="sm" onClick={() => openAddLate(row)}>
+                        <UserPlus className="size-3.5" /> Add result
                       </Button>
                     )}
                     {isLateDraft && (
@@ -484,15 +659,13 @@ export function ResultGrid({
                         onClick={() => onPublishLate(row)}
                         disabled={publishingResultId === row.resultId}
                       >
-                        {publishingResultId === row.resultId
-                          ? "Publishing…"
-                          : "Publish"}
+                        {publishingResultId === row.resultId ? (
+                          <Loader2 className="size-3.5 animate-spin" />
+                        ) : (
+                          <Send className="size-3.5" />
+                        )}
+                        {publishingResultId === row.resultId ? "Publishing…" : "Publish"}
                       </Button>
-                    )}
-                    {saving[row.enrollmentId] && (
-                      <span className="text-xs text-muted-foreground">
-                        Saving…
-                      </span>
                     )}
                   </div>
                 </TableCell>
@@ -501,21 +674,14 @@ export function ResultGrid({
           })}
           {rows.length === 0 && (
             <TableRow>
-              <TableCell
-                colSpan={mode === "GROUP" ? 5 : 4}
-                className="text-center text-muted-foreground"
-              >
-                No students are actively enrolled in this course, class, and
-                semester.
+              <TableCell colSpan={colCount} className="py-10 text-center text-muted-foreground">
+                No students are actively enrolled in this course, class, and semester.
               </TableCell>
             </TableRow>
           )}
           {rows.length > 0 && visibleRows.length === 0 && (
             <TableRow>
-              <TableCell
-                colSpan={mode === "GROUP" ? 5 : 4}
-                className="text-center text-muted-foreground"
-              >
+              <TableCell colSpan={colCount} className="py-10 text-center text-muted-foreground">
                 No students match your search.
               </TableCell>
             </TableRow>

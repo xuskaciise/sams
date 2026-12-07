@@ -1,21 +1,37 @@
 "use client";
 
-import { Fragment, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "@/lib/toast";
-import { Loader2, MoreHorizontal, Plus } from "lucide-react";
+import {
+  ArrowLeft,
+  BookOpen,
+  CheckCircle2,
+  ClipboardList,
+  FileClock,
+  FileText,
+  Flag,
+  FolderKanban,
+  GraduationCap,
+  ListChecks,
+  Loader2,
+  Lock,
+  PenLine,
+  Pencil,
+  Plus,
+  Presentation,
+  Trash2,
+  Trophy,
+  User,
+  UsersRound,
+} from "lucide-react";
 import type { Assessment, AssessmentType } from "@prisma/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   Form,
   FormControl,
@@ -24,70 +40,70 @@ import {
   FormLabel,
   FormMessage,
 } from "@/components/ui/form";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
-  Table,
-  TableHeader,
-  TableRow,
-  TableHead,
-  TableBody,
-  TableCell,
-} from "@/components/ui/table";
-import {
-  DropdownMenu,
-  DropdownMenuTrigger,
-  DropdownMenuContent,
-  DropdownMenuItem,
-} from "@/components/ui/dropdown-menu";
-import { Badge } from "@/components/ui/badge";
-import { PageHeader } from "@/components/layout/page-header";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { getActionErrorMessage } from "@/lib/action-error";
+import { cn } from "@/lib/utils";
 import { assessmentSchema, type AssessmentInput } from "./schema";
-import {
-  createAssessment,
-  updateAssessment,
-  deleteAssessment,
-} from "./actions";
+import { createAssessment, updateAssessment, deleteAssessment } from "./actions";
 
 type AssessmentRow = Omit<Assessment, "maximumMarks"> & {
   maximumMarks: number;
   assessmentType: AssessmentType;
-};
-
-const STATUS_VARIANT: Record<
-  AssessmentRow["status"],
-  "draft" | "published" | "outline"
-> = {
-  DRAFT: "draft",
-  PUBLISHED: "published",
-  CLOSED: "outline",
+  resultCount: number;
 };
 
 const PHASES = [
-  { value: "MIDTERM", label: "Midterm" },
-  { value: "FINAL", label: "Final" },
+  { value: "MIDTERM", label: "Midterm", icon: Flag },
+  { value: "FINAL", label: "Final", icon: Trophy },
 ] as const;
+
+function TypeIcon({ name, className }: { name: string; className?: string }) {
+  const n = name.toLowerCase();
+  if (n.includes("quiz")) return <ListChecks className={className} />;
+  if (n.includes("project")) return <FolderKanban className={className} />;
+  if (n.includes("present")) return <Presentation className={className} />;
+  if (n.includes("assign") || n.includes("home")) return <FileText className={className} />;
+  if (n.includes("exam") || n.includes("test") || n.includes("mid") || n.includes("final"))
+    return <PenLine className={className} />;
+  return <ClipboardList className={className} />;
+}
+
+const STATUS_META = {
+  DRAFT: { label: "Draft", icon: FileClock, className: "bg-amber-100 text-amber-800" },
+  PUBLISHED: { label: "Published", icon: CheckCircle2, className: "bg-emerald-100 text-emerald-800" },
+  CLOSED: { label: "Closed", icon: Lock, className: "bg-slate-100 text-slate-600" },
+} as const;
+
+const EMPTY_FORM: AssessmentInput = {
+  title: "",
+  assessmentTypeId: "",
+  maximumMarks: 100,
+  mode: "INDIVIDUAL",
+  examPhase: "MIDTERM",
+};
 
 export function AssessmentsClient({
   assignmentId,
   assessments,
   assessmentTypes,
   courseName,
+  courseCode,
   className,
   semesterName,
+  studyMode,
+  semesterClosed,
+  studentCount,
 }: {
   assignmentId: string;
   assessments: AssessmentRow[];
   assessmentTypes: AssessmentType[];
   courseName: string;
+  courseCode: string;
   className: string;
   semesterName: string;
+  studyMode: "FT" | "PT" | null;
+  semesterClosed: boolean;
+  studentCount: number;
 }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -96,24 +112,12 @@ export function AssessmentsClient({
 
   const form = useForm<AssessmentInput>({
     resolver: zodResolver(assessmentSchema),
-    defaultValues: {
-      title: "",
-      assessmentTypeId: "",
-      maximumMarks: 100,
-      mode: "INDIVIDUAL",
-      examPhase: "MIDTERM",
-    },
+    defaultValues: EMPTY_FORM,
   });
 
   function openCreate() {
     setEditing(null);
-    form.reset({
-      title: "",
-      assessmentTypeId: "",
-      maximumMarks: 100,
-      mode: "INDIVIDUAL",
-      examPhase: "MIDTERM",
-    });
+    form.reset(EMPTY_FORM);
     setDialogOpen(true);
   }
 
@@ -141,9 +145,7 @@ export function AssessmentsClient({
       setDialogOpen(false);
       startTransition(() => router.refresh());
     } catch (error) {
-      toast.error(
-        getActionErrorMessage(error, "Something went wrong. Please try again."),
-      );
+      toast.error(getActionErrorMessage(error, "Something went wrong. Please try again."));
     }
   }
 
@@ -154,152 +156,141 @@ export function AssessmentsClient({
       toast.success("Assessment deleted.");
       startTransition(() => router.refresh());
     } catch (error) {
-      toast.error(
-        getActionErrorMessage(error, "Something went wrong. Please try again."),
-      );
+      toast.error(getActionErrorMessage(error, "Something went wrong. Please try again."));
     }
   }
 
+  const drafts = assessments.filter((a) => a.status === "DRAFT").length;
+  const published = assessments.length - drafts;
+  const totalMarks = assessments.reduce((n, a) => n + a.maximumMarks, 0);
+
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader
-        title={courseName}
-        description={`${className} · ${semesterName}`}
-        action={
-          <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              nativeButton={false}
-              render={
-                <Link href={`/lecturer/assignments/${assignmentId}/groups`} />
-              }
-            >
-              Manage groups
-            </Button>
-            <Button onClick={openCreate} disabled={isPending}>
-              {isPending ? (
-                <Loader2 className="size-4 animate-spin" />
-              ) : (
-                <Plus className="size-4" />
-              )}
-              Add assessment
-            </Button>
-          </div>
-        }
-      />
+      <Link
+        href="/lecturer"
+        className="flex w-fit items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-primary"
+      >
+        <ArrowLeft className="size-4" /> My Courses
+      </Link>
 
-      <div className="rounded-lg border border-border">
-        <Table>
-          <TableHeader className="sticky top-0 bg-card">
-            <TableRow>
-              <TableHead>Title</TableHead>
-              <TableHead>Type</TableHead>
-              <TableHead className="text-right">Max marks</TableHead>
-              <TableHead>Mode</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead className="w-10" />
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {PHASES.map(({ value, label }) => {
-              const rows = assessments.filter((a) => a.examPhase === value);
-              if (rows.length === 0) return null;
-              return (
-                <Fragment key={value}>
-                  <TableRow className="bg-muted/50 hover:bg-muted/50">
-                    <TableCell
-                      colSpan={6}
-                      className="text-xs font-semibold uppercase tracking-wide text-muted-foreground"
-                    >
-                      {label}
-                    </TableCell>
-                  </TableRow>
-                  {rows.map((assessment, i) => (
-                    <TableRow
-                      key={assessment.id}
-                      className={i % 2 === 1 ? "bg-muted/30" : undefined}
-                    >
-                      <TableCell className="font-medium">
-                        <Link
-                          href={`/lecturer/assessments/${assessment.id}`}
-                          className="hover:underline"
-                        >
-                          {assessment.title}
-                        </Link>
-                      </TableCell>
-                      <TableCell>{assessment.assessmentType.name}</TableCell>
-                      <TableCell className="text-right">
-                        {assessment.maximumMarks}
-                      </TableCell>
-                      <TableCell>{assessment.mode}</TableCell>
-                      <TableCell>
-                        <Badge variant={STATUS_VARIANT[assessment.status]}>
-                          {assessment.status}
-                        </Badge>
-                      </TableCell>
-                      <TableCell>
-                        <DropdownMenu>
-                          <DropdownMenuTrigger
-                            render={<Button variant="ghost" size="icon-sm" />}
-                          >
-                            <MoreHorizontal className="size-4" />
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end">
-                            <DropdownMenuItem
-                              onClick={() =>
-                                router.push(
-                                  `/lecturer/assessments/${assessment.id}`,
-                                )
-                              }
-                            >
-                              Manage results
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                              disabled={assessment.status !== "DRAFT"}
-                              onClick={() => openEdit(assessment)}
-                            >
-                              Edit
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                              disabled={assessment.status !== "DRAFT"}
-                              onClick={() => onDelete(assessment)}
-                            >
-                              Delete
-                            </DropdownMenuItem>
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </Fragment>
-              );
-            })}
-            {assessments.length === 0 && (
-              <TableRow>
-                <TableCell
-                  colSpan={6}
-                  className="text-center text-muted-foreground"
-                >
-                  No assessments yet.
-                </TableCell>
-              </TableRow>
-            )}
-          </TableBody>
-        </Table>
-      </div>
+      {/* Header */}
+      <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-xs">
+        <div className="h-1 bg-gradient-to-r from-[#204788] via-[#3b6fc4] to-[#73E89C]" />
+        <div className="flex flex-col gap-5 p-6">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
+            <div className="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+              <BookOpen className="size-7" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <h1 className="text-xl font-semibold tracking-tight">{courseName}</h1>
+              <div className="mt-1 flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground">
+                <span className="font-mono">{courseCode}</span>
+                <span>·</span>
+                <span className="font-medium text-foreground">{className}</span>
+                {studyMode && (
+                  <span
+                    className={cn(
+                      "rounded-md px-1.5 py-0.5 text-[11px] font-semibold",
+                      studyMode === "FT" ? "bg-sky-100 text-sky-800" : "bg-violet-100 text-violet-800"
+                    )}
+                  >
+                    {studyMode === "FT" ? "Fulltime" : "Parttime"}
+                  </span>
+                )}
+                <span>·</span>
+                <span>{semesterName}</span>
+                {semesterClosed && (
+                  <span className="flex items-center gap-1 rounded-md bg-muted px-1.5 py-0.5 text-xs">
+                    <Lock className="size-3" /> Closed
+                  </span>
+                )}
+              </div>
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              <Button
+                variant="outline"
+                nativeButton={false}
+                render={<Link href={`/lecturer/assignments/${assignmentId}/groups`} />}
+              >
+                <UsersRound className="size-4" /> Groups
+              </Button>
+              <Button onClick={openCreate} disabled={isPending || semesterClosed}>
+                {isPending ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />}
+                Add assessment
+              </Button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <Stat icon={GraduationCap} label="Students" value={studentCount} tone="bg-emerald-50 text-emerald-700" />
+            <Stat icon={ClipboardList} label="Assessments" value={assessments.length} tone="bg-blue-50 text-blue-700" />
+            <Stat icon={CheckCircle2} label="Published" value={published} tone="bg-sky-50 text-sky-700" />
+            <Stat
+              icon={FileClock}
+              label="Drafts"
+              value={drafts}
+              tone={drafts ? "bg-amber-100 text-amber-700" : "bg-slate-100 text-slate-600"}
+              sub={totalMarks ? `${totalMarks} marks total` : undefined}
+            />
+          </div>
+        </div>
+      </section>
+
+      {/* Assessments by part */}
+      {assessments.length === 0 ? (
+        <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-border bg-card px-6 py-14 text-center">
+          <div className="flex size-14 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+            <ClipboardList className="size-7" />
+          </div>
+          <div className="font-semibold">No assessments yet</div>
+          <p className="max-w-sm text-sm text-muted-foreground">
+            Add a quiz, assignment, project or exam, then enter each student&apos;s mark.
+          </p>
+          {!semesterClosed && (
+            <Button onClick={openCreate} className="mt-1">
+              <Plus className="size-4" /> Add the first assessment
+            </Button>
+          )}
+        </div>
+      ) : (
+        PHASES.map(({ value, label, icon: PhaseIcon }) => {
+          const rows = assessments.filter((a) => a.examPhase === value);
+          if (rows.length === 0) return null;
+          return (
+            <section key={value} className="flex flex-col gap-3">
+              <h2 className="flex items-center gap-2 text-sm font-semibold text-muted-foreground">
+                <PhaseIcon className="size-4 text-primary" />
+                {label}
+                <span className="rounded-full bg-muted px-2 text-xs tabular-nums">{rows.length}</span>
+              </h2>
+              <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-xs">
+                {rows.map((a) => (
+                  <AssessmentRowView
+                    key={a.id}
+                    a={a}
+                    studentCount={studentCount}
+                    onEdit={() => openEdit(a)}
+                    onDelete={() => onDelete(a)}
+                  />
+                ))}
+              </div>
+            </section>
+          );
+        })
+      )}
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent>
+        <DialogContent className="sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>
+            <DialogTitle className="flex items-center gap-2">
+              <span className="flex size-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                {editing ? <Pencil className="size-4" /> : <Plus className="size-4" />}
+              </span>
               {editing ? "Edit assessment" : "Add assessment"}
             </DialogTitle>
           </DialogHeader>
           <Form {...form}>
-            <form
-              onSubmit={form.handleSubmit(onSubmit)}
-              className="flex flex-col gap-4"
-            >
+            <form onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col gap-4">
               <FormField
                 control={form.control}
                 name="title"
@@ -307,87 +298,86 @@ export function AssessmentsClient({
                   <FormItem>
                     <FormLabel>Title</FormLabel>
                     <FormControl>
-                      <Input placeholder="e.g. Quiz 1" {...field} />
+                      <Input placeholder="e.g. Quiz 1" autoFocus {...field} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
                 )}
               />
-              <FormField
-                control={form.control}
-                name="assessmentTypeId"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Type</FormLabel>
-                    <Select
-                      value={field.value}
-                      onValueChange={field.onChange}
-                      items={assessmentTypes.map((t) => ({
-                        value: t.id,
-                        label: t.name,
-                      }))}
-                    >
+              <div className="grid gap-4 sm:grid-cols-[1fr_9rem]">
+                <FormField
+                  control={form.control}
+                  name="assessmentTypeId"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Type</FormLabel>
+                      <Select
+                        value={field.value}
+                        onValueChange={field.onChange}
+                        items={assessmentTypes.map((t) => ({ value: t.id, label: t.name }))}
+                      >
+                        <FormControl>
+                          <SelectTrigger className="w-full">
+                            <SelectValue placeholder="Select a type" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          {assessmentTypes.map((t) => (
+                            <SelectItem key={t.id} value={t.id}>
+                              <TypeIcon name={t.name} className="size-4 text-muted-foreground" />
+                              {t.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="maximumMarks"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Max marks</FormLabel>
                       <FormControl>
-                        <SelectTrigger className="w-full">
-                          <SelectValue placeholder="Select a type" />
-                        </SelectTrigger>
+                        <Input
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          {...field}
+                          onChange={(e) => field.onChange(e.target.valueAsNumber)}
+                        />
                       </FormControl>
-                      <SelectContent>
-                        {assessmentTypes.map((t) => (
-                          <SelectItem key={t.id} value={t.id}>
-                            {t.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="maximumMarks"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Maximum marks</FormLabel>
-                    <FormControl>
-                      <Input
-                        type="number"
-                        step="0.01"
-                        min="0"
-                        {...field}
-                        onChange={(e) => field.onChange(e.target.valueAsNumber)}
-                      />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              </div>
               <FormField
                 control={form.control}
                 name="mode"
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>Mode</FormLabel>
-                    <Select
-                      value={field.value}
-                      onValueChange={field.onChange}
-                      disabled={!!editing}
-                      items={[
-                        { value: "INDIVIDUAL", label: "Individual" },
-                        { value: "GROUP", label: "Group" },
-                      ]}
-                    >
-                      <FormControl>
-                        <SelectTrigger className="w-full">
-                          <SelectValue placeholder="Select a mode" />
-                        </SelectTrigger>
-                      </FormControl>
-                      <SelectContent>
-                        <SelectItem value="INDIVIDUAL">Individual</SelectItem>
-                        <SelectItem value="GROUP">Group</SelectItem>
-                      </SelectContent>
-                    </Select>
+                    <div className="grid grid-cols-2 gap-2">
+                      <OptionCard
+                        selected={field.value === "INDIVIDUAL"}
+                        disabled={!!editing}
+                        onClick={() => field.onChange("INDIVIDUAL")}
+                        icon={User}
+                        title="Individual"
+                        text="One mark per student"
+                      />
+                      <OptionCard
+                        selected={field.value === "GROUP"}
+                        disabled={!!editing}
+                        onClick={() => field.onChange("GROUP")}
+                        icon={UsersRound}
+                        title="Group"
+                        text="Mark by student group"
+                      />
+                    </div>
                     <FormMessage />
                   </FormItem>
                 )}
@@ -398,33 +388,32 @@ export function AssessmentsClient({
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>Part</FormLabel>
-                    <Select
-                      value={field.value}
-                      onValueChange={field.onChange}
-                      items={[
-                        { value: "MIDTERM", label: "Midterm" },
-                        { value: "FINAL", label: "Final" },
-                      ]}
-                    >
-                      <FormControl>
-                        <SelectTrigger className="w-full">
-                          <SelectValue placeholder="Select a part" />
-                        </SelectTrigger>
-                      </FormControl>
-                      <SelectContent>
-                        <SelectItem value="MIDTERM">Midterm</SelectItem>
-                        <SelectItem value="FINAL">Final</SelectItem>
-                      </SelectContent>
-                    </Select>
+                    <div className="grid grid-cols-2 gap-2">
+                      <OptionCard
+                        selected={field.value === "MIDTERM"}
+                        onClick={() => field.onChange("MIDTERM")}
+                        icon={Flag}
+                        title="Midterm"
+                      />
+                      <OptionCard
+                        selected={field.value === "FINAL"}
+                        onClick={() => field.onChange("FINAL")}
+                        icon={Trophy}
+                        title="Final"
+                      />
+                    </div>
                     <FormMessage />
                   </FormItem>
                 )}
               />
-              <Button
-                type="submit"
-                disabled={form.formState.isSubmitting}
-                className="mt-2"
-              >
+              <Button type="submit" disabled={form.formState.isSubmitting} className="mt-2 h-10">
+                {form.formState.isSubmitting ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : editing ? (
+                  <CheckCircle2 className="size-4" />
+                ) : (
+                  <Plus className="size-4" />
+                )}
                 {editing ? "Save changes" : "Create assessment"}
               </Button>
             </form>
@@ -432,5 +421,202 @@ export function AssessmentsClient({
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+function Stat({
+  icon: Icon,
+  label,
+  value,
+  tone,
+  sub,
+}: {
+  icon: React.ElementType;
+  label: string;
+  value: number;
+  tone: string;
+  sub?: string;
+}) {
+  return (
+    <div className="flex items-center gap-3 rounded-xl border border-border bg-background/60 p-3">
+      <div className={cn("flex size-10 shrink-0 items-center justify-center rounded-xl", tone)}>
+        <Icon className="size-5" />
+      </div>
+      <div className="min-w-0">
+        <div className="text-xl leading-none font-semibold tabular-nums">{value}</div>
+        <div className="mt-1 text-xs leading-tight text-muted-foreground">
+          {label}
+          {sub && <span className="block">{sub}</span>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function OptionCard({
+  selected,
+  disabled,
+  onClick,
+  icon: Icon,
+  title,
+  text,
+}: {
+  selected: boolean;
+  disabled?: boolean;
+  onClick: () => void;
+  icon: React.ElementType;
+  title: string;
+  text?: string;
+}) {
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={onClick}
+      aria-pressed={selected}
+      className={cn(
+        "flex items-center gap-3 rounded-xl border p-3 text-left transition-all",
+        selected
+          ? "border-primary bg-primary/[0.06] shadow-[0_0_0_3px_color-mix(in_oklab,var(--primary)_14%,transparent)]"
+          : "border-input bg-card hover:border-foreground/25",
+        disabled && "cursor-not-allowed opacity-60"
+      )}
+    >
+      <span
+        className={cn(
+          "flex size-9 shrink-0 items-center justify-center rounded-lg",
+          selected ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"
+        )}
+      >
+        <Icon className="size-4" />
+      </span>
+      <span className="min-w-0">
+        <span className="block text-sm font-semibold">{title}</span>
+        {text && <span className="block text-xs text-muted-foreground">{text}</span>}
+      </span>
+    </button>
+  );
+}
+
+function AssessmentRowView({
+  a,
+  studentCount,
+  onEdit,
+  onDelete,
+}: {
+  a: AssessmentRow;
+  studentCount: number;
+  onEdit: () => void;
+  onDelete: () => void;
+}) {
+  const status = STATUS_META[a.status];
+  const StatusIcon = status.icon;
+  const pct = studentCount ? Math.min(100, Math.round((a.resultCount / studentCount) * 100)) : 0;
+  const isDraft = a.status === "DRAFT";
+  const href = `/lecturer/assessments/${a.id}`;
+
+  return (
+    <div className="group flex flex-col gap-3 border-b border-border/70 p-4 transition-colors last:border-0 hover:bg-primary/[0.03] md:flex-row md:items-center md:gap-4">
+      <Link href={href} className="flex min-w-0 flex-1 items-center gap-3">
+        <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary transition-transform group-hover:scale-105">
+          <TypeIcon name={a.assessmentType.name} className="size-5" />
+        </div>
+        <div className="min-w-0">
+          <div className="truncate font-semibold text-foreground group-hover:text-primary">{a.title}</div>
+          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+            <span>{a.assessmentType.name}</span>
+            <span>·</span>
+            <span className="flex items-center gap-1">
+              {a.mode === "GROUP" ? <UsersRound className="size-3.5" /> : <User className="size-3.5" />}
+              {a.mode === "GROUP" ? "Group" : "Individual"}
+            </span>
+          </div>
+        </div>
+      </Link>
+
+      <div className="flex items-center gap-4 md:w-auto">
+        <div className="flex flex-col items-center rounded-xl bg-muted/50 px-3 py-1.5">
+          <span className="text-base leading-tight font-semibold tabular-nums">{a.maximumMarks}</span>
+          <span className="text-[10px] text-muted-foreground uppercase">max</span>
+        </div>
+
+        <div className="flex w-36 flex-col gap-1">
+          <div className="flex justify-between text-xs">
+            <span className="text-muted-foreground">Marked</span>
+            <span className="font-medium tabular-nums">
+              {a.resultCount}/{studentCount}
+            </span>
+          </div>
+          <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+            <div
+              className={cn("h-full rounded-full transition-[width] duration-700", pct === 100 ? "bg-emerald-500" : "bg-primary")}
+              style={{ width: `${pct}%` }}
+            />
+          </div>
+        </div>
+
+        <span className={cn("flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold", status.className)}>
+          <StatusIcon className="size-3.5" />
+          {status.label}
+        </span>
+
+        <div className="ml-auto flex items-center gap-1">
+          <IconAction label="Enter marks" onClick={undefined} href={href} primary>
+            <PenLine className="size-4" />
+          </IconAction>
+          <IconAction label={isDraft ? "Edit" : "Only drafts can be edited"} onClick={onEdit} disabled={!isDraft}>
+            <Pencil className="size-4" />
+          </IconAction>
+          <IconAction
+            label={isDraft ? "Delete" : "Only drafts can be deleted"}
+            onClick={onDelete}
+            disabled={!isDraft}
+            danger
+          >
+            <Trash2 className="size-4" />
+          </IconAction>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function IconAction({
+  label,
+  onClick,
+  href,
+  disabled,
+  danger,
+  primary,
+  children,
+}: {
+  label: string;
+  onClick?: () => void;
+  href?: string;
+  disabled?: boolean;
+  danger?: boolean;
+  primary?: boolean;
+  children: React.ReactNode;
+}) {
+  const className = cn(
+    "flex size-9 items-center justify-center rounded-lg border transition-all",
+    primary
+      ? "border-primary/20 bg-primary/10 text-primary hover:bg-primary hover:text-primary-foreground"
+      : danger
+        ? "border-border text-muted-foreground hover:border-red-200 hover:bg-red-50 hover:text-red-600"
+        : "border-border text-muted-foreground hover:border-primary/30 hover:bg-primary/5 hover:text-primary",
+    disabled && "pointer-events-none opacity-35"
+  );
+  if (href) {
+    return (
+      <Link href={href} title={label} aria-label={label} className={className}>
+        {children}
+      </Link>
+    );
+  }
+  return (
+    <button type="button" title={label} aria-label={label} onClick={onClick} disabled={disabled} className={className}>
+      {children}
+    </button>
   );
 }

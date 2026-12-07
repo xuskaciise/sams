@@ -1,5 +1,8 @@
 import { prisma } from "@/lib/db";
 import { formatClassLabel } from "@/lib/class-label";
+import { courseGroupKey, type MyResultLink } from "./my-courses-shared";
+
+export type { MyResultLink };
 
 // Everything the lecturer "My Courses" card view shows, per assignment.
 // Scoped through `lecturer: { userId }` — the query IS the ownership check,
@@ -8,6 +11,7 @@ import { formatClassLabel } from "@/lib/class-label";
 // is no direct enrollment->assignment relation, see CLAUDE.md).
 export interface MyCourseCard {
   id: string;
+  courseId: string;
   courseName: string;
   courseCode: string;
   classLabel: string;
@@ -21,6 +25,21 @@ export interface MyCourseCard {
   assessments: { total: number; draft: number; published: number; closed: number };
   sessionsPerWeek: number;
   creditHours: number | null;
+}
+
+
+/** Existing public results links, keyed by courseGroupKey. */
+export async function getMyResultLinks(userId: string): Promise<Record<string, MyResultLink>> {
+  const links = await prisma.courseResultLink.findMany({
+    where: { lecturer: { userId } },
+    select: { courseId: true, semesterId: true, token: true, revokedAt: true },
+  });
+  return Object.fromEntries(
+    links.map((l) => [
+      courseGroupKey(l.courseId, l.semesterId),
+      { token: l.token, disabled: l.revokedAt !== null },
+    ])
+  );
 }
 
 export async function getMyCoursesOverview(userId: string): Promise<MyCourseCard[]> {
@@ -74,6 +93,7 @@ export async function getMyCoursesOverview(userId: string): Promise<MyCourseCard
     }
     return {
       id: a.id,
+      courseId: a.courseId,
       courseName: a.course.name,
       courseCode: a.course.code,
       classLabel: formatClassLabel(a.class),

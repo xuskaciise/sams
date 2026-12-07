@@ -48,8 +48,14 @@ describe("proxy (session + forced password change gate)", () => {
     expect(prisma.session.findUnique).not.toHaveBeenCalled();
   });
 
-  it("does not treat look-alike paths (/events, /e) as public", async () => {
-    for (const path of ["/events", "/e"]) {
+  it("allows a public results link page (/r/<token>) through with no session", async () => {
+    const response = await proxy(makeRequest("/r/abc123token"));
+    expect(response.headers.get("location")).toBeNull();
+    expect(prisma.session.findUnique).not.toHaveBeenCalled();
+  });
+
+  it("does not treat look-alike paths (/events, /e, /r, /reports) as public", async () => {
+    for (const path of ["/events", "/e", "/r", "/reports"]) {
       const response = await proxy(makeRequest(path));
       expect(response.headers.get("location")).toContain("/login");
     }

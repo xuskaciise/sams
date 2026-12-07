@@ -20,7 +20,9 @@ export interface RecourseScope {
 // re-derived from the caller's role every call, never from the route.
 export async function resolveRecourseScope(userId: string): Promise<RecourseScope> {
   const { roleNames } = await getUserAccess(userId);
-  if (!roleNames.includes("DEAN")) {
+  // A user who is ADMIN (even if also DEAN) already holds university-wide
+  // student access, so ADMIN wins here — only a pure DEAN is faculty-scoped.
+  if (!roleNames.includes("DEAN") || roleNames.includes("ADMIN")) {
     return { isDean: false, departmentIds: [], studentScope: {}, classScope: {} };
   }
   const departmentIds = await getDeanDepartmentIds(userId);
@@ -81,6 +83,11 @@ export async function getClassPlannedCourses(
 export interface RecoursePanelSearchParams {
   year?: string;
   q?: string;
+  // Table filters: the re-course class, that class's current semester,
+  // and the re-course course.
+  class?: string;
+  semester?: string;
+  course?: string;
   page?: string;
   pageSize?: string;
 }
@@ -102,6 +109,7 @@ export async function getRecoursePanelData(
         name: string;
         currentSemesterNumber: number | null;
       }[],
+      filterCourses: [] as { id: string; name: string; code: string }[],
       selectedYearId: "",
       unassigned: true,
     };
@@ -127,8 +135,14 @@ export async function getRecoursePanelData(
 
   const { page, pageSize, skip, take } = resolvePageParams(searchParams);
   const q = searchParams.q?.trim();
+  const semesterFilter = Math.floor(Number(searchParams.semester)) || null;
   const where: Prisma.RecourseRegistrationWhereInput = {
     academicYearId: selectedYearId,
+    ...(searchParams.class ? { classId: searchParams.class } : {}),
+    ...(searchParams.course ? { courseId: searchParams.course } : {}),
+    ...(semesterFilter
+      ? { class: { currentSemesterNumber: semesterFilter } }
+      : {}),
     student: {
       ...scope.studentScope,
       ...(q
@@ -141,6 +155,18 @@ export async function getRecoursePanelData(
         : {}),
     },
   };
+
+  // Course filter options: only courses that actually have a re-course in
+  // this academic year (within the caller's student scope).
+  const filterCourses = await prisma.course.findMany({
+    where: {
+      recourseRegistrations: {
+        some: { academicYearId: selectedYearId, student: scope.studentScope },
+      },
+    },
+    orderBy: { name: "asc" },
+    select: { id: true, name: true, code: true },
+  });
 
   const [rows, total] = await Promise.all([
     prisma.recourseRegistration.findMany({
@@ -179,6 +205,7 @@ export async function getRecoursePanelData(
     pageSize,
     academicYears,
     classes,
+    filterCourses,
     selectedYearId,
     unassigned: false,
   };

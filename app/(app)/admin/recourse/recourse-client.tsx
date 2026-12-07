@@ -108,6 +108,7 @@ export function RecourseClient({
   pageSize,
   academicYears,
   classes,
+  filterCourses,
   selectedYearId,
   unassigned,
 }: RecoursePanelData) {
@@ -521,6 +522,62 @@ export function RecourseClient({
             className="w-full"
           />
         </div>
+        <div className="w-44">
+          <SearchableSelect
+            value={table.getFilter("semester")}
+            onValueChange={(v) =>
+              // A new semester invalidates the picked class filter.
+              table.setFilters({ semester: v === "all" ? "" : v, class: "" })
+            }
+            items={semesterItems}
+            placeholder="All semesters"
+            searchPlaceholder="Search semesters…"
+            className="w-full"
+          />
+        </div>
+        <div className="w-56">
+          <SearchableSelect
+            value={table.getFilter("class")}
+            onValueChange={(v) => table.setFilter("class", v === "all" ? "" : v)}
+            items={[
+              { value: "all", label: "All classes" },
+              ...classItemsFor(table.getFilter("semester") || "all"),
+            ]}
+            placeholder="All classes"
+            searchPlaceholder="Search classes…"
+            className="w-full"
+          />
+        </div>
+        <div className="w-64">
+          <SearchableSelect
+            value={table.getFilter("course")}
+            onValueChange={(v) => table.setFilter("course", v === "all" ? "" : v)}
+            items={[
+              { value: "all", label: "All courses" },
+              ...filterCourses.map((c) => ({
+                value: c.id,
+                label: `${c.code} — ${c.name}`,
+                keywords: [c.code, c.name],
+              })),
+            ]}
+            placeholder="All courses"
+            searchPlaceholder="Search courses…"
+            className="w-full"
+          />
+        </div>
+        {(table.getFilter("semester") ||
+          table.getFilter("class") ||
+          table.getFilter("course")) && (
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() =>
+              table.setFilters({ semester: "", class: "", course: "" })
+            }
+          >
+            Clear filters
+          </Button>
+        )}
       </div>
 
       <div className="rounded-lg border border-border">

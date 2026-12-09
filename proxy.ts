@@ -11,7 +11,7 @@ const PUBLIC_PATHS = new Set(["/login"]);
 
 // Fully public static pages — reachable by anyone, with or without a
 // session (and even mid forced-password-change). No DB lookup needed.
-const ALWAYS_PUBLIC_PATHS = new Set(["/privacy"]);
+const ALWAYS_PUBLIC_PATHS = new Set(["/privacy", "/flashback-2026"]);
 
 // Public prefixes — every event's landing page (/e/<slug>) is meant to be
 // shared with anyone. The page itself only renders published events and

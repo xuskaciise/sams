@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "@/lib/toast";
-import { Loader2, Search, Pencil, Trash2 } from "lucide-react";
+import { Loader2, Search, Pencil, Trash2, FileSpreadsheet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -37,7 +37,9 @@ import { TableSearchInput } from "@/components/ui/table-search-input";
 import { TablePagination } from "@/components/ui/table-pagination";
 import { getActionErrorMessage } from "@/lib/action-error";
 import { useUrlTableState } from "@/lib/use-url-table-state";
+import { downloadBlob } from "@/lib/download";
 import {
+  getRecourseExportRows,
   lookupStudentForRecourse,
   getRecourseCourseOptions,
   createRecourse,
@@ -189,6 +191,59 @@ export function RecourseClient({
       label: courseLabel(c),
       keywords: [c.code, c.name],
     }));
+
+  const [exporting, setExporting] = useState(false);
+
+  // Exports ALL rows matching the current filters (fetched server-side,
+  // scope-checked), not just the visible page; workbook built client-side
+  // with exceljs like the timetable exports.
+  async function exportExcel() {
+    setExporting(true);
+    try {
+      const { yearName, rows } = await getRecourseExportRows(selectedYearId, {
+        q: table.search,
+        class: table.getFilter("class"),
+        semester: table.getFilter("semester"),
+        course: table.getFilter("course"),
+      });
+      if (rows.length === 0) {
+        toast.error("Nothing to export for these filters.");
+        return;
+      }
+      const { Workbook } = await import("exceljs");
+      const workbook = new Workbook();
+      const sheet = workbook.addWorksheet("Re-courses");
+      sheet.columns = [
+        { header: "Student ID", key: "studentNo", width: 14 },
+        { header: "Student name", key: "studentName", width: 30 },
+        { header: "Current class", key: "homeClass", width: 18 },
+        { header: "Re-course class", key: "recourseClass", width: 18 },
+        { header: "Semester", key: "semester", width: 12 },
+        { header: "Course code", key: "courseCode", width: 14 },
+        { header: "Course", key: "courseName", width: 32 },
+        { header: "Description", key: "description", width: 40 },
+        { header: "Registered on", key: "registeredOn", width: 14 },
+      ];
+      sheet.getRow(1).font = { bold: true };
+      for (const r of rows) {
+        sheet.addRow({
+          ...r,
+          semester: r.semester != null ? `Semester ${r.semester}` : "",
+        });
+      }
+      const buffer = await workbook.xlsx.writeBuffer();
+      downloadBlob(
+        new Blob([buffer], {
+          type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        }),
+        `re-courses-${yearName || "export"}.xlsx`
+      );
+    } catch (error) {
+      toast.error(getActionErrorMessage(error, "Export failed. Please try again."));
+    } finally {
+      setExporting(false);
+    }
+  }
 
   function resetForm() {
     setStudentNo("");
@@ -578,6 +633,20 @@ export function RecourseClient({
             Clear filters
           </Button>
         )}
+        <Button
+          type="button"
+          variant="outline"
+          className="sm:ml-auto"
+          onClick={exportExcel}
+          disabled={exporting || total === 0}
+        >
+          {exporting ? (
+            <Loader2 className="size-4 animate-spin" />
+          ) : (
+            <FileSpreadsheet className="size-4" />
+          )}
+          Export Excel
+        </Button>
       </div>
 
       <div className="rounded-lg border border-border">

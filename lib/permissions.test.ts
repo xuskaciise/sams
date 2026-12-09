@@ -170,6 +170,7 @@ describe("system role seed grants (DEFAULT_ROLE_GRANTS parity)", () => {
   it("STUDENT holds exactly results.view.own + dailylog.view.own + timetable.view.own — never the full daily log, never write", () => {
     expect([...DEFAULT_ROLE_GRANTS.STUDENT].sort()).toEqual([
       "dailylog.view.own",
+      "finance.leader",
       "results.view.own",
       "timetable.view.own",
     ]);

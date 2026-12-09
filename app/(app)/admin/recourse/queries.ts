@@ -92,6 +92,36 @@ export interface RecoursePanelSearchParams {
   pageSize?: string;
 }
 
+// Shared by the paginated list AND the Excel export so the exported rows
+// are always exactly the filtered, scope-checked set the table shows.
+export function buildRecourseWhere(
+  scope: RecourseScope,
+  academicYearId: string,
+  searchParams: RecoursePanelSearchParams
+): Prisma.RecourseRegistrationWhereInput {
+  const q = searchParams.q?.trim();
+  const semesterFilter = Math.floor(Number(searchParams.semester)) || null;
+  return {
+    academicYearId,
+    ...(searchParams.class ? { classId: searchParams.class } : {}),
+    ...(searchParams.course ? { courseId: searchParams.course } : {}),
+    ...(semesterFilter
+      ? { class: { currentSemesterNumber: semesterFilter } }
+      : {}),
+    student: {
+      ...scope.studentScope,
+      ...(q
+        ? {
+            OR: [
+              { studentNo: { contains: q, mode: "insensitive" } },
+              { fullName: { contains: q, mode: "insensitive" } },
+            ],
+          }
+        : {}),
+    },
+  };
+}
+
 export async function getRecoursePanelData(
   userId: string,
   searchParams: RecoursePanelSearchParams
@@ -134,27 +164,7 @@ export async function getRecoursePanelData(
     "";
 
   const { page, pageSize, skip, take } = resolvePageParams(searchParams);
-  const q = searchParams.q?.trim();
-  const semesterFilter = Math.floor(Number(searchParams.semester)) || null;
-  const where: Prisma.RecourseRegistrationWhereInput = {
-    academicYearId: selectedYearId,
-    ...(searchParams.class ? { classId: searchParams.class } : {}),
-    ...(searchParams.course ? { courseId: searchParams.course } : {}),
-    ...(semesterFilter
-      ? { class: { currentSemesterNumber: semesterFilter } }
-      : {}),
-    student: {
-      ...scope.studentScope,
-      ...(q
-        ? {
-            OR: [
-              { studentNo: { contains: q, mode: "insensitive" } },
-              { fullName: { contains: q, mode: "insensitive" } },
-            ],
-          }
-        : {}),
-    },
-  };
+  const where = buildRecourseWhere(scope, selectedYearId, searchParams);
 
   // Course filter options: only courses that actually have a re-course in
   // this academic year (within the caller's student scope).

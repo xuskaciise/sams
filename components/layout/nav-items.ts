@@ -26,6 +26,7 @@ import {
   RotateCcw,
   PartyPopper,
   Sparkles,
+  Wallet,
   type LucideIcon,
 } from "lucide-react";
 import type { PermissionKey } from "@/lib/permissions";
@@ -133,6 +134,17 @@ export const NAV_ITEMS: NavItem[] = [
     section: "My studies",
     icon: CalendarDays,
     permissions: ["results.view.own"],
+  },
+  // Finance — group contributions. One entry for both a lecturer
+  // (finance.groups.manage: creates groups) and a student leader
+  // (finance.leader: records payments); each only ever sees their own
+  // groups, enforced in the queries/actions, not by this link.
+  {
+    label: "Finance",
+    href: "/finance",
+    section: "Operations",
+    icon: Wallet,
+    permissions: ["finance.groups.manage", "finance.leader"],
   },
   {
     label: "Ownership Transfer",

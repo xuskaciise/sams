@@ -15,6 +15,7 @@ export const PERMISSION_CATEGORIES = [
   "Timetable",
   "Integrations",
   "Events",
+  "Finance",
 ] as const;
 
 export type PermissionCategory = (typeof PERMISSION_CATEGORIES)[number];
@@ -78,6 +79,21 @@ export const PERMISSIONS = [
     key: "recourse.manage",
     description: "Register and edit Re-course registrations (student + academic year + class + course)",
     category: "Students",
+  },
+  // Finance — group contributions. LECTURER creates a group inside a class
+  // they teach and names a student LEADER; the leader (STUDENT +
+  // finance.leader) then manages members and records the money collected.
+  // Both are OWN-scoped by ownership checks in the actions (group creator /
+  // group leader), never university-wide.
+  {
+    key: "finance.groups.manage",
+    description: "Create finance (contribution) groups for own classes and choose each group's leader",
+    category: "Finance",
+  },
+  {
+    key: "finance.leader",
+    description: "Lead a finance group: manage its members and record payments (own groups only)",
+    category: "Finance",
   },
   {
     key: "enrollments.manage",
@@ -439,8 +455,14 @@ export const DEFAULT_ROLE_GRANTS: Record<SystemRoleName, PermissionKey[]> = {
     "dailylog.view.own",
     "timetable.view.own",
     "notification.send.manual",
+    "finance.groups.manage",
   ],
-  STUDENT: ["results.view.own", "dailylog.view.own", "timetable.view.own"],
+  STUDENT: [
+    "results.view.own",
+    "dailylog.view.own",
+    "timetable.view.own",
+    "finance.leader",
+  ],
   EXAM_OFFICE: ["exam.records.view"],
   EVENT_MEMBER: ["event.content.own"],
 };

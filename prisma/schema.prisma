@@ -196,6 +196,9 @@ model User {
   whatsAppTemplatesUpdated    WhatsAppMessageTemplate[]
   missedExamRecordsLogged     MissedExamRecord[]        @relation("MissedExamRecordedBy")
   recourseRegistrationsLogged RecourseRegistration[]    @relation("RecourseRecordedBy")
+  financeGroupsCreated        FinanceGroup[]            @relation("FinanceGroupCreatedBy")
+  financeCollectionsCreated   FinanceCollection[]       @relation("FinanceCollectionCreatedBy")
+  financePaymentsRecorded     FinancePayment[]          @relation("FinancePaymentRecordedBy")
   specialExamPeriodsCreated   SpecialExamPeriod[]       @relation("SpecialExamPeriodCreatedBy")
   eventsCreated               Event[]                   @relation("EventCreatedBy")
   eventMemberships            EventMember[]
@@ -547,6 +550,7 @@ model Class {
   coursePlans           ClassCoursePlan[]
   timetableShares       ClassTimetableShare[]
   recourseRegistrations RecourseRegistration[]
+  financeGroups         FinanceGroup[]
 
   @@unique([programId, name])
   @@map("classes")
@@ -741,6 +745,9 @@ model Student {
   dailyLogEntries       DailyLogEntry[]
   missedExamRecords     MissedExamRecord[]
   recourseRegistrations RecourseRegistration[]
+  financeLedGroups      FinanceGroup[]            @relation("FinanceGroupLeader")
+  financeMemberships    FinanceGroupMember[]
+  financePayments       FinancePayment[]
 
   @@index([classId])
   @@map("students")
@@ -1545,4 +1552,104 @@ model CourseResultLink {
 
   @@unique([lecturerId, courseId, semesterId])
   @@map("course_result_links")
+}
+
+// ============================================================
+// FINANCE — GROUP CONTRIBUTIONS
+// ============================================================
+
+enum FinanceCollectionStatus {
+  OPEN
+  CLOSED
+}
+
+enum FinancePaymentMethod {
+  CASH
+  EVC_PLUS
+  ZAAD
+  EDAHAB
+  BANK
+  OTHER
+}
+
+// A money-collection group inside one class (e.g. "Claude AI subscription
+// group"). Created by a class LECTURER, who names a student as the group's
+// LEADER; the leader logs in with their normal student account and manages
+// members + records the money students hand over. NOT the same thing as
+// StudentGroup (assessment work groups).
+model FinanceGroup {
+  id              String   @id @default(uuid())
+  name            String
+  classId         String   @map("class_id")
+  createdById     String   @map("created_by")
+  leaderStudentId String   @map("leader_student_id")
+  isActive        Boolean  @default(true) @map("is_active")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  class       Class                @relation(fields: [classId], references: [id])
+  createdBy   User                 @relation("FinanceGroupCreatedBy", fields: [createdById], references: [id])
+  leader      Student              @relation("FinanceGroupLeader", fields: [leaderStudentId], references: [id])
+  members     FinanceGroupMember[]
+  collections FinanceCollection[]
+
+  @@unique([classId, name])
+  @@index([createdById])
+  @@index([leaderStudentId])
+  @@map("finance_groups")
+}
+
+model FinanceGroupMember {
+  id        String   @id @default(uuid())
+  groupId   String   @map("group_id")
+  studentId String   @map("student_id")
+  joinedAt  DateTime @default(now()) @map("joined_at")
+
+  group   FinanceGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  student Student      @relation(fields: [studentId], references: [id])
+
+  @@unique([groupId, studentId])
+  @@index([studentId])
+  @@map("finance_group_members")
+}
+
+// One round of collecting money ("May subscription, $5 each, due 25th").
+// Every current member of the group owes `amount`; partial payments are
+// allowed, status is derived from the payments (see lib/finance.ts).
+model FinanceCollection {
+  id          String                  @id @default(uuid())
+  groupId     String                  @map("group_id")
+  title       String
+  purpose     String?
+  amount      Decimal                 @db.Decimal(10, 2)
+  dueDate     DateTime?               @map("due_date")
+  status      FinanceCollectionStatus @default(OPEN)
+  createdById String                  @map("created_by")
+  createdAt   DateTime                @default(now()) @map("created_at")
+
+  group     FinanceGroup     @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  createdBy User             @relation("FinanceCollectionCreatedBy", fields: [createdById], references: [id])
+  payments  FinancePayment[]
+
+  @@index([groupId])
+  @@map("finance_collections")
+}
+
+model FinancePayment {
+  id           String               @id @default(uuid())
+  collectionId String               @map("collection_id")
+  studentId    String               @map("student_id")
+  amount       Decimal              @db.Decimal(10, 2)
+  method       FinancePaymentMethod @default(CASH)
+  reference    String?
+  note         String?
+  paidAt       DateTime             @default(now()) @map("paid_at")
+  recordedById String               @map("recorded_by")
+  createdAt    DateTime             @default(now()) @map("created_at")
+
+  collection FinanceCollection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  student    Student           @relation(fields: [studentId], references: [id])
+  recordedBy User              @relation("FinancePaymentRecordedBy", fields: [recordedById], references: [id])
+
+  @@index([collectionId, studentId])
+  @@map("finance_payments")
 }

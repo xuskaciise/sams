@@ -14,8 +14,66 @@ import {
 import {
   resolveRecourseScope,
   getClassPlannedCourses,
+  buildRecourseWhere,
   type PlannedCourseOption,
+  type RecoursePanelSearchParams,
 } from "./queries";
+
+export interface RecourseExportRow {
+  studentNo: string;
+  studentName: string;
+  homeClass: string;
+  recourseClass: string;
+  semester: number | null;
+  courseCode: string;
+  courseName: string;
+  description: string;
+  registeredOn: string;
+}
+
+// Excel export: ALL rows matching the current filters (not just the
+// visible page), with the same permission + faculty scope as the list.
+export async function getRecourseExportRows(
+  academicYearId: string,
+  filters: Pick<RecoursePanelSearchParams, "q" | "class" | "semester" | "course">
+): Promise<{ yearName: string; rows: RecourseExportRow[] }> {
+  const user = await requirePermission("recourse.manage");
+  const scope = await resolveRecourseScope(user.id);
+  if (scope.isDean && scope.departmentIds.length === 0) {
+    return { yearName: "", rows: [] };
+  }
+  const year = await prisma.academicYear.findUnique({
+    where: { id: academicYearId },
+    select: { name: true },
+  });
+  if (!year) return { yearName: "", rows: [] };
+
+  const records = await prisma.recourseRegistration.findMany({
+    where: buildRecourseWhere(scope, academicYearId, filters),
+    orderBy: [{ class: { name: "asc" } }, { student: { studentNo: "asc" } }],
+    include: {
+      student: {
+        select: { studentNo: true, fullName: true, class: { select: { name: true } } },
+      },
+      class: { select: { name: true, currentSemesterNumber: true } },
+      course: { select: { name: true, code: true } },
+    },
+  });
+  return {
+    yearName: year.name,
+    rows: records.map((r) => ({
+      studentNo: r.student.studentNo,
+      studentName: r.student.fullName,
+      homeClass: r.student.class?.name ?? "",
+      recourseClass: r.class.name,
+      semester: r.class.currentSemesterNumber,
+      courseCode: r.course.code,
+      courseName: r.course.name,
+      description: r.description,
+      registeredOn: r.createdAt.toISOString().slice(0, 10),
+    })),
+  };
+}
 
 function revalidateAll() {
   revalidatePath("/admin/recourse");

@@ -6,6 +6,8 @@ vi.mock("@/lib/db", () => ({
     codingTask: { findUnique: vi.fn() },
     studentCourseEnrollment: { findFirst: vi.fn() },
     codingSubmission: { findUnique: vi.fn(), update: vi.fn() },
+    codingSubmissionDevice: { deleteMany: vi.fn(), delete: vi.fn() },
+    $transaction: vi.fn(async (ops: unknown[]) => ops),
   },
 }));
 vi.mock("@/lib/audit", () => ({ audit: vi.fn() }));
@@ -14,7 +16,13 @@ vi.mock("@/lib/auth", () => ({ requirePermission: vi.fn(), requireAssessmentOwne
 import { prisma } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { requirePermission, requireAssessmentOwner } from "@/lib/auth";
-import { getCodingReview, reopenCodingSubmission, resetCodingDevice } from "./coding-review-actions";
+import {
+  getCodingReview,
+  removeCodingDevice,
+  reopenCodingSubmission,
+  resetCodingDevice,
+  setCodingMaxDevices,
+} from "./coding-review-actions";
 
 describe("coding review", () => {
   beforeEach(() => {
@@ -52,6 +60,9 @@ describe("coding review", () => {
       status: "SUBMITTED",
       files: [{ name: "main.cpp", content: "int main(){}" }],
       pasteAttempts: 3,
+      maxDevices: 1,
+      otherDeviceAttempts: 0,
+      _count: { devices: 1 },
       startedAt: new Date("2026-12-01T08:00:00Z"),
       lastSavedAt: new Date("2026-12-01T09:00:00Z"),
       submittedAt: new Date("2026-12-01T09:00:00Z"),
@@ -87,24 +98,49 @@ describe("coding review", () => {
     await expect(reopenCodingSubmission("a1", "enr-1")).rejects.toThrow("NOT_SUBMITTED");
   });
 
-  it("unlock frees the work from its computer and audits it", async () => {
+  it("reset removes every computer, keeps the work, and audits it", async () => {
     vi.mocked(prisma.codingSubmission.findUnique).mockResolvedValue({
       id: "sub-1",
-      deviceHash: "abc",
       otherDeviceAttempts: 2,
+      devices: [{ id: "d1" }, { id: "d2" }],
     } as never);
     await resetCodingDevice("a1", "enr-1");
-    expect(prisma.codingSubmission.update).toHaveBeenCalledWith({
-      where: { id: "sub-1" },
-      data: { deviceHash: null, otherDeviceAttempts: 0 },
-    });
+    expect(prisma.codingSubmissionDevice.deleteMany).toHaveBeenCalledWith({ where: { submissionId: "sub-1" } });
+    expect(prisma.codingSubmission.update).toHaveBeenCalledWith({ where: { id: "sub-1" }, data: { otherDeviceAttempts: 0 } });
     expect(audit).toHaveBeenCalledWith(expect.objectContaining({ action: "CODING_DEVICE_UNLOCKED" }));
   });
 
-  it("unlock refuses work that isn't locked, and needs ownership", async () => {
-    vi.mocked(prisma.codingSubmission.findUnique).mockResolvedValue({ id: "sub-1", deviceHash: null } as never);
+  it("reset refuses work with no computers, and needs ownership", async () => {
+    vi.mocked(prisma.codingSubmission.findUnique).mockResolvedValue({ id: "sub-1", devices: [] } as never);
     await expect(resetCodingDevice("a1", "enr-1")).rejects.toThrow("NOT_LOCKED");
     vi.mocked(requireAssessmentOwner).mockRejectedValue(new Error("FORBIDDEN"));
     await expect(resetCodingDevice("a1", "enr-1")).rejects.toThrow("FORBIDDEN");
+  });
+
+  it("removes one computer — only one that belongs to this student", async () => {
+    vi.mocked(prisma.codingSubmission.findUnique).mockResolvedValue({
+      id: "sub-1",
+      devices: [{ id: "d1", userAgent: "Chrome" }],
+    } as never);
+    await expect(removeCodingDevice("a1", "enr-1", "d-other")).rejects.toThrow("NOT_FOUND");
+    await removeCodingDevice("a1", "enr-1", "d1");
+    expect(prisma.codingSubmissionDevice.delete).toHaveBeenCalledWith({ where: { id: "d1" } });
+    expect(audit).toHaveBeenCalledWith(expect.objectContaining({ action: "CODING_DEVICE_REMOVED" }));
+  });
+
+  it("sets how many computers a student may use (1..5), audited", async () => {
+    vi.mocked(prisma.codingSubmission.findUnique).mockResolvedValue({ id: "sub-1", maxDevices: 1, devices: [] } as never);
+    await setCodingMaxDevices("a1", "enr-1", 2);
+    expect(prisma.codingSubmission.update).toHaveBeenCalledWith({ where: { id: "sub-1" }, data: { maxDevices: 2 } });
+    expect(audit).toHaveBeenCalledWith(
+      expect.objectContaining({ action: "CODING_MAX_DEVICES_CHANGED", oldValue: { maxDevices: 1 } })
+    );
+    await expect(setCodingMaxDevices("a1", "enr-1", 0)).rejects.toThrow("INVALID_MAX_DEVICES");
+    await expect(setCodingMaxDevices("a1", "enr-1", 6)).rejects.toThrow("INVALID_MAX_DEVICES");
+  });
+
+  it("can't set computers for a student who never opened it", async () => {
+    vi.mocked(prisma.codingSubmission.findUnique).mockResolvedValue(null);
+    await expect(setCodingMaxDevices("a1", "enr-1", 2)).rejects.toThrow("NOT_STARTED");
   });
 });

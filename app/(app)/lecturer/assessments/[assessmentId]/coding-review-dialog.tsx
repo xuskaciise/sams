@@ -64,7 +64,7 @@ export function CodingReviewDialog({
   async function unlockDevice() {
     if (
       !window.confirm(
-        "Unlock this student's work from the computer it's locked to? The next computer that opens this student ID will take over."
+        "Reset this student's computers? Their work stays safe — the next computer that opens this student ID will be allowed in."
       )
     )
       return;
@@ -72,7 +72,7 @@ export function CodingReviewDialog({
     try {
       await resetCodingDevice(assessmentId, enrollmentId);
       setData((d) => (d ? { ...d, deviceBound: false, otherDeviceAttempts: 0 } : d));
-      toast.success("Unlocked — the student can open it on another computer now.");
+      toast.success("Reset — the student can open their ID on a new computer now.");
       onReopened?.();
     } catch (e) {
       toast.error(getActionErrorMessage(e, "Couldn't unlock."));
@@ -150,10 +150,10 @@ export function CodingReviewDialog({
             variant="ghost"
             onClick={unlockDevice}
             disabled={unlocking}
-            title="The work is locked to the computer the student first used"
+            title={`Locked to ${data.deviceCount} of ${data.maxDevices} allowed computer(s)`}
             className="text-slate-200 hover:bg-white/10"
           >
-            {unlocking ? <Loader2 className="size-3.5 animate-spin" /> : <Unlock className="size-3.5" />} Unlock computer
+            {unlocking ? <Loader2 className="size-3.5 animate-spin" /> : <Unlock className="size-3.5" />} Reset computers
           </Button>
         )}
         {data?.status === "SUBMITTED" && (

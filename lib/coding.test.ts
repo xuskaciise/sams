@@ -7,6 +7,7 @@ import {
   isPastDeadline,
   monacoLanguageFor,
   sanitizeFiles,
+  browserLabel,
   closingTagFor,
   resolvePreviewLink,
 } from "./coding";
@@ -149,5 +150,14 @@ describe("resolvePreviewLink (preview behaves like a browser)", () => {
     expect(resolvePreviewLink("#section", pages)).toBeNull();
     expect(resolvePreviewLink("javascript:alert(1)", pages)).toBeNull();
     expect(resolvePreviewLink("contact.html", pages)).toBeNull();
+  });
+});
+
+describe("browserLabel", () => {
+  it("names common browsers and systems", () => {
+    expect(browserLabel("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36")).toBe("Chrome · Windows");
+    expect(browserLabel("Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 Chrome/131.0 Safari/537.36 Edg/131.0")).toBe("Edge · Windows");
+    expect(browserLabel("Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0")).toBe("Firefox · Linux");
+    expect(browserLabel(null)).toBe("Unknown browser");
   });
 });

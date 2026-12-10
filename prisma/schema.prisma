@@ -1131,23 +1131,43 @@ model CodingSubmission {
   files               Json
   status              CodingSubmissionStatus @default(IN_PROGRESS)
   pasteAttempts       Int                    @default(0) @map("paste_attempts")
-  // sha256 of the computer's device key (cookie + localStorage). One student
-  // ID works on one computer, and one computer opens one student ID per
-  // task (the unique index below). null = not bound yet / unlocked by the
-  // lecturer — the next computer to open or save claims it.
-  deviceHash          String?                @map("device_hash")
+  // How many computers this student may use (lecturer can raise it), and
+  // how often another computer tried this ID and was blocked.
+  maxDevices          Int                    @default(1) @map("max_devices")
   otherDeviceAttempts Int                    @default(0) @map("other_device_attempts")
   startedAt           DateTime               @default(now()) @map("started_at")
   lastSavedAt         DateTime               @default(now()) @map("last_saved_at")
   submittedAt         DateTime?              @map("submitted_at")
 
-  codingTask CodingTask              @relation(fields: [codingTaskId], references: [id], onDelete: Cascade)
-  enrollment StudentCourseEnrollment @relation(fields: [enrollmentId], references: [id])
+  codingTask CodingTask               @relation(fields: [codingTaskId], references: [id], onDelete: Cascade)
+  enrollment StudentCourseEnrollment  @relation(fields: [enrollmentId], references: [id])
+  devices    CodingSubmissionDevice[]
 
   @@unique([codingTaskId, enrollmentId])
-  @@unique([codingTaskId, deviceHash])
   @@index([enrollmentId])
   @@map("coding_submissions")
+}
+
+// A computer a student's coding work is locked to. Only the sha256 of the
+// computer's device key (cookie + localStorage) is stored. codingTaskId is
+// copied from the submission so one computer can only ever belong to ONE
+// student per task (the unique index). lastSeenAt is bumped by saves and a
+// once-a-minute ping, which is how the lecturer's monitor shows "in the
+// editor now".
+model CodingSubmissionDevice {
+  id           String   @id @default(uuid())
+  submissionId String   @map("submission_id")
+  codingTaskId String   @map("coding_task_id")
+  deviceHash   String   @map("device_hash")
+  userAgent    String?  @map("user_agent")
+  firstSeenAt  DateTime @default(now()) @map("first_seen_at")
+  lastSeenAt   DateTime @default(now()) @map("last_seen_at")
+
+  submission CodingSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+
+  @@unique([codingTaskId, deviceHash])
+  @@index([submissionId])
+  @@map("coding_submission_devices")
 }
 
 // GO'AAN #7: Dean transfers ownership — audit-ka gaarka ah

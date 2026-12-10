@@ -109,6 +109,39 @@ export function monacoLanguageFor(name: string): string {
   return map[ext] ?? "plaintext";
 }
 
+// Most computers a lecturer can allow one student to use for a task.
+export const MAX_DEVICES_LIMIT = 5;
+
+// Short "Chrome · Windows" label for a computer's browser.
+export function browserLabel(ua: string | null | undefined): string {
+  if (!ua) return "Unknown browser";
+  const browser = /Edg\//.test(ua)
+    ? "Edge"
+    : /OPR\//.test(ua)
+      ? "Opera"
+      : /Firefox\//.test(ua)
+        ? "Firefox"
+        : /Chrome\//.test(ua)
+          ? "Chrome"
+          : /Safari\//.test(ua)
+            ? "Safari"
+            : "Browser";
+  const os = /Windows/.test(ua)
+    ? "Windows"
+    : /Android/.test(ua)
+      ? "Android"
+      : /iPhone|iPad/.test(ua)
+        ? "iOS"
+        : /Mac OS X/.test(ua)
+          ? "Mac"
+          : /CrOS/.test(ua)
+            ? "ChromeOS"
+            : /Linux/.test(ua)
+              ? "Linux"
+              : "";
+  return os ? `${browser} · ${os}` : browser;
+}
+
 export const MAX_FILES = 20;
 export const MAX_FILE_CHARS = 100_000;
 export const MAX_TOTAL_CHARS = 300_000;

@@ -52,10 +52,12 @@ import type {
 import { cn } from "@/lib/utils";
 import {
   openMyWorkspace,
+  pingMyWorkspace,
   saveMyWork,
   submitMyWork,
   type SaveResult,
 } from "./actions";
+import { useVisibleInterval } from "@/lib/use-visible-interval";
 
 const AUTOSAVE_MS = 1500;
 
@@ -508,6 +510,26 @@ function Workspace({
   useEffect(() => {
     flushRef.current = flush;
   });
+
+  // "Still here" once a minute (only while this tab is visible) — feeds the
+  // lecturer's live monitor, and notices if the work was moved to another
+  // computer meanwhile.
+  useVisibleInterval(() => {
+    if (isLocked) return;
+    void pingMyWorkspace({
+      token,
+      studentNo: identity.studentNo,
+      last4: identity.last4,
+      deviceId: identity.deviceId,
+    })
+      .then((r) => {
+        if (!r.ok && r.reason === "OTHER_DEVICE") {
+          setLocked(true);
+          toast.error("This work is now open on another computer — changes made here can't be saved.");
+        }
+      })
+      .catch(() => {});
+  }, 60_000);
 
   function scheduleSave() {
     setSaveState("dirty");

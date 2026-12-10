@@ -36,7 +36,13 @@ export function getActionErrorMessage(
       return "The deadline must be in the future.";
     }
     if (error.message === "NOT_LOCKED") {
-      return "This student's work isn't locked to a computer.";
+      return "This student's work isn't locked to any computer.";
+    }
+    if (error.message === "NOT_STARTED") {
+      return "This student hasn't opened the assignment yet.";
+    }
+    if (error.message === "INVALID_MAX_DEVICES") {
+      return "Choose between 1 and 5 computers.";
     }
     if (error.message === "KIND_LOCKED") {
       return "A Normal assessment can't be turned into a Coding one (or back) after it's created.";

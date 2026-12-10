@@ -13,14 +13,15 @@ vi.mock("@/lib/db", () => ({
     codingTask: { findUnique: vi.fn() },
     student: { findFirst: vi.fn() },
     studentCourseEnrollment: { findFirst: vi.fn() },
-    codingSubmission: { findUnique: vi.fn(), findFirst: vi.fn(), create: vi.fn(), update: vi.fn() },
+    codingSubmission: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn() },
+    codingSubmissionDevice: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn() },
   },
 }));
 
 import { headers } from "next/headers";
 import { prisma } from "@/lib/db";
 import { deviceHash } from "@/lib/coding-server";
-import { openMyWorkspace, saveMyWork, submitMyWork } from "./actions";
+import { openMyWorkspace, pingMyWorkspace, saveMyWork, submitMyWork } from "./actions";
 
 const FUTURE = new Date(Date.now() + 3600_000);
 const PAST = new Date(Date.now() - 60_000);
@@ -62,7 +63,8 @@ function submission(overrides: Record<string, unknown> = {}) {
     status: "IN_PROGRESS",
     pasteAttempts: 0,
     otherDeviceAttempts: 0,
-    deviceHash: deviceHash(MY_DEVICE),
+    maxDevices: 1,
+    _count: { devices: 1 },
     files,
     lastSavedAt: new Date(),
     submittedAt: null,
@@ -87,11 +89,17 @@ describe("public coding actions", () => {
       phoneNumber: "+252611234567",
     } as never);
     vi.mocked(prisma.studentCourseEnrollment.findFirst).mockResolvedValue({ id: "enr-1" } as never);
-    vi.mocked(prisma.codingSubmission.findFirst).mockResolvedValue(null);
+    // By default the computer with MY_DEVICE belongs to this student (enr-1).
+    vi.mocked(prisma.codingSubmissionDevice.findUnique).mockImplementation((async (args: {
+      where: { codingTaskId_deviceHash: { deviceHash: string } };
+    }) =>
+      args.where.codingTaskId_deviceHash.deviceHash === deviceHash(MY_DEVICE)
+        ? { id: "dev-1", submission: { enrollmentId: "enr-1" } }
+        : null) as never);
   });
 
   describe("opening", () => {
-    it("first open creates the workspace with starter files, locked to this computer", async () => {
+    it("first open creates the workspace with starter files and this computer", async () => {
       vi.mocked(prisma.codingSubmission.findUnique)
         .mockResolvedValueOnce(null) // bind: no workspace yet
         .mockResolvedValueOnce(submission() as never); // read after create
@@ -99,30 +107,34 @@ describe("public coding actions", () => {
       expect(res.ok).toBe(true);
       const created = vi.mocked(prisma.codingSubmission.create).mock.calls[0][0].data as unknown as {
         files: { name: string }[];
-        deviceHash: string;
+        devices: { create: { deviceHash: string; codingTaskId: string } };
       };
       expect(created.files.map((f) => f.name)).toEqual(["index.html", "style.css", "script.js"]);
       // a device key was issued, kept in a cookie and returned for localStorage
       const key = cookieJar.get("sams_code_device")!;
       expect(key).toBeTruthy();
       expect(res.deviceId).toBe(key);
-      expect(created.deviceHash).toBe(deviceHash(key));
+      expect(created.devices.create).toMatchObject({ deviceHash: deviceHash(key), codingTaskId: "task-1" });
       // only ACTIVE enrollments in this assessment's own course/class/semester
       expect(prisma.studentCourseEnrollment.findFirst).toHaveBeenCalledWith({
         where: { studentId: "stu-1", courseId: "c1", classId: "cl1", semesterId: "s1", status: "ACTIVE" },
       });
     });
 
-    it("re-opens on the same computer (cookie or browser copy of the key)", async () => {
+    it("re-opens on the same computer (cookie or browser copy of the key) and bumps last-seen", async () => {
       vi.mocked(prisma.codingSubmission.findUnique).mockResolvedValue(submission() as never);
       const viaBrowserCopy = await openMyWorkspace({ token: "tok12345", studentNo: "CMS001", deviceId: MY_DEVICE });
       expect(viaBrowserCopy.ok).toBe(true);
       expect(cookieJar.get("sams_code_device")).toBe(MY_DEVICE); // cookie restored
+      expect(prisma.codingSubmissionDevice.update).toHaveBeenCalledWith({
+        where: { id: "dev-1" },
+        data: { lastSeenAt: expect.any(Date) },
+      });
       const viaCookie = await openMyWorkspace({ token: "tok12345", studentNo: "CMS001" });
       expect(viaCookie.ok).toBe(true);
     });
 
-    it("blocks the same student ID on ANOTHER computer and counts the try", async () => {
+    it("blocks the same student ID on ANOTHER computer once the allowed number is used, and counts it", async () => {
       vi.mocked(prisma.codingSubmission.findUnique).mockResolvedValue(submission() as never);
       const res = await openMyWorkspace({ token: "tok12345", studentNo: "CMS001", deviceId: OTHER_DEVICE });
       expect(res).toMatchObject({ ok: false, reason: "OPEN_ELSEWHERE" });
@@ -130,27 +142,34 @@ describe("public coding actions", () => {
         where: { id: "sub-1" },
         data: { otherDeviceAttempts: { increment: 1 } },
       });
+      expect(prisma.codingSubmissionDevice.create).not.toHaveBeenCalled();
     });
 
-    it("blocks a computer that already opened a DIFFERENT student's ID", async () => {
-      vi.mocked(prisma.codingSubmission.findFirst).mockResolvedValue({ id: "someone-elses" } as never);
-      const res = await openMyWorkspace({ token: "tok12345", studentNo: "CMS001", deviceId: OTHER_DEVICE });
-      expect(res).toMatchObject({ ok: false, reason: "DEVICE_IN_USE" });
-      expect(prisma.codingSubmission.findFirst).toHaveBeenCalledWith({
-        where: { codingTaskId: "task-1", deviceHash: deviceHash(OTHER_DEVICE), NOT: { enrollmentId: "enr-1" } },
-        select: { id: true },
-      });
-      expect(prisma.codingSubmission.create).not.toHaveBeenCalled();
-    });
-
-    it("an unlocked workspace is claimed by the next computer that opens it", async () => {
-      vi.mocked(prisma.codingSubmission.findUnique).mockResolvedValue(submission({ deviceHash: null }) as never);
+    it("lets a second computer in when the lecturer allowed 2", async () => {
+      vi.mocked(prisma.codingSubmission.findUnique).mockResolvedValue(submission({ maxDevices: 2 }) as never);
       const res = await openMyWorkspace({ token: "tok12345", studentNo: "CMS001", deviceId: OTHER_DEVICE });
       expect(res.ok).toBe(true);
-      expect(prisma.codingSubmission.update).toHaveBeenCalledWith({
-        where: { id: "sub-1" },
-        data: { deviceHash: deviceHash(OTHER_DEVICE) },
+      expect(prisma.codingSubmissionDevice.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({ submissionId: "sub-1", deviceHash: deviceHash(OTHER_DEVICE) }),
       });
+    });
+
+    it("after a reset (no computers) the next computer is let in", async () => {
+      vi.mocked(prisma.codingSubmission.findUnique).mockResolvedValue(submission({ _count: { devices: 0 } }) as never);
+      const res = await openMyWorkspace({ token: "tok12345", studentNo: "CMS001", deviceId: OTHER_DEVICE });
+      expect(res.ok).toBe(true);
+      expect(prisma.codingSubmissionDevice.create).toHaveBeenCalled();
+    });
+
+    it("blocks a computer that already belongs to a DIFFERENT student", async () => {
+      vi.mocked(prisma.codingSubmissionDevice.findUnique).mockResolvedValue({
+        id: "dev-x",
+        submission: { enrollmentId: "someone-else" },
+      } as never);
+      const res = await openMyWorkspace({ token: "tok12345", studentNo: "CMS001", deviceId: OTHER_DEVICE });
+      expect(res).toMatchObject({ ok: false, reason: "DEVICE_IN_USE" });
+      expect(prisma.codingSubmission.create).not.toHaveBeenCalled();
+      expect(prisma.codingSubmissionDevice.create).not.toHaveBeenCalled();
     });
 
     it("returns one generic NO_MATCH for a student not in the class", async () => {
@@ -191,6 +210,7 @@ describe("public coding actions", () => {
       const res = await saveMyWork({ token: "tok12345", studentNo: "CMS001", files, pasteAttempts: 2 });
       expect(res.ok).toBe(true);
       expect(vi.mocked(prisma.codingSubmission.update).mock.calls[0][0].data).toMatchObject({ files, pasteAttempts: 7 });
+      expect(prisma.codingSubmissionDevice.update).toHaveBeenCalled(); // last-seen bumped
     });
 
     it("rejects a save from another computer", async () => {
@@ -198,7 +218,12 @@ describe("public coding actions", () => {
       vi.mocked(prisma.codingSubmission.findUnique).mockResolvedValue(submission() as never);
       const res = await saveMyWork({ token: "tok12345", studentNo: "CMS001", files, pasteAttempts: 0 });
       expect(res).toEqual({ ok: false, reason: "OTHER_DEVICE" });
-      expect(prisma.codingSubmission.update).not.toHaveBeenCalled();
+      // the try is counted, but no files are written
+      expect(prisma.codingSubmission.update).toHaveBeenCalledTimes(1);
+      expect(prisma.codingSubmission.update).toHaveBeenCalledWith({
+        where: { id: "sub-1" },
+        data: { otherDeviceAttempts: { increment: 1 } },
+      });
     });
 
     it("rejects a save with no device key at all", async () => {
@@ -243,6 +268,16 @@ describe("public coding actions", () => {
       expect(await saveMyWork({ token: "tok12345", studentNo: "CMS001", files, pasteAttempts: 0 })).toEqual({
         ok: false,
         reason: "DENIED",
+      });
+    });
+
+    it("ping reports a computer that lost its place", async () => {
+      vi.mocked(prisma.codingSubmission.findUnique).mockResolvedValue(submission() as never);
+      expect(await pingMyWorkspace({ token: "tok12345", studentNo: "CMS001" })).toEqual({ ok: true });
+      cookieJar.set("sams_code_device", OTHER_DEVICE);
+      expect(await pingMyWorkspace({ token: "tok12345", studentNo: "CMS001" })).toEqual({
+        ok: false,
+        reason: "OTHER_DEVICE",
       });
     });
 

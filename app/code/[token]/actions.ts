@@ -68,6 +68,10 @@ async function clientIp() {
   return (h.get("x-forwarded-for") ?? "").split(",")[0].trim() || h.get("x-real-ip") || "unknown";
 }
 
+async function userAgent() {
+  return (await headers()).get("user-agent");
+}
+
 export type OpenResult =
   | { ok: true; workspace: CodingWorkspace; deviceId: string }
   | {
@@ -104,7 +108,7 @@ export async function openMyWorkspace(input: {
   perStudent.reset(studentKey);
 
   const key = (await deviceKey(parsed.data.deviceId, true))!;
-  const bind = await bindCodingDevice(resolved, deviceHash(key));
+  const bind = await bindCodingDevice(resolved, deviceHash(key), await userAgent());
   if (bind !== "OK") return { ok: false, reason: bind, deviceId: key };
   return { ok: true, workspace: await openCodingWorkspace(resolved), deviceId: key };
 }
@@ -118,30 +122,24 @@ const saveSchema = identitySchema.extend({
   pasteAttempts: z.number().int().min(0).max(100000),
 });
 
-// Writes need the workspace to exist (opening creates it) and to belong to
-// THIS computer. A workspace the lecturer unlocked (deviceHash null) is
-// re-claimed by whichever computer saves first.
+// Writes need the workspace to exist (opening creates it) and must come
+// from one of the student's allowed computers. Going through
+// bindCodingDevice also lets a computer the lecturer just allowed claim its
+// slot, and bumps "last seen" for the lecturer's monitor.
 async function authorizeWrite(input: z.infer<typeof identitySchema>) {
   const resolved = await resolveCodingStudent(input.token, input.studentNo, input.last4 || null);
   if (!resolved.ok) return { error: "DENIED" as const };
   if (isPastDeadline(resolved.task.deadline)) return { error: "DEADLINE" as const };
+  const key = await deviceKey(input.deviceId, false);
+  if (!key) return { error: "OTHER_DEVICE" as const };
   const existing = await prisma.codingSubmission.findUnique({
     where: { codingTaskId_enrollmentId: { codingTaskId: resolved.task.id, enrollmentId: resolved.enrollmentId } },
   });
   if (!existing) return { error: "DENIED" as const };
   if (existing.status === "SUBMITTED") return { error: "SUBMITTED" as const };
-  const key = await deviceKey(input.deviceId, false);
-  if (!key) return { error: "OTHER_DEVICE" as const };
-  const hash = deviceHash(key);
-  if (existing.deviceHash && existing.deviceHash !== hash) return { error: "OTHER_DEVICE" as const };
-  if (!existing.deviceHash) {
-    const clash = await prisma.codingSubmission.findFirst({
-      where: { codingTaskId: resolved.task.id, deviceHash: hash, NOT: { id: existing.id } },
-      select: { id: true },
-    });
-    if (clash) return { error: "OTHER_DEVICE" as const };
-  }
-  return { resolved, existing, hash };
+  const bind = await bindCodingDevice(resolved, deviceHash(key), await userAgent());
+  if (bind !== "OK") return { error: "OTHER_DEVICE" as const };
+  return { resolved, existing };
 }
 
 export async function saveMyWork(input: z.infer<typeof saveSchema>): Promise<SaveResult> {
@@ -153,7 +151,7 @@ export async function saveMyWork(input: z.infer<typeof saveSchema>): Promise<Sav
 
   const auth = await authorizeWrite(parsed.data);
   if ("error" in auth) return { ok: false, reason: auth.error! };
-  const { resolved, existing, hash } = auth;
+  const { resolved, existing } = auth;
   const files = sanitizeFiles(parsed.data.files, resolved.task.language);
   if (!files) return { ok: false, reason: "INVALID" };
 
@@ -162,7 +160,7 @@ export async function saveMyWork(input: z.infer<typeof saveSchema>): Promise<Sav
   const pasteAttempts = Math.max(existing.pasteAttempts, parsed.data.pasteAttempts);
   await prisma.codingSubmission.update({
     where: { id: existing.id },
-    data: { files, pasteAttempts, lastSavedAt: now, deviceHash: hash },
+    data: { files, pasteAttempts, lastSavedAt: now },
   });
   return { ok: true, savedAt: now.toISOString() };
 }
@@ -176,7 +174,7 @@ export async function submitMyWork(input: z.infer<typeof saveSchema>): Promise<S
 
   const auth = await authorizeWrite(parsed.data);
   if ("error" in auth) return { ok: false, reason: auth.error! };
-  const { resolved, existing, hash } = auth;
+  const { resolved, existing } = auth;
   const files = sanitizeFiles(parsed.data.files, resolved.task.language);
   if (!files) return { ok: false, reason: "INVALID" };
 
@@ -184,7 +182,27 @@ export async function submitMyWork(input: z.infer<typeof saveSchema>): Promise<S
   const pasteAttempts = Math.max(existing.pasteAttempts, parsed.data.pasteAttempts);
   await prisma.codingSubmission.update({
     where: { id: existing.id },
-    data: { files, pasteAttempts, lastSavedAt: now, deviceHash: hash, status: "SUBMITTED", submittedAt: now },
+    data: { files, pasteAttempts, lastSavedAt: now, status: "SUBMITTED", submittedAt: now },
   });
   return { ok: true, savedAt: now.toISOString() };
+}
+
+// "Still here" — sent once a minute while the editor is open, so the
+// lecturer's monitor can show who is in the editor right now. Read-only
+// apart from the computer's last-seen time; also tells the page if the
+// lecturer unlocked/locked something meanwhile.
+export async function pingMyWorkspace(
+  input: z.infer<typeof identitySchema>
+): Promise<{ ok: boolean; reason?: "OTHER_DEVICE" | "DENIED" }> {
+  const parsed = identitySchema.safeParse(input);
+  if (!parsed.success) return { ok: false, reason: "DENIED" };
+  const ip = await clientIp();
+  if (perIpSaves.isLocked(ip) > 0) return { ok: true };
+  perIpSaves.fail(ip);
+  const resolved = await resolveCodingStudent(parsed.data.token, parsed.data.studentNo, parsed.data.last4 || null);
+  if (!resolved.ok) return { ok: false, reason: "DENIED" };
+  const key = await deviceKey(parsed.data.deviceId, false);
+  if (!key) return { ok: false, reason: "OTHER_DEVICE" };
+  const bind = await bindCodingDevice(resolved, deviceHash(key), await userAgent());
+  return bind === "OK" ? { ok: true } : { ok: false, reason: "OTHER_DEVICE" };
 }

@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useSyncExternalStore } from "react";
-import { CheckCircle2, Clock, Code2, Copy, ExternalLink, MessageCircle, ShieldCheck } from "lucide-react";
+import Link from "next/link";
+import { CheckCircle2, Clock, Code2, Copy, ExternalLink, MessageCircle, ShieldCheck, Users } from "lucide-react";
 import { LANGUAGE_META, isPastDeadline, type CodingLanguageValue } from "@/lib/coding";
 import { useRouter } from "next/navigation";
 import { toast } from "@/lib/toast";
@@ -141,7 +142,7 @@ export function AssessmentDetailClient({
         }
       />
 
-      {coding && <CodingTaskCard coding={coding} rows={gridRows} />}
+      {coding && <CodingTaskCard assessmentId={assessmentId} coding={coding} rows={gridRows} />}
 
       {totalStudents > 0 && (
         <p className="text-sm text-muted-foreground">
@@ -198,9 +199,11 @@ export function AssessmentDetailClient({
 const noopSubscribe = () => () => {};
 
 function CodingTaskCard({
+  assessmentId,
   coding,
   rows,
 }: {
+  assessmentId: string;
   coding: { token: string; instructionTitle: string; language: CodingLanguageValue; deadline: string; requirePhone: boolean };
   rows: GridRow[];
 }) {
@@ -265,6 +268,9 @@ function CodingTaskCard({
             <span className="truncate">{url}</span>
           </div>
           <div className="flex gap-2">
+            <Button size="sm" nativeButton={false} render={<Link href={`/lecturer/assessments/${assessmentId}/students`} />}>
+              <Users className="size-3.5" /> Students in editor
+            </Button>
             <Button variant="outline" size="sm" onClick={copy}>
               <Copy className="size-3.5" /> Copy
             </Button>

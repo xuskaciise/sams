@@ -10181,5 +10181,26 @@ New feature — CODING assessments with an in-browser VS Code-style editor
     new computer — the student's own ID then shows OPEN_ELSEWHERE, so they
     can't silently switch, but a fresh browser could still open a student ID
     that hasn't been opened anywhere yet.
+  - Follow-up 4 — **student monitor + several computers per student**
+    (migration `20261210030000_coding_multi_device`, which moves existing
+    locks into the new table and drops `coding_submissions.device_hash`):
+    computers are now rows in `CodingSubmissionDevice` (deviceHash,
+    userAgent, first/last seen; `@@unique([codingTaskId, deviceHash])` keeps
+    "one computer -> one student") and `CodingSubmission.maxDevices`
+    (default 1, `MAX_DEVICES_LIMIT` 5) says how many a student may use.
+    `bindCodingDevice` lets a new computer in while under the limit, else
+    OPEN_ELSEWHERE (counted); saves go through it too and bump last-seen,
+    and the open editor pings once a minute (`pingMyWorkspace`, visible tab
+    only). **Monitor page** `/lecturer/assessments/[id]/students` ("Students
+    in editor" on the coding card; same owner gate as the marks page,
+    CODING only; refreshes every 30s): All / In editor now (seen < 2.5 min) /
+    Working / Submitted / Not started / Warnings, search, and per student:
+    status, files, paste + other-computer tries, computers (browser label,
+    last seen) with remove-one, a −/+ "allowed computers" stepper and
+    **Reset** (all computers), mark, Review. Actions in
+    `coding-review-actions.ts` (`resetCodingDevice`, `removeCodingDevice`,
+    `setCodingMaxDevices`), all `results.enter` + owner, audited
+    `CODING_DEVICE_UNLOCKED` / `CODING_DEVICE_REMOVED` /
+    `CODING_MAX_DEVICES_CHANGED`.
 
 Update this section whenever a phase is completed.

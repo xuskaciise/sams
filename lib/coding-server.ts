@@ -34,55 +34,69 @@ function isUniqueViolation(e: unknown) {
 }
 
 // Claims this student's workspace for this computer (creating it, with
-// starter files, before the deadline):
-//  - OPEN_ELSEWHERE: the student's ID is already bound to another computer
-//    (the try is counted for the lecturer);
-//  - DEVICE_IN_USE: this computer already opened a DIFFERENT student's ID
-//    for this task.
+// starter files, before the deadline), and bumps the computer's last-seen
+// time:
+//  - DEVICE_IN_USE: this computer already belongs to a DIFFERENT student
+//    for this task;
+//  - OPEN_ELSEWHERE: the student already uses as many computers as allowed
+//    (maxDevices, 1 by default) and this is another one — the try is
+//    counted for the lecturer.
 export async function bindCodingDevice(
   resolved: Extract<ResolveOutcome, { ok: true }>,
-  hash: string
+  hash: string,
+  userAgent: string | null = null
 ): Promise<BindOutcome> {
   const { task, enrollmentId } = resolved;
-  const other = await prisma.codingSubmission.findFirst({
-    where: { codingTaskId: task.id, deviceHash: hash, NOT: { enrollmentId } },
-    select: { id: true },
+  const now = new Date();
+  const ua = userAgent?.slice(0, 300) ?? null;
+
+  const known = await prisma.codingSubmissionDevice.findUnique({
+    where: { codingTaskId_deviceHash: { codingTaskId: task.id, deviceHash: hash } },
+    include: { submission: { select: { enrollmentId: true } } },
   });
-  if (other) return "DEVICE_IN_USE";
+  if (known && known.submission.enrollmentId !== enrollmentId) return "DEVICE_IN_USE";
+  if (known) {
+    await prisma.codingSubmissionDevice.update({ where: { id: known.id }, data: { lastSeenAt: now } });
+    return "OK";
+  }
 
   const own = await prisma.codingSubmission.findUnique({
     where: { codingTaskId_enrollmentId: { codingTaskId: task.id, enrollmentId } },
+    include: { _count: { select: { devices: true } } },
   });
-  if (own?.deviceHash && own.deviceHash !== hash) {
-    await prisma.codingSubmission.update({
-      where: { id: own.id },
-      data: { otherDeviceAttempts: { increment: 1 } },
-    });
-    return "OPEN_ELSEWHERE";
-  }
   try {
-    if (own && !own.deviceHash) {
-      await prisma.codingSubmission.update({ where: { id: own.id }, data: { deviceHash: hash } });
-    } else if (!own && !isPastDeadline(task.deadline)) {
+    if (!own) {
+      if (isPastDeadline(task.deadline)) return "OK"; // nothing to open/claim
       await prisma.codingSubmission.create({
         data: {
           codingTaskId: task.id,
           enrollmentId,
-          deviceHash: hash,
           files: LANGUAGE_META[task.language].starter.map((f) => ({ ...f })),
+          devices: { create: { codingTaskId: task.id, deviceHash: hash, userAgent: ua } },
         },
       });
+      return "OK";
     }
+    if (own._count.devices >= own.maxDevices) {
+      await prisma.codingSubmission.update({
+        where: { id: own.id },
+        data: { otherDeviceAttempts: { increment: 1 } },
+      });
+      return "OPEN_ELSEWHERE";
+    }
+    await prisma.codingSubmissionDevice.create({
+      data: { submissionId: own.id, codingTaskId: task.id, deviceHash: hash, userAgent: ua },
+    });
+    return "OK";
   } catch (e) {
-    // Lost a race: another student's workspace claimed this computer, or
-    // this student's was created a moment ago on another one.
+    // Lost a race: this computer was just claimed for another student, or
+    // this student's workspace was created a moment ago on another computer.
     if (isUniqueViolation(e)) {
       const target = JSON.stringify((e as Prisma.PrismaClientKnownRequestError).meta?.target ?? "");
       return target.includes("device") ? "DEVICE_IN_USE" : "OPEN_ELSEWHERE";
     }
     throw e;
   }
-  return "OK";
 }
 
 async function loadTask(token: string) {

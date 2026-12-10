@@ -63,12 +63,23 @@ describe("coding review", () => {
       maxDevices: 1,
       otherDeviceAttempts: 0,
       _count: { devices: 1 },
+      devices: [{ lastSeenAt: new Date("2026-12-01T09:00:30Z") }],
+      activeFile: "main.cpp",
+      cursorLine: 7,
       startedAt: new Date("2026-12-01T08:00:00Z"),
       lastSavedAt: new Date("2026-12-01T09:00:00Z"),
       submittedAt: new Date("2026-12-01T09:00:00Z"),
     } as never);
     const r = await getCodingReview("a1", "enr-1");
-    expect(r).toMatchObject({ status: "SUBMITTED", pasteAttempts: 3, language: "CPP", studentNo: "CMS001" });
+    expect(r).toMatchObject({
+      status: "SUBMITTED",
+      pasteAttempts: 3,
+      language: "CPP",
+      studentNo: "CMS001",
+      activeFile: "main.cpp",
+      cursorLine: 7,
+      lastSeenAt: "2026-12-01T09:00:30.000Z",
+    });
     expect(r.files).toHaveLength(1);
   });
 

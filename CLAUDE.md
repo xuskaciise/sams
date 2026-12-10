@@ -10202,5 +10202,16 @@ New feature — CODING assessments with an in-browser VS Code-style editor
     `setCodingMaxDevices`), all `results.enter` + owner, audited
     `CODING_DEVICE_UNLOCKED` / `CODING_DEVICE_REMOVED` /
     `CODING_MAX_DEVICES_CHANGED`.
+  - Follow-up 5 — **live Review** (migration
+    `20261210040000_coding_live_presence`: `active_file`, `cursor_line` on
+    `coding_submissions`): the student's editor sends its open file + cursor
+    line with every autosave, and as a debounced ping (~1.2s) after
+    switching files or moving the cursor (skipped while an autosave is
+    pending). The Review dialog polls `getCodingReview` every 2s while the
+    work is IN_PROGRESS (visible tab only), shows LIVE when a computer was
+    seen < 2.5 min ago, flags files that just changed, and — "Follow
+    student" on by default — jumps to the student's file and highlights
+    their line. `CodeEditor` gained `live` (syncs `value` into the model,
+    keeping the scroll position) and `highlightLine`.
 
 Update this section whenever a phase is completed.

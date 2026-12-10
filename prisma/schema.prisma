@@ -1135,6 +1135,10 @@ model CodingSubmission {
   // how often another computer tried this ID and was blocked.
   maxDevices          Int                    @default(1) @map("max_devices")
   otherDeviceAttempts Int                    @default(0) @map("other_device_attempts")
+  // Where the student is right now (file + cursor line), sent with saves and
+  // pings — lets the lecturer follow along live in Review.
+  activeFile          String?                @map("active_file")
+  cursorLine          Int?                   @map("cursor_line")
   startedAt           DateTime               @default(now()) @map("started_at")
   lastSavedAt         DateTime               @default(now()) @map("last_saved_at")
   submittedAt         DateTime?              @map("submitted_at")

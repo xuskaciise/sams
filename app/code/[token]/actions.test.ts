@@ -13,7 +13,7 @@ vi.mock("@/lib/db", () => ({
     codingTask: { findUnique: vi.fn() },
     student: { findFirst: vi.fn() },
     studentCourseEnrollment: { findFirst: vi.fn() },
-    codingSubmission: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn() },
+    codingSubmission: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
     codingSubmissionDevice: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn() },
   },
 }));
@@ -268,6 +268,24 @@ describe("public coding actions", () => {
       expect(await saveMyWork({ token: "tok12345", studentNo: "CMS001", files, pasteAttempts: 0 })).toEqual({
         ok: false,
         reason: "DENIED",
+      });
+    });
+
+    it("saves carry where the student is (file + cursor line) for the live review", async () => {
+      vi.mocked(prisma.codingSubmission.findUnique).mockResolvedValue(submission() as never);
+      await saveMyWork({ token: "tok12345", studentNo: "CMS001", files, pasteAttempts: 0, activeFile: "index.html", cursorLine: 12 });
+      expect(vi.mocked(prisma.codingSubmission.update).mock.calls[0][0].data).toMatchObject({
+        activeFile: "index.html",
+        cursorLine: 12,
+      });
+    });
+
+    it("ping stores the student's position while they're working", async () => {
+      vi.mocked(prisma.codingSubmission.findUnique).mockResolvedValue(submission() as never);
+      await pingMyWorkspace({ token: "tok12345", studentNo: "CMS001", activeFile: "style.css", cursorLine: 4 });
+      expect(prisma.codingSubmission.updateMany).toHaveBeenCalledWith({
+        where: { codingTaskId: "task-1", enrollmentId: "enr-1", status: "IN_PROGRESS" },
+        data: { activeFile: "style.css", cursorLine: 4 },
       });
     });
 

@@ -20,6 +20,11 @@ export interface CodingReview {
   deviceCount: number;
   maxDevices: number;
   otherDeviceAttempts: number;
+  // Live view: the student's open file + cursor line, and when one of their
+  // computers last saved/pinged.
+  activeFile: string | null;
+  cursorLine: number | null;
+  lastSeenAt: string | null;
   startedAt: string | null;
   lastSavedAt: string | null;
   submittedAt: string | null;
@@ -49,7 +54,10 @@ export async function getCodingReview(assessmentId: string, enrollmentId: string
   const { task, enrollment } = await scopedTask(assessmentId, enrollmentId);
   const submission = await prisma.codingSubmission.findUnique({
     where: { codingTaskId_enrollmentId: { codingTaskId: task.id, enrollmentId } },
-    include: { _count: { select: { devices: true } } },
+    include: {
+      _count: { select: { devices: true } },
+      devices: { select: { lastSeenAt: true }, orderBy: { lastSeenAt: "desc" }, take: 1 },
+    },
   });
   return {
     studentName: enrollment.student.fullName,
@@ -63,6 +71,9 @@ export async function getCodingReview(assessmentId: string, enrollmentId: string
     deviceCount: submission?._count.devices ?? 0,
     maxDevices: submission?.maxDevices ?? 1,
     otherDeviceAttempts: submission?.otherDeviceAttempts ?? 0,
+    activeFile: submission?.activeFile ?? null,
+    cursorLine: submission?.cursorLine ?? null,
+    lastSeenAt: submission?.devices?.[0]?.lastSeenAt.toISOString() ?? null,
     startedAt: submission?.startedAt.toISOString() ?? null,
     lastSavedAt: submission?.lastSavedAt.toISOString() ?? null,
     submittedAt: submission?.submittedAt?.toISOString() ?? null,

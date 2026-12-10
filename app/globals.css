@@ -228,3 +228,7 @@
 @media (prefers-reduced-motion: reduce) {
   .sams-gate-in, .sams-type, .sams-caret { animation: none; }
 }
+
+/* Lecturer watching a student live: the student's current line */
+.sams-live-line { background: rgba(115, 232, 156, 0.13); }
+.sams-live-gutter { background: #73e89c; width: 3px !important; margin-left: 3px; }

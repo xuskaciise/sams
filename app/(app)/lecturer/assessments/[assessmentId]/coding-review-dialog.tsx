@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { CheckCircle2, Clock, Code2, Laptop, Loader2, RotateCcw, ShieldAlert, Unlock, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { CheckCircle2, Clock, Code2, Crosshair, Laptop, Loader2, RotateCcw, ShieldAlert, Unlock, X } from "lucide-react";
+import { useVisibleInterval } from "@/lib/use-visible-interval";
 import { toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
 import { CodeEditor } from "@/components/coding/code-editor";
@@ -38,6 +39,18 @@ export function CodingReviewDialog({
   // Unique per load so Monaco never reuses a model from another student
   // (or an older load of this one).
   const [loadId, setLoadId] = useState("");
+  // Live view: poll while the student is working; follow their open file
+  // and cursor line; flash files that just changed.
+  const [follow, setFollow] = useState(true);
+  const [changed, setChanged] = useState<Set<string>>(new Set());
+  const [polledAt, setPolledAt] = useState(0);
+  const polling = useRef(false);
+  const dataRef = useRef<CodingReview | null>(null);
+  const followRef = useRef(follow);
+  useEffect(() => {
+    dataRef.current = data;
+    followRef.current = follow;
+  });
 
   useEffect(() => {
     let cancelled = false;
@@ -45,8 +58,9 @@ export function CodingReviewDialog({
       .then((r) => {
         if (cancelled) return;
         setData(r);
-        setActive(r.files[0]?.name ?? "");
+        setActive(r.activeFile && r.files.some((f) => f.name === r.activeFile) ? r.activeFile : (r.files[0]?.name ?? ""));
         setLoadId(`${enrollmentId}-${Date.now()}`);
+        setPolledAt(Date.now());
       })
       .catch((e) => !cancelled && setError(getActionErrorMessage(e, "Couldn't load this student's work.")));
     return () => {
@@ -59,6 +73,31 @@ export function CodingReviewDialog({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
+
+  useVisibleInterval(() => {
+    const prev = dataRef.current;
+    if (!prev || prev.status !== "IN_PROGRESS" || polling.current) return;
+    polling.current = true;
+    getCodingReview(assessmentId, enrollmentId)
+      .then((r) => {
+        const before = new Map(prev.files.map((f) => [f.name, f.content]));
+        const diff = r.files.filter((f) => before.get(f.name) !== f.content).map((f) => f.name);
+        if (diff.length) {
+          setChanged(new Set(diff));
+          setTimeout(() => setChanged(new Set()), 2500);
+        }
+        setData(r);
+        setPolledAt(Date.now());
+        setActive((cur) => {
+          if (followRef.current && r.activeFile && r.files.some((f) => f.name === r.activeFile)) return r.activeFile;
+          return r.files.some((f) => f.name === cur) ? cur : (r.files[0]?.name ?? "");
+        });
+      })
+      .catch(() => {})
+      .finally(() => {
+        polling.current = false;
+      });
+  }, 2000);
 
   const [unlocking, setUnlocking] = useState(false);
   async function unlockDevice() {
@@ -97,6 +136,8 @@ export function CodingReviewDialog({
   }
 
   const meta = data ? LANGUAGE_META[data.language] : null;
+  const isLive =
+    !!data && data.status === "IN_PROGRESS" && !!data.lastSeenAt && polledAt - new Date(data.lastSeenAt).getTime() < 150_000;
   const file = data?.files.find((f) => f.name === active);
 
   return (
@@ -113,6 +154,25 @@ export function CodingReviewDialog({
             {data ? `${data.instructionTitle} · ${meta?.label}` : ""}
           </div>
         </div>
+        {isLive && (
+          <span className="flex items-center gap-1.5 rounded-md bg-red-500/90 px-2.5 py-1 text-xs font-bold tracking-wide text-white">
+            <span className="size-2 animate-pulse rounded-full bg-white" /> LIVE
+          </span>
+        )}
+        {data?.status === "IN_PROGRESS" && (
+          <button
+            type="button"
+            onClick={() => setFollow((f) => !f)}
+            aria-pressed={follow}
+            title="Jump to the file and line the student is working on"
+            className={cn(
+              "hidden items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold sm:flex",
+              follow ? "bg-emerald-500/20 text-emerald-300" : "bg-white/5 text-slate-400 hover:text-slate-200"
+            )}
+          >
+            <Crosshair className="size-3.5" /> {follow ? "Following student" : "Follow student"}
+          </button>
+        )}
         {data && (
           <span
             className={cn(
@@ -196,6 +256,12 @@ export function CodingReviewDialog({
                 >
                   <FileIcon name={f.name} />
                   <span className="flex-1 truncate">{f.name}</span>
+                  {data.status === "IN_PROGRESS" && data.activeFile === f.name && (
+                    <span title="The student has this file open" className="size-2 shrink-0 animate-pulse rounded-full bg-emerald-400" />
+                  )}
+                  {changed.has(f.name) && (
+                    <span className="shrink-0 rounded bg-amber-400/20 px-1 text-[9px] font-bold text-amber-300 uppercase">edit</span>
+                  )}
                   <span className="text-[10px] text-slate-500">{f.content.split("\n").length}L</span>
                 </button>
               ))}
@@ -209,7 +275,15 @@ export function CodingReviewDialog({
             </div>
           </aside>
           <div className="min-h-[40vh] min-w-0 flex-1">
-            {file && <CodeEditor path={`file:///review/${loadId}/${file.name}`} value={file.content} readOnly />}
+            {file && (
+              <CodeEditor
+                path={`file:///review/${loadId}/${file.name}`}
+                value={file.content}
+                readOnly
+                live
+                highlightLine={data.status === "IN_PROGRESS" && data.activeFile === file.name ? data.cursorLine : null}
+              />
+            )}
           </div>
           {meta && meta.run !== "none" && (
             <div className="h-[45vh] shrink-0 border-t border-black/40 md:h-auto md:w-[42%] md:border-t-0 md:border-l">

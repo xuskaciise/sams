@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import Editor, { loader, type OnMount } from "@monaco-editor/react";
 import { Loader2 } from "lucide-react";
 import { closingTagFor, monacoLanguageFor } from "@/lib/coding";
@@ -36,6 +36,8 @@ export function CodeEditor({
   blockClipboard = false,
   onBlocked,
   onCursor,
+  live = false,
+  highlightLine = null,
 }: {
   path: string;
   value: string;
@@ -44,8 +46,44 @@ export function CodeEditor({
   blockClipboard?: boolean;
   onBlocked?: (kind: "paste" | "copy" | "drop") => void;
   onCursor?: (line: number, column: number) => void;
+  // Read-only live view (lecturer watching a student): keep the model in
+  // step with `value` as it changes, without jumping the scroll position.
+  live?: boolean;
+  // Line to mark and scroll to (the student's cursor) — live view only.
+  highlightLine?: number | null;
 }) {
   const wrapperRef = useRef<HTMLDivElement>(null);
+  type EditorInstance = Parameters<OnMount>[0];
+  type MonacoInstance = Parameters<OnMount>[1];
+  const [mounted, setMounted] = useState<{ editor: EditorInstance; monaco: MonacoInstance } | null>(null);
+  const decorations = useRef<ReturnType<EditorInstance["createDecorationsCollection"]> | null>(null);
+
+  useEffect(() => {
+    if (!live || !mounted) return;
+    const model = mounted.editor.getModel();
+    if (!model || model.getValue() === value) return;
+    const view = mounted.editor.saveViewState();
+    model.setValue(value);
+    if (view) mounted.editor.restoreViewState(view);
+  }, [live, mounted, value, path]);
+
+  useEffect(() => {
+    if (!live || !mounted) return;
+    const { editor, monaco } = mounted;
+    decorations.current ??= editor.createDecorationsCollection();
+    const lines = editor.getModel()?.getLineCount() ?? 0;
+    if (!highlightLine || highlightLine > lines) {
+      decorations.current.clear();
+      return;
+    }
+    decorations.current.set([
+      {
+        range: new monaco.Range(highlightLine, 1, highlightLine, 1),
+        options: { isWholeLine: true, className: "sams-live-line", linesDecorationsClassName: "sams-live-gutter" },
+      },
+    ]);
+    editor.revealLineInCenterIfOutsideViewport(highlightLine);
+  }, [live, mounted, highlightLine, value, path]);
   const onBlockedRef = useRef(onBlocked);
   const onCursorRef = useRef(onCursor);
   useEffect(() => {
@@ -82,6 +120,7 @@ export function CodeEditor({
   }, [blockClipboard]);
 
   const handleMount: OnMount = (editor, monaco) => {
+    setMounted({ editor, monaco });
     editor.onDidChangeCursorPosition((e) => onCursorRef.current?.(e.position.lineNumber, e.position.column));
 
     // Auto-close HTML tags like VS Code: typing ">" after "<p" adds "</p>"

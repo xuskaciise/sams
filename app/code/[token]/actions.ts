@@ -117,7 +117,20 @@ export type SaveResult =
   | { ok: true; savedAt: string }
   | { ok: false; reason: "INVALID" | "LOCKED" | "DEADLINE" | "SUBMITTED" | "DENIED" | "OTHER_DEVICE" };
 
-const saveSchema = identitySchema.extend({
+// Where the student is in the editor (for the lecturer's live Review).
+const presenceSchema = z.object({
+  activeFile: z.string().max(80).optional(),
+  cursorLine: z.number().int().min(1).max(100000).optional(),
+});
+
+function presenceData(p: z.infer<typeof presenceSchema>) {
+  return {
+    ...(p.activeFile !== undefined ? { activeFile: p.activeFile } : {}),
+    ...(p.cursorLine !== undefined ? { cursorLine: p.cursorLine } : {}),
+  };
+}
+
+const saveSchema = identitySchema.merge(presenceSchema).extend({
   files: z.array(z.object({ name: z.string(), content: z.string() })).max(40),
   pasteAttempts: z.number().int().min(0).max(100000),
 });
@@ -160,7 +173,7 @@ export async function saveMyWork(input: z.infer<typeof saveSchema>): Promise<Sav
   const pasteAttempts = Math.max(existing.pasteAttempts, parsed.data.pasteAttempts);
   await prisma.codingSubmission.update({
     where: { id: existing.id },
-    data: { files, pasteAttempts, lastSavedAt: now },
+    data: { files, pasteAttempts, lastSavedAt: now, ...presenceData(parsed.data) },
   });
   return { ok: true, savedAt: now.toISOString() };
 }
@@ -182,7 +195,7 @@ export async function submitMyWork(input: z.infer<typeof saveSchema>): Promise<S
   const pasteAttempts = Math.max(existing.pasteAttempts, parsed.data.pasteAttempts);
   await prisma.codingSubmission.update({
     where: { id: existing.id },
-    data: { files, pasteAttempts, lastSavedAt: now, status: "SUBMITTED", submittedAt: now },
+    data: { files, pasteAttempts, lastSavedAt: now, status: "SUBMITTED", submittedAt: now, ...presenceData(parsed.data) },
   });
   return { ok: true, savedAt: now.toISOString() };
 }
@@ -191,10 +204,12 @@ export async function submitMyWork(input: z.infer<typeof saveSchema>): Promise<S
 // lecturer's monitor can show who is in the editor right now. Read-only
 // apart from the computer's last-seen time; also tells the page if the
 // lecturer unlocked/locked something meanwhile.
+const pingSchema = identitySchema.merge(presenceSchema);
+
 export async function pingMyWorkspace(
-  input: z.infer<typeof identitySchema>
+  input: z.infer<typeof pingSchema>
 ): Promise<{ ok: boolean; reason?: "OTHER_DEVICE" | "DENIED" }> {
-  const parsed = identitySchema.safeParse(input);
+  const parsed = pingSchema.safeParse(input);
   if (!parsed.success) return { ok: false, reason: "DENIED" };
   const ip = await clientIp();
   if (perIpSaves.isLocked(ip) > 0) return { ok: true };
@@ -204,5 +219,13 @@ export async function pingMyWorkspace(
   const key = await deviceKey(parsed.data.deviceId, false);
   if (!key) return { ok: false, reason: "OTHER_DEVICE" };
   const bind = await bindCodingDevice(resolved, deviceHash(key), await userAgent());
-  return bind === "OK" ? { ok: true } : { ok: false, reason: "OTHER_DEVICE" };
+  if (bind !== "OK") return { ok: false, reason: "OTHER_DEVICE" };
+  const presence = presenceData(parsed.data);
+  if (Object.keys(presence).length > 0) {
+    await prisma.codingSubmission.updateMany({
+      where: { codingTaskId: resolved.task.id, enrollmentId: resolved.enrollmentId, status: "IN_PROGRESS" },
+      data: presence,
+    });
+  }
+  return { ok: true };
 }

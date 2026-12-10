@@ -421,6 +421,11 @@ function Workspace({
   const [newFileName, setNewFileName] = useState<string | null>(null);
   const [newFileError, setNewFileError] = useState<string | null>(null);
   const [cursorStore] = useState(createCursorStore);
+  // Where the student is (file + cursor line) — sent with saves and a light
+  // ping so the lecturer can follow along live in Review.
+  const activeRef = useRef(active);
+  const cursorLineRef = useRef(1);
+  const presenceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [submitOpen, setSubmitOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [previewWidth, setPreviewWidth] = useState(44); // % of the work area
@@ -492,6 +497,8 @@ function Workspace({
         deviceId: identity.deviceId,
         files: filesRef.current,
         pasteAttempts: pasteRef.current,
+        activeFile: activeRef.current || undefined,
+        cursorLine: cursorLineRef.current,
       });
       if (res.ok) {
         setLastSavedAt(res.savedAt);
@@ -514,6 +521,28 @@ function Workspace({
   // "Still here" once a minute (only while this tab is visible) — feeds the
   // lecturer's live monitor, and notices if the work was moved to another
   // computer meanwhile.
+  function sendPresence() {
+    if (presenceTimer.current) clearTimeout(presenceTimer.current);
+    presenceTimer.current = setTimeout(() => {
+      // A pending autosave will carry the position anyway.
+      if (isLocked || timer.current || inFlight.current) return;
+      void pingMyWorkspace({
+        token,
+        studentNo: identity.studentNo,
+        last4: identity.last4,
+        deviceId: identity.deviceId,
+        activeFile: activeRef.current || undefined,
+        cursorLine: cursorLineRef.current,
+      }).catch(() => {});
+    }, 1200);
+  }
+
+  useEffect(() => {
+    activeRef.current = active;
+    sendPresence();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the open file changes
+  }, [active]);
+
   useVisibleInterval(() => {
     if (isLocked) return;
     void pingMyWorkspace({
@@ -644,6 +673,8 @@ function Workspace({
         deviceId: identity.deviceId,
         files: filesRef.current,
         pasteAttempts: pasteRef.current,
+        activeFile: activeRef.current || undefined,
+        cursorLine: cursorLineRef.current,
       });
       if (res.ok) {
         setLastSavedAt(res.savedAt);
@@ -856,7 +887,11 @@ function Workspace({
             readOnly={isLocked}
             blockClipboard
             onBlocked={onBlocked}
-            onCursor={cursorStore.set}
+            onCursor={(line, col) => {
+              cursorStore.set(line, col);
+              cursorLineRef.current = line;
+              sendPresence();
+            }}
           />
         ) : (
           <div className="flex h-full flex-col items-center justify-center gap-2 text-slate-500">

@@ -1125,20 +1125,27 @@ model CodingTask {
 // {name, content}), autosaved while they type, locked once SUBMITTED or the
 // deadline passes. pasteAttempts counts blocked copy/paste tries.
 model CodingSubmission {
-  id            String                 @id @default(uuid())
-  codingTaskId  String                 @map("coding_task_id")
-  enrollmentId  String                 @map("enrollment_id")
-  files         Json
-  status        CodingSubmissionStatus @default(IN_PROGRESS)
-  pasteAttempts Int                    @default(0) @map("paste_attempts")
-  startedAt     DateTime               @default(now()) @map("started_at")
-  lastSavedAt   DateTime               @default(now()) @map("last_saved_at")
-  submittedAt   DateTime?              @map("submitted_at")
+  id                  String                 @id @default(uuid())
+  codingTaskId        String                 @map("coding_task_id")
+  enrollmentId        String                 @map("enrollment_id")
+  files               Json
+  status              CodingSubmissionStatus @default(IN_PROGRESS)
+  pasteAttempts       Int                    @default(0) @map("paste_attempts")
+  // sha256 of the computer's device key (cookie + localStorage). One student
+  // ID works on one computer, and one computer opens one student ID per
+  // task (the unique index below). null = not bound yet / unlocked by the
+  // lecturer — the next computer to open or save claims it.
+  deviceHash          String?                @map("device_hash")
+  otherDeviceAttempts Int                    @default(0) @map("other_device_attempts")
+  startedAt           DateTime               @default(now()) @map("started_at")
+  lastSavedAt         DateTime               @default(now()) @map("last_saved_at")
+  submittedAt         DateTime?              @map("submitted_at")
 
   codingTask CodingTask              @relation(fields: [codingTaskId], references: [id], onDelete: Cascade)
   enrollment StudentCourseEnrollment @relation(fields: [enrollmentId], references: [id])
 
   @@unique([codingTaskId, enrollmentId])
+  @@unique([codingTaskId, deviceHash])
   @@index([enrollmentId])
   @@map("coding_submissions")
 }

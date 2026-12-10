@@ -14,7 +14,7 @@ vi.mock("@/lib/auth", () => ({ requirePermission: vi.fn(), requireAssessmentOwne
 import { prisma } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { requirePermission, requireAssessmentOwner } from "@/lib/auth";
-import { getCodingReview, reopenCodingSubmission } from "./coding-review-actions";
+import { getCodingReview, reopenCodingSubmission, resetCodingDevice } from "./coding-review-actions";
 
 describe("coding review", () => {
   beforeEach(() => {
@@ -85,5 +85,26 @@ describe("coding review", () => {
   it("reopen refuses work that isn't submitted", async () => {
     vi.mocked(prisma.codingSubmission.findUnique).mockResolvedValue({ id: "sub-1", status: "IN_PROGRESS" } as never);
     await expect(reopenCodingSubmission("a1", "enr-1")).rejects.toThrow("NOT_SUBMITTED");
+  });
+
+  it("unlock frees the work from its computer and audits it", async () => {
+    vi.mocked(prisma.codingSubmission.findUnique).mockResolvedValue({
+      id: "sub-1",
+      deviceHash: "abc",
+      otherDeviceAttempts: 2,
+    } as never);
+    await resetCodingDevice("a1", "enr-1");
+    expect(prisma.codingSubmission.update).toHaveBeenCalledWith({
+      where: { id: "sub-1" },
+      data: { deviceHash: null, otherDeviceAttempts: 0 },
+    });
+    expect(audit).toHaveBeenCalledWith(expect.objectContaining({ action: "CODING_DEVICE_UNLOCKED" }));
+  });
+
+  it("unlock refuses work that isn't locked, and needs ownership", async () => {
+    vi.mocked(prisma.codingSubmission.findUnique).mockResolvedValue({ id: "sub-1", deviceHash: null } as never);
+    await expect(resetCodingDevice("a1", "enr-1")).rejects.toThrow("NOT_LOCKED");
+    vi.mocked(requireAssessmentOwner).mockRejectedValue(new Error("FORBIDDEN"));
+    await expect(resetCodingDevice("a1", "enr-1")).rejects.toThrow("FORBIDDEN");
   });
 });

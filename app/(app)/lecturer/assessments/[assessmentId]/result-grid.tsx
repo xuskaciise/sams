@@ -62,6 +62,7 @@ export interface GridRow {
     submittedAt: string | null;
     lastSavedAt: string | null;
     pasteAttempts: number;
+    otherDeviceAttempts: number;
   };
 }
 
@@ -626,6 +627,7 @@ export function ResultGrid({
                         >
                           {CODING_STATUS[row.coding.status].label}
                           {row.coding.pasteAttempts > 0 && ` · ${row.coding.pasteAttempts}⚠`}
+                          {row.coding.otherDeviceAttempts > 0 && ` · 💻${row.coding.otherDeviceAttempts}`}
                         </span>
                         <Button
                           variant="outline"

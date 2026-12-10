@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CheckCircle2, Clock, Code2, Loader2, RotateCcw, ShieldAlert, X } from "lucide-react";
+import { CheckCircle2, Clock, Code2, Laptop, Loader2, RotateCcw, ShieldAlert, Unlock, X } from "lucide-react";
 import { toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
 import { CodeEditor } from "@/components/coding/code-editor";
@@ -10,7 +10,7 @@ import { FileIcon } from "@/components/coding/file-icon";
 import { LANGUAGE_META } from "@/lib/coding";
 import { getActionErrorMessage } from "@/lib/action-error";
 import { cn } from "@/lib/utils";
-import { getCodingReview, reopenCodingSubmission, type CodingReview } from "./coding-review-actions";
+import { getCodingReview, reopenCodingSubmission, resetCodingDevice, type CodingReview } from "./coding-review-actions";
 
 function when(iso: string | null) {
   return iso
@@ -59,6 +59,27 @@ export function CodingReviewDialog({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
+
+  const [unlocking, setUnlocking] = useState(false);
+  async function unlockDevice() {
+    if (
+      !window.confirm(
+        "Unlock this student's work from the computer it's locked to? The next computer that opens this student ID will take over."
+      )
+    )
+      return;
+    setUnlocking(true);
+    try {
+      await resetCodingDevice(assessmentId, enrollmentId);
+      setData((d) => (d ? { ...d, deviceBound: false, otherDeviceAttempts: 0 } : d));
+      toast.success("Unlocked — the student can open it on another computer now.");
+      onReopened?.();
+    } catch (e) {
+      toast.error(getActionErrorMessage(e, "Couldn't unlock."));
+    } finally {
+      setUnlocking(false);
+    }
+  }
 
   async function reopen() {
     if (!window.confirm("Let this student edit and submit again? (Only until the deadline.)")) return;
@@ -114,6 +135,26 @@ export function CodingReviewDialog({
           >
             <ShieldAlert className="size-3.5" /> {data.pasteAttempts} paste/copy tries
           </span>
+        )}
+        {data && data.otherDeviceAttempts > 0 && (
+          <span
+            className="hidden items-center gap-1 rounded-md bg-amber-500/20 px-2.5 py-1 text-xs font-semibold text-amber-300 sm:flex"
+            title="Times this student ID was tried on a different computer (blocked)"
+          >
+            <Laptop className="size-3.5" /> {data.otherDeviceAttempts} tries from another computer
+          </span>
+        )}
+        {data?.deviceBound && (
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={unlockDevice}
+            disabled={unlocking}
+            title="The work is locked to the computer the student first used"
+            className="text-slate-200 hover:bg-white/10"
+          >
+            {unlocking ? <Loader2 className="size-3.5 animate-spin" /> : <Unlock className="size-3.5" />} Unlock computer
+          </Button>
         )}
         {data?.status === "SUBMITTED" && (
           <Button size="sm" variant="ghost" onClick={reopen} disabled={reopening} className="text-slate-200 hover:bg-white/10">

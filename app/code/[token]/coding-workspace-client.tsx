@@ -96,7 +96,30 @@ const REASON_TEXT: Record<string, string> = {
   UNAVAILABLE: "This assignment is no longer open.",
   LOCKED: "Too many tries. Please wait a few minutes and try again.",
   INVALID: "Please enter your student ID.",
+  OPEN_ELSEWHERE:
+    "This student ID is already open on another computer. Continue on that computer, or ask your lecturer to unlock it.",
+  DEVICE_IN_USE:
+    "This computer was already used to open another student's assignment. Each student must work on their own computer.",
 };
+
+// The browser's copy of this computer's device key (the server also keeps
+// it in an httpOnly cookie).
+const DEVICE_STORAGE_KEY = "sams_code_device";
+function readDeviceId(): string {
+  try {
+    return localStorage.getItem(DEVICE_STORAGE_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+function storeDeviceId(id: string | undefined) {
+  if (!id) return;
+  try {
+    localStorage.setItem(DEVICE_STORAGE_KEY, id);
+  } catch {
+    // private mode etc. — the cookie still works
+  }
+}
 
 export function CodingWorkspaceClient({
   token,
@@ -105,10 +128,7 @@ export function CodingWorkspaceClient({
   token: string;
   info: CodingTaskPublicInfo;
 }) {
-  const [identity, setIdentity] = useState<{
-    studentNo: string;
-    last4: string;
-  } | null>(null);
+  const [identity, setIdentity] = useState<{ studentNo: string; last4: string; deviceId: string } | null>(null);
   const [workspace, setWorkspace] = useState<CodingWorkspace | null>(null);
 
   if (!workspace || !identity) {
@@ -143,7 +163,7 @@ function Gate({
   token: string;
   info: CodingTaskPublicInfo;
   onOpen: (
-    id: { studentNo: string; last4: string },
+    id: { studentNo: string; last4: string; deviceId: string },
     ws: CodingWorkspace,
   ) => void;
 }) {
@@ -179,12 +199,15 @@ function Gate({
         token,
         studentNo: studentNo.trim(),
         last4: info.requirePhone ? last4 : "",
+        deviceId: readDeviceId(),
       });
+      storeDeviceId(res.deviceId);
       if (res.ok)
         onOpen(
           {
             studentNo: studentNo.trim(),
             last4: info.requirePhone ? last4 : "",
+            deviceId: res.deviceId,
           },
           res.workspace,
         );
@@ -481,7 +504,7 @@ function Workspace({
 }: {
   token: string;
   info: CodingTaskPublicInfo;
-  identity: { studentNo: string; last4: string };
+  identity: { studentNo: string; last4: string; deviceId: string };
   initial: CodingWorkspace;
 }) {
   const meta = LANGUAGE_META[initial.language];
@@ -553,6 +576,9 @@ function Workspace({
     } else if (res.reason === "SUBMITTED") {
       setLocked(true);
       setStatus("SUBMITTED");
+    } else if (res.reason === "OTHER_DEVICE") {
+      setLocked(true);
+      toast.error("This work is open on another computer — changes made here can't be saved.");
     } else if (res.reason === "INVALID") {
       toast.error("Couldn't save: a file is too large or has an invalid name.");
     }
@@ -577,6 +603,7 @@ function Workspace({
         token,
         studentNo: identity.studentNo,
         last4: identity.last4,
+        deviceId: identity.deviceId,
         files: filesRef.current,
         pasteAttempts: pasteRef.current,
       });
@@ -708,6 +735,7 @@ function Workspace({
         token,
         studentNo: identity.studentNo,
         last4: identity.last4,
+        deviceId: identity.deviceId,
         files: filesRef.current,
         pasteAttempts: pasteRef.current,
       });

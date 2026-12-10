@@ -14,6 +14,9 @@ export interface CodingReview {
   status: "NOT_STARTED" | "IN_PROGRESS" | "SUBMITTED";
   files: CodingFile[];
   pasteAttempts: number;
+  // Locked to one computer? And how often another computer tried this ID.
+  deviceBound: boolean;
+  otherDeviceAttempts: number;
   startedAt: string | null;
   lastSavedAt: string | null;
   submittedAt: string | null;
@@ -52,6 +55,8 @@ export async function getCodingReview(assessmentId: string, enrollmentId: string
     status: submission?.status ?? "NOT_STARTED",
     files: submission ? readFiles(submission.files) : [],
     pasteAttempts: submission?.pasteAttempts ?? 0,
+    deviceBound: !!submission?.deviceHash,
+    otherDeviceAttempts: submission?.otherDeviceAttempts ?? 0,
     startedAt: submission?.startedAt.toISOString() ?? null,
     lastSavedAt: submission?.lastSavedAt.toISOString() ?? null,
     submittedAt: submission?.submittedAt?.toISOString() ?? null,
@@ -77,6 +82,29 @@ export async function reopenCodingSubmission(assessmentId: string, enrollmentId:
     entityId: submission.id,
     oldValue: { status: "SUBMITTED", submittedAt: submission.submittedAt },
     newValue: { status: "IN_PROGRESS", studentNo: enrollment.student.studentNo },
+  });
+  revalidatePath(`/lecturer/assessments/${assessmentId}`);
+}
+
+// Frees the student's work from the computer it's locked to (e.g. their
+// laptop broke) — the next computer that opens this ID claims it. Audited.
+export async function resetCodingDevice(assessmentId: string, enrollmentId: string) {
+  const { user, task, enrollment } = await scopedTask(assessmentId, enrollmentId);
+  const submission = await prisma.codingSubmission.findUnique({
+    where: { codingTaskId_enrollmentId: { codingTaskId: task.id, enrollmentId } },
+  });
+  if (!submission?.deviceHash) throw new Error("NOT_LOCKED");
+  await prisma.codingSubmission.update({
+    where: { id: submission.id },
+    data: { deviceHash: null, otherDeviceAttempts: 0 },
+  });
+  await audit({
+    userId: user.id,
+    action: "CODING_DEVICE_UNLOCKED",
+    entity: "CodingSubmission",
+    entityId: submission.id,
+    oldValue: { otherDeviceAttempts: submission.otherDeviceAttempts },
+    newValue: { studentNo: enrollment.student.studentNo },
   });
   revalidatePath(`/lecturer/assessments/${assessmentId}`);
 }

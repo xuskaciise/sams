@@ -1,11 +1,19 @@
 "use server";
 
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { createAttemptLimiter } from "@/lib/attempt-limiter";
 import { isPastDeadline, sanitizeFiles } from "@/lib/coding";
-import { openCodingWorkspace, resolveCodingStudent, type CodingWorkspace } from "@/lib/coding-server";
+import {
+  DEVICE_KEY_PATTERN,
+  bindCodingDevice,
+  deviceHash,
+  newDeviceKey,
+  openCodingWorkspace,
+  resolveCodingStudent,
+  type CodingWorkspace,
+} from "@/lib/coding-server";
 
 // PUBLIC Server Actions (no session) — a documented exception to "every
 // action starts with requirePermission", same as /r/[token] and login.
@@ -23,7 +31,37 @@ const identitySchema = z.object({
   token: z.string().min(8).max(64),
   studentNo: z.string().trim().min(1).max(40),
   last4: z.union([z.string().regex(/^\d{4}$/), z.literal("")]).optional(),
+  // The browser's stored copy of the device key (localStorage), used when
+  // the cookie is missing.
+  deviceId: z.string().max(100).optional(),
 });
+
+// Device lock: one student ID per computer and one computer per student ID,
+// per coding task. The key lives in an httpOnly cookie AND the browser's
+// localStorage, so clearing one of them alone doesn't unlock anything.
+const DEVICE_COOKIE = "sams_code_device";
+
+async function deviceKey(clientId: string | undefined, createIfMissing: boolean): Promise<string | null> {
+  const jar = await cookies();
+  const fromCookie = jar.get(DEVICE_COOKIE)?.value;
+  let key =
+    fromCookie && DEVICE_KEY_PATTERN.test(fromCookie)
+      ? fromCookie
+      : clientId && DEVICE_KEY_PATTERN.test(clientId)
+        ? clientId
+        : null;
+  if (!key && createIfMissing) key = newDeviceKey();
+  if (key && key !== fromCookie) {
+    jar.set(DEVICE_COOKIE, key, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      path: "/code",
+      maxAge: 400 * 24 * 3600,
+    });
+  }
+  return key;
+}
 
 async function clientIp() {
   const h = await headers();
@@ -31,10 +69,20 @@ async function clientIp() {
 }
 
 export type OpenResult =
-  | { ok: true; workspace: CodingWorkspace }
-  | { ok: false; reason: "INVALID" | "LOCKED" | "NOT_FOUND" | "UNAVAILABLE" | "NO_MATCH"; retryInMinutes?: number };
+  | { ok: true; workspace: CodingWorkspace; deviceId: string }
+  | {
+      ok: false;
+      reason: "INVALID" | "LOCKED" | "NOT_FOUND" | "UNAVAILABLE" | "NO_MATCH" | "OPEN_ELSEWHERE" | "DEVICE_IN_USE";
+      retryInMinutes?: number;
+      deviceId?: string;
+    };
 
-export async function openMyWorkspace(input: { token: string; studentNo: string; last4?: string }): Promise<OpenResult> {
+export async function openMyWorkspace(input: {
+  token: string;
+  studentNo: string;
+  last4?: string;
+  deviceId?: string;
+}): Promise<OpenResult> {
   const parsed = identitySchema.safeParse(input);
   if (!parsed.success) return { ok: false, reason: "INVALID" };
   const { token, studentNo, last4 } = parsed.data;
@@ -54,18 +102,25 @@ export async function openMyWorkspace(input: { token: string; studentNo: string;
     return { ok: false, reason: resolved.reason };
   }
   perStudent.reset(studentKey);
-  return { ok: true, workspace: await openCodingWorkspace(resolved) };
+
+  const key = (await deviceKey(parsed.data.deviceId, true))!;
+  const bind = await bindCodingDevice(resolved, deviceHash(key));
+  if (bind !== "OK") return { ok: false, reason: bind, deviceId: key };
+  return { ok: true, workspace: await openCodingWorkspace(resolved), deviceId: key };
 }
 
 export type SaveResult =
   | { ok: true; savedAt: string }
-  | { ok: false; reason: "INVALID" | "LOCKED" | "DEADLINE" | "SUBMITTED" | "DENIED" };
+  | { ok: false; reason: "INVALID" | "LOCKED" | "DEADLINE" | "SUBMITTED" | "DENIED" | "OTHER_DEVICE" };
 
 const saveSchema = identitySchema.extend({
   files: z.array(z.object({ name: z.string(), content: z.string() })).max(40),
   pasteAttempts: z.number().int().min(0).max(100000),
 });
 
+// Writes need the workspace to exist (opening creates it) and to belong to
+// THIS computer. A workspace the lecturer unlocked (deviceHash null) is
+// re-claimed by whichever computer saves first.
 async function authorizeWrite(input: z.infer<typeof identitySchema>) {
   const resolved = await resolveCodingStudent(input.token, input.studentNo, input.last4 || null);
   if (!resolved.ok) return { error: "DENIED" as const };
@@ -73,8 +128,20 @@ async function authorizeWrite(input: z.infer<typeof identitySchema>) {
   const existing = await prisma.codingSubmission.findUnique({
     where: { codingTaskId_enrollmentId: { codingTaskId: resolved.task.id, enrollmentId: resolved.enrollmentId } },
   });
-  if (existing?.status === "SUBMITTED") return { error: "SUBMITTED" as const };
-  return { resolved, existing };
+  if (!existing) return { error: "DENIED" as const };
+  if (existing.status === "SUBMITTED") return { error: "SUBMITTED" as const };
+  const key = await deviceKey(input.deviceId, false);
+  if (!key) return { error: "OTHER_DEVICE" as const };
+  const hash = deviceHash(key);
+  if (existing.deviceHash && existing.deviceHash !== hash) return { error: "OTHER_DEVICE" as const };
+  if (!existing.deviceHash) {
+    const clash = await prisma.codingSubmission.findFirst({
+      where: { codingTaskId: resolved.task.id, deviceHash: hash, NOT: { id: existing.id } },
+      select: { id: true },
+    });
+    if (clash) return { error: "OTHER_DEVICE" as const };
+  }
+  return { resolved, existing, hash };
 }
 
 export async function saveMyWork(input: z.infer<typeof saveSchema>): Promise<SaveResult> {
@@ -86,17 +153,16 @@ export async function saveMyWork(input: z.infer<typeof saveSchema>): Promise<Sav
 
   const auth = await authorizeWrite(parsed.data);
   if ("error" in auth) return { ok: false, reason: auth.error! };
-  const { resolved, existing } = auth;
+  const { resolved, existing, hash } = auth;
   const files = sanitizeFiles(parsed.data.files, resolved.task.language);
   if (!files) return { ok: false, reason: "INVALID" };
 
   const now = new Date();
   // pasteAttempts only ever grows (a reload resets the browser's counter).
-  const pasteAttempts = Math.max(existing?.pasteAttempts ?? 0, parsed.data.pasteAttempts);
-  await prisma.codingSubmission.upsert({
-    where: { codingTaskId_enrollmentId: { codingTaskId: resolved.task.id, enrollmentId: resolved.enrollmentId } },
-    create: { codingTaskId: resolved.task.id, enrollmentId: resolved.enrollmentId, files, pasteAttempts, lastSavedAt: now },
-    update: { files, pasteAttempts, lastSavedAt: now },
+  const pasteAttempts = Math.max(existing.pasteAttempts, parsed.data.pasteAttempts);
+  await prisma.codingSubmission.update({
+    where: { id: existing.id },
+    data: { files, pasteAttempts, lastSavedAt: now, deviceHash: hash },
   });
   return { ok: true, savedAt: now.toISOString() };
 }
@@ -110,24 +176,15 @@ export async function submitMyWork(input: z.infer<typeof saveSchema>): Promise<S
 
   const auth = await authorizeWrite(parsed.data);
   if ("error" in auth) return { ok: false, reason: auth.error! };
-  const { resolved, existing } = auth;
+  const { resolved, existing, hash } = auth;
   const files = sanitizeFiles(parsed.data.files, resolved.task.language);
   if (!files) return { ok: false, reason: "INVALID" };
 
   const now = new Date();
-  const pasteAttempts = Math.max(existing?.pasteAttempts ?? 0, parsed.data.pasteAttempts);
-  await prisma.codingSubmission.upsert({
-    where: { codingTaskId_enrollmentId: { codingTaskId: resolved.task.id, enrollmentId: resolved.enrollmentId } },
-    create: {
-      codingTaskId: resolved.task.id,
-      enrollmentId: resolved.enrollmentId,
-      files,
-      pasteAttempts,
-      lastSavedAt: now,
-      status: "SUBMITTED",
-      submittedAt: now,
-    },
-    update: { files, pasteAttempts, lastSavedAt: now, status: "SUBMITTED", submittedAt: now },
+  const pasteAttempts = Math.max(existing.pasteAttempts, parsed.data.pasteAttempts);
+  await prisma.codingSubmission.update({
+    where: { id: existing.id },
+    data: { files, pasteAttempts, lastSavedAt: now, deviceHash: hash, status: "SUBMITTED", submittedAt: now },
   });
   return { ok: true, savedAt: now.toISOString() };
 }

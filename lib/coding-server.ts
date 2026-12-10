@@ -1,4 +1,5 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { formatClassLabel } from "@/lib/class-label";
 import { phoneLast4 } from "@/lib/result-links";
@@ -10,6 +11,78 @@ import { LANGUAGE_META, isPastDeadline, readFiles, type CodingFile, type CodingL
 
 export function newCodingToken(): string {
   return randomBytes(12).toString("base64url");
+}
+
+// ── Device lock ────────────────────────────────────────────────────────
+// Each computer carries a random device key (httpOnly cookie + browser
+// localStorage). Only its sha256 is stored, on the student's submission.
+
+export const DEVICE_KEY_PATTERN = /^[A-Za-z0-9_-]{20,80}$/;
+
+export function newDeviceKey(): string {
+  return randomBytes(24).toString("base64url");
+}
+
+export function deviceHash(key: string): string {
+  return createHash("sha256").update(key).digest("hex");
+}
+
+export type BindOutcome = "OK" | "OPEN_ELSEWHERE" | "DEVICE_IN_USE";
+
+function isUniqueViolation(e: unknown) {
+  return e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002";
+}
+
+// Claims this student's workspace for this computer (creating it, with
+// starter files, before the deadline):
+//  - OPEN_ELSEWHERE: the student's ID is already bound to another computer
+//    (the try is counted for the lecturer);
+//  - DEVICE_IN_USE: this computer already opened a DIFFERENT student's ID
+//    for this task.
+export async function bindCodingDevice(
+  resolved: Extract<ResolveOutcome, { ok: true }>,
+  hash: string
+): Promise<BindOutcome> {
+  const { task, enrollmentId } = resolved;
+  const other = await prisma.codingSubmission.findFirst({
+    where: { codingTaskId: task.id, deviceHash: hash, NOT: { enrollmentId } },
+    select: { id: true },
+  });
+  if (other) return "DEVICE_IN_USE";
+
+  const own = await prisma.codingSubmission.findUnique({
+    where: { codingTaskId_enrollmentId: { codingTaskId: task.id, enrollmentId } },
+  });
+  if (own?.deviceHash && own.deviceHash !== hash) {
+    await prisma.codingSubmission.update({
+      where: { id: own.id },
+      data: { otherDeviceAttempts: { increment: 1 } },
+    });
+    return "OPEN_ELSEWHERE";
+  }
+  try {
+    if (own && !own.deviceHash) {
+      await prisma.codingSubmission.update({ where: { id: own.id }, data: { deviceHash: hash } });
+    } else if (!own && !isPastDeadline(task.deadline)) {
+      await prisma.codingSubmission.create({
+        data: {
+          codingTaskId: task.id,
+          enrollmentId,
+          deviceHash: hash,
+          files: LANGUAGE_META[task.language].starter.map((f) => ({ ...f })),
+        },
+      });
+    }
+  } catch (e) {
+    // Lost a race: another student's workspace claimed this computer, or
+    // this student's was created a moment ago on another one.
+    if (isUniqueViolation(e)) {
+      const target = JSON.stringify((e as Prisma.PrismaClientKnownRequestError).meta?.target ?? "");
+      return target.includes("device") ? "DEVICE_IN_USE" : "OPEN_ELSEWHERE";
+    }
+    throw e;
+  }
+  return "OK";
 }
 
 async function loadTask(token: string) {
@@ -126,26 +199,15 @@ export async function resolveCodingStudent(
   return { ok: true, task, enrollmentId: enrollment.id, studentName: student.fullName, studentNo: student.studentNo };
 }
 
-// Opens (creating on first visit, with the language's starter files) the
-// student's workspace.
+// Reads the student's workspace (bindCodingDevice has already created it,
+// with the language's starter files, on a first visit before the deadline).
 export async function openCodingWorkspace(
   resolved: Extract<ResolveOutcome, { ok: true }>
 ): Promise<CodingWorkspace> {
   const { task } = resolved;
-  let submission = await prisma.codingSubmission.findUnique({
+  const submission = await prisma.codingSubmission.findUnique({
     where: { codingTaskId_enrollmentId: { codingTaskId: task.id, enrollmentId: resolved.enrollmentId } },
   });
-  if (!submission && !isPastDeadline(task.deadline)) {
-    submission = await prisma.codingSubmission.upsert({
-      where: { codingTaskId_enrollmentId: { codingTaskId: task.id, enrollmentId: resolved.enrollmentId } },
-      create: {
-        codingTaskId: task.id,
-        enrollmentId: resolved.enrollmentId,
-        files: LANGUAGE_META[task.language].starter.map((f) => ({ ...f })),
-      },
-      update: {},
-    });
-  }
 
   const status = submission?.status ?? "IN_PROGRESS";
   return {

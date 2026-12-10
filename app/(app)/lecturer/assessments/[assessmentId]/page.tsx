@@ -32,7 +32,14 @@ export default async function AssessmentDetailPage({
             deadline: true,
             requirePhone: true,
             submissions: {
-              select: { enrollmentId: true, status: true, submittedAt: true, lastSavedAt: true, pasteAttempts: true },
+              select: {
+                enrollmentId: true,
+                status: true,
+                submittedAt: true,
+                lastSavedAt: true,
+                pasteAttempts: true,
+                otherDeviceAttempts: true,
+              },
             },
           },
         })
@@ -91,6 +98,7 @@ export default async function AssessmentDetailPage({
               submittedAt: sub?.submittedAt?.toISOString() ?? null,
               lastSavedAt: sub?.lastSavedAt.toISOString() ?? null,
               pasteAttempts: sub?.pasteAttempts ?? 0,
+              otherDeviceAttempts: sub?.otherDeviceAttempts ?? 0,
             };
           })()
         : undefined,

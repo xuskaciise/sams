@@ -35,6 +35,9 @@ export function getActionErrorMessage(
     if (error.message === "DEADLINE_IN_PAST") {
       return "The deadline must be in the future.";
     }
+    if (error.message === "NOT_LOCKED") {
+      return "This student's work isn't locked to a computer.";
+    }
     if (error.message === "KIND_LOCKED") {
       return "A Normal assessment can't be turned into a Coding one (or back) after it's created.";
     }

@@ -10162,5 +10162,24 @@ New feature — CODING assessments with an in-browser VS Code-style editor
     opens in a new tab with https:// added); new language **HTML_CSS**
     ("HTML & CSS", only .html/.css files) — migration
     `20261210010000_coding_language_html_css` (enum ADD VALUE).
+  - Follow-up 3 — **device lock** (migration
+    `20261210020000_coding_device_lock`): per coding task, ONE student ID
+    works on ONE computer and ONE computer opens ONE student ID.
+    Each computer gets a random device key kept in an httpOnly cookie
+    (`sams_code_device`, path `/code`) AND localStorage (either one restores
+    the other); only its sha256 is stored as `CodingSubmission.deviceHash`,
+    with `@@unique([codingTaskId, deviceHash])` as the hard guarantee.
+    `bindCodingDevice` (`lib/coding-server.ts`) on open: another student's
+    workspace already on this key -> `DEVICE_IN_USE`; this student's
+    workspace on a different key -> `OPEN_ELSEWHERE` (counted in
+    `otherDeviceAttempts`); unbound -> claimed. Saves/submit re-check the key
+    (`OTHER_DEVICE`, nothing written). Lecturer: Review shows the try count
+    and an **Unlock computer** button (`resetCodingDevice`,
+    `results.enter` + owner, audited `CODING_DEVICE_UNLOCKED`) — the next
+    computer to open/save claims it. Limits (stated, not hidden): a
+    private/incognito window or clearing BOTH cookie and storage looks like a
+    new computer — the student's own ID then shows OPEN_ELSEWHERE, so they
+    can't silently switch, but a fresh browser could still open a student ID
+    that hasn't been opened anywhere yet.
 
 Update this section whenever a phase is completed.

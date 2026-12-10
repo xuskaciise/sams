@@ -20,6 +20,7 @@ import {
   ShieldAlert,
   UserX,
   Users,
+  Lock,
   X,
 } from "lucide-react";
 import { toast } from "@/lib/toast";
@@ -30,7 +31,7 @@ import { MAX_DEVICES_LIMIT } from "@/lib/coding";
 import { useVisibleInterval } from "@/lib/use-visible-interval";
 import { cn } from "@/lib/utils";
 import { CodingReviewDialog } from "../coding-review-dialog";
-import { removeCodingDevice, resetCodingDevice, setCodingMaxDevices } from "../coding-review-actions";
+import { removeCodingDevice, resetCodingDevice, setCodingMaxDevices, unlockPasteLock } from "../coding-review-actions";
 
 export interface MonitorRow {
   enrollmentId: string;
@@ -45,6 +46,7 @@ export interface MonitorRow {
   fileCount: number;
   pasteAttempts: number;
   otherDeviceAttempts: number;
+  lockedOut: boolean;
   maxDevices: number;
   devices: { id: string; label: string; firstSeenAt: string; lastSeenAt: string }[];
   mark: number | null;
@@ -116,7 +118,7 @@ export function StudentsMonitorClient({
       working: rows.filter((r) => r.status === "IN_PROGRESS").length,
       submitted: rows.filter((r) => r.status === "SUBMITTED").length,
       not_started: rows.filter((r) => r.status === "NOT_STARTED").length,
-      flagged: rows.filter((r) => r.otherDeviceAttempts > 0 || r.pasteAttempts > 0).length,
+      flagged: rows.filter((r) => r.lockedOut || r.otherDeviceAttempts > 0 || r.pasteAttempts > 0).length,
     }),
     [rows]
   );
@@ -129,7 +131,7 @@ export function StudentsMonitorClient({
         if (filter === "working") return r.status === "IN_PROGRESS";
         if (filter === "submitted") return r.status === "SUBMITTED";
         if (filter === "not_started") return r.status === "NOT_STARTED";
-        if (filter === "flagged") return r.otherDeviceAttempts > 0 || r.pasteAttempts > 0;
+        if (filter === "flagged") return r.lockedOut || r.otherDeviceAttempts > 0 || r.pasteAttempts > 0;
         return true;
       })
       .filter((r) => !q || r.studentName.toLowerCase().includes(q) || r.studentNo.toLowerCase().includes(q))
@@ -157,6 +159,11 @@ export function StudentsMonitorClient({
     )
       return;
     void run(`reset:${r.enrollmentId}`, () => resetCodingDevice(assessmentId, r.enrollmentId), `${r.studentName} can now open their ID on a new computer.`);
+  }
+
+  function unlockPaste(r: MonitorRow) {
+    if (!window.confirm(`Unlock ${r.studentName}'s editor?\n\nTheir paste count goes back to 0 and they get a fresh set of warnings.`)) return;
+    void run(`paste:${r.enrollmentId}`, () => unlockPasteLock(assessmentId, r.enrollmentId), `${r.studentName}'s editor is unlocked.`);
   }
 
   function removeOne(r: MonitorRow, deviceId: string, label: string) {
@@ -310,6 +317,17 @@ export function StudentsMonitorClient({
                         : "Hasn't opened it yet"}
                   {r.status !== "NOT_STARTED" && ` · ${r.fileCount} file${r.fileCount === 1 ? "" : "s"}`}
                 </span>
+                {r.lockedOut && (
+                  <button
+                    type="button"
+                    onClick={() => unlockPaste(r)}
+                    disabled={busy === `paste:${r.enrollmentId}`}
+                    className="flex w-fit items-center gap-1 rounded-md bg-red-600 px-2 py-1 font-semibold text-white hover:bg-red-700 disabled:opacity-60"
+                    title="Locked after too many paste tries — click to unlock"
+                  >
+                    <Lock className="size-3" /> Locked (paste) · Unlock
+                  </button>
+                )}
                 {(r.pasteAttempts > 0 || r.otherDeviceAttempts > 0) && (
                   <span className="flex flex-wrap gap-1">
                     {r.pasteAttempts > 0 && (

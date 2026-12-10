@@ -39,6 +39,7 @@ export default async function AssessmentDetailPage({
                 lastSavedAt: true,
                 pasteAttempts: true,
                 otherDeviceAttempts: true,
+                lockedAt: true,
               },
             },
           },
@@ -99,6 +100,7 @@ export default async function AssessmentDetailPage({
               lastSavedAt: sub?.lastSavedAt.toISOString() ?? null,
               pasteAttempts: sub?.pasteAttempts ?? 0,
               otherDeviceAttempts: sub?.otherDeviceAttempts ?? 0,
+              lockedOut: !!sub?.lockedAt,
             };
           })()
         : undefined,

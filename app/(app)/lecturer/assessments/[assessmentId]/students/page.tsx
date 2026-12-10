@@ -69,6 +69,7 @@ export default async function CodingStudentsMonitorPage({
       fileCount: sub ? readFiles(sub.files).length : 0,
       pasteAttempts: sub?.pasteAttempts ?? 0,
       otherDeviceAttempts: sub?.otherDeviceAttempts ?? 0,
+      lockedOut: !!sub?.lockedAt,
       maxDevices: sub?.maxDevices ?? 1,
       devices: (sub?.devices ?? []).map((d) => ({
         id: d.id,

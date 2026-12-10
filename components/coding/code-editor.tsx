@@ -103,6 +103,17 @@ export function CodeEditor({
     const onCopy = stop("copy");
     const onDrop = stop("drop");
     const onDragOver = (e: Event) => e.preventDefault();
+    // Text inserted by paste/drop at the browser-input level (covers
+    // middle-click paste on Linux, and browsers' own Edit > Paste).
+    const onBeforeInput = (e: Event) => {
+      const t = (e as InputEvent).inputType ?? "";
+      if (t.startsWith("insertFromPaste") || t === "insertFromDrop" || t === "insertFromYank") {
+        e.preventDefault();
+        e.stopPropagation();
+        onBlockedRef.current?.(t === "insertFromDrop" ? "drop" : "paste");
+      }
+    };
+    el.addEventListener("beforeinput", onBeforeInput, true);
     el.addEventListener("paste", onPaste, true);
     el.addEventListener("copy", onCopy, true);
     el.addEventListener("cut", onCopy, true);
@@ -110,6 +121,7 @@ export function CodeEditor({
     el.addEventListener("dragover", onDragOver, true);
     el.addEventListener("contextmenu", onDragOver, true);
     return () => {
+      el.removeEventListener("beforeinput", onBeforeInput, true);
       el.removeEventListener("paste", onPaste, true);
       el.removeEventListener("copy", onCopy, true);
       el.removeEventListener("cut", onCopy, true);
@@ -141,6 +153,19 @@ export function CodeEditor({
     });
 
     if (!blockClipboard) return;
+
+    // Last line of defence: if a paste still gets in by any route (the
+    // editor's own Paste command, F1 command palette, …) remove the pasted
+    // text immediately and report it.
+    editor.onDidPaste((e) => {
+      const model = editor.getModel();
+      if (!model || e.range.isEmpty()) return;
+      editor.executeEdits("block-paste", [{ range: e.range, text: "" }]);
+      onBlockedRef.current?.("paste");
+    });
+    // No command palette (it exposes Paste and other clipboard commands).
+    editor.addCommand(monaco.KeyCode.F1, () => {});
+
     const { KeyCode, KeyMod } = monaco;
     const block = (kind: "paste" | "copy") => () => onBlockedRef.current?.(kind);
     editor.addCommand(KeyMod.CtrlCmd | KeyCode.KeyV, block("paste"));

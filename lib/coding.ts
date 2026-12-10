@@ -109,6 +109,10 @@ export function monacoLanguageFor(name: string): string {
   return map[ext] ?? "plaintext";
 }
 
+// Paste tries allowed before the student's editor is locked (the 4th
+// try locks it; the lecturer can unlock, which resets the count).
+export const PASTE_LOCK_LIMIT = 4;
+
 // Most computers a lecturer can allow one student to use for a task.
 export const MAX_DEVICES_LIMIT = 5;
 

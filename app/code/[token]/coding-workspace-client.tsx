@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -41,6 +40,7 @@ import { LivePreview } from "@/components/coding/live-preview";
 import { FileIcon } from "@/components/coding/file-icon";
 import {
   LANGUAGE_META,
+  PASTE_LOCK_LIMIT,
   fileNameError,
   isPastDeadline,
   type CodingFile,
@@ -53,6 +53,7 @@ import { cn } from "@/lib/utils";
 import {
   openMyWorkspace,
   pingMyWorkspace,
+  reportPasteAttempt,
   saveMyWork,
   submitMyWork,
   type SaveResult,
@@ -332,6 +333,9 @@ function Gate({
                 <ShieldAlert className="size-3.5 text-red-500" /> Copy &amp; paste off
               </span>
             </div>
+            <p className="rounded-lg bg-red-50 px-3 py-2 text-center text-[11px] font-medium text-red-700">
+              Pasting is blocked. After {PASTE_LOCK_LIMIT} paste tries your editor locks — only your lecturer can unlock it.
+            </p>
           </div>
         </div>
 
@@ -417,7 +421,11 @@ function Workspace({
   const [lastSavedAt, setLastSavedAt] = useState<string | null>(
     initial.lastSavedAt,
   );
-  const [pasteAttempts, setPasteAttempts] = useState(0);
+  // Paste tries — counted by the SERVER; the PASTE_LOCK_LIMIT-th locks
+  // the editor (lockedOut) until the lecturer unlocks it.
+  const [pasteAttempts, setPasteAttempts] = useState(initial.pasteAttempts);
+  const [lockedOut, setLockedOut] = useState(initial.lockedOut);
+  const [pasteWarning, setPasteWarning] = useState<number | null>(null);
   const [newFileName, setNewFileName] = useState<string | null>(null);
   const [newFileError, setNewFileError] = useState<string | null>(null);
   const [cursorStore] = useState(createCursorStore);
@@ -448,14 +456,10 @@ function Workspace({
   }, [deadlineMs, deadlinePassed]);
   const isLocked = locked || deadlinePassed;
 
-  const pasteRef = useRef(pasteAttempts);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const snapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inFlight = useRef(false);
   const queued = useRef(false);
-  useEffect(() => {
-    pasteRef.current = pasteAttempts;
-  });
 
   function handleSaveError(res: Extract<SaveResult, { ok: false }>) {
     setSaveState("error");
@@ -467,6 +471,8 @@ function Workspace({
     } else if (res.reason === "SUBMITTED") {
       setLocked(true);
       setStatus("SUBMITTED");
+    } else if (res.reason === "LOCKED_OUT") {
+      setLockedOut(true);
     } else if (res.reason === "OTHER_DEVICE") {
       setLocked(true);
       toast.error("This work is open on another computer — changes made here can't be saved.");
@@ -496,7 +502,6 @@ function Workspace({
         last4: identity.last4,
         deviceId: identity.deviceId,
         files: filesRef.current,
-        pasteAttempts: pasteRef.current,
         activeFile: activeRef.current || undefined,
         cursorLine: cursorLineRef.current,
       });
@@ -552,7 +557,9 @@ function Workspace({
       deviceId: identity.deviceId,
     })
       .then((r) => {
-        if (!r.ok && r.reason === "OTHER_DEVICE") {
+        if (!r.ok && r.reason === "LOCKED_OUT") {
+          setLockedOut(true);
+        } else if (!r.ok && r.reason === "OTHER_DEVICE") {
           setLocked(true);
           toast.error("This work is now open on another computer — changes made here can't be saved.");
         }
@@ -651,17 +658,44 @@ function Workspace({
   }
 
   const lastWarn = useRef(0);
-  const onBlocked = useCallback((kind: "paste" | "copy" | "drop") => {
-    setPasteAttempts((n) => n + 1);
-    if (Date.now() - lastWarn.current > 2500) {
-      lastWarn.current = Date.now();
-      toast.warning(
-        kind === "copy"
-          ? "Copying is disabled in this assignment."
-          : "Pasting is disabled — type your own code. Attempts are recorded for your lecturer.",
-      );
+  const lastPaste = useRef(0);
+  const reporting = useRef(false);
+  async function reportPaste() {
+    // One user action can raise more than one blocked event — count it once.
+    if (Date.now() - lastPaste.current < 800 || reporting.current) return;
+    lastPaste.current = Date.now();
+    reporting.current = true;
+    try {
+      // Keep everything typed so far before a possible lock.
+      await flushRef.current();
+      const r = await reportPasteAttempt({
+        token,
+        studentNo: identity.studentNo,
+        last4: identity.last4,
+        deviceId: identity.deviceId,
+      });
+      if (r.ok) {
+        setPasteAttempts(r.attempts);
+        if (r.lockedOut) setLockedOut(true);
+        else setPasteWarning(r.attempts);
+      }
+    } catch {
+      setPasteWarning((n) => n ?? pasteAttempts + 1);
+    } finally {
+      reporting.current = false;
     }
-  }, []);
+  }
+
+  function onBlocked(kind: "paste" | "copy" | "drop") {
+    if (kind === "copy") {
+      if (Date.now() - lastWarn.current > 2500) {
+        lastWarn.current = Date.now();
+        toast.warning("Copying is disabled in this assignment.");
+      }
+      return;
+    }
+    void reportPaste();
+  }
 
   async function doSubmit() {
     setSubmitting(true);
@@ -672,7 +706,6 @@ function Workspace({
         last4: identity.last4,
         deviceId: identity.deviceId,
         files: filesRef.current,
-        pasteAttempts: pasteRef.current,
         activeFile: activeRef.current || undefined,
         cursorLine: cursorLineRef.current,
       });
@@ -908,6 +941,8 @@ function Workspace({
     </div>
   );
 
+  if (lockedOut) return <LockedOutScreen studentName={initial.studentName} />;
+
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-[#1e1e1e] text-[#cccccc] select-none">
       {/* Title bar */}
@@ -1115,7 +1150,7 @@ function Workspace({
           <ShieldAlert className="size-3" /> Copy/paste off
           {pasteAttempts > 0 && (
             <span className="rounded bg-white/20 px-1">
-              {pasteAttempts} blocked
+              Paste tries {pasteAttempts}/{PASTE_LOCK_LIMIT}
             </span>
           )}
         </span>
@@ -1131,6 +1166,10 @@ function Workspace({
       </footer>
 
       {dragging && <div className="fixed inset-0 z-40 cursor-col-resize" />}
+
+      {pasteWarning !== null && (
+        <PasteWarningModal attempts={pasteWarning} onClose={() => setPasteWarning(null)} />
+      )}
 
       {submitOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
@@ -1263,4 +1302,82 @@ function CursorPosition({
 }) {
   const label = useSyncExternalStore(store.subscribe, store.get, store.get);
   return <span className="ml-auto">{label}</span>;
+}
+
+// Popup after a blocked paste: which try this was, and that the
+// PASTE_LOCK_LIMIT-th locks the editor.
+function PasteWarningModal({ attempts, onClose }: { attempts: number; onClose: () => void }) {
+  const left = PASTE_LOCK_LIMIT - attempts;
+  const last = left === 1;
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm" onClick={onClose}>
+      <div
+        role="alertdialog"
+        aria-modal="true"
+        onClick={(e) => e.stopPropagation()}
+        className="sams-gate-in w-full max-w-md overflow-hidden rounded-2xl border border-white/10 bg-[#252526] text-slate-200 shadow-2xl"
+      >
+        <div className={cn("h-1.5", last ? "bg-red-500" : "bg-amber-400")} />
+        <div className="flex flex-col items-center gap-4 p-7 text-center">
+          <div
+            className={cn(
+              "flex size-16 items-center justify-center rounded-2xl",
+              last ? "bg-red-500/15 text-red-400" : "bg-amber-400/15 text-amber-300"
+            )}
+          >
+            <ShieldAlert className="size-8" />
+          </div>
+          <div>
+            <h2 className="text-xl font-bold text-white">{last ? "Last warning!" : "Pasting is not allowed"}</h2>
+            <p className="mt-2 text-sm leading-relaxed text-slate-400">
+              You must type your own code. This was paste try{" "}
+              <span className="font-semibold text-white">
+                {attempts} of {PASTE_LOCK_LIMIT}
+              </span>
+              .{" "}
+              {last
+                ? "One more try and your editor will be locked."
+                : `After ${PASTE_LOCK_LIMIT} tries your editor will be locked.`}{" "}
+              Only your lecturer can unlock it.
+            </p>
+          </div>
+          <div className="flex gap-2" aria-label={`${attempts} of ${PASTE_LOCK_LIMIT} tries used`}>
+            {Array.from({ length: PASTE_LOCK_LIMIT }, (_, i) => (
+              <span
+                key={i}
+                className={cn("h-2 w-10 rounded-full", i < attempts ? (last ? "bg-red-500" : "bg-amber-400") : "bg-white/10")}
+              />
+            ))}
+          </div>
+          <Button autoFocus onClick={onClose} className="mt-1 h-11 w-full bg-white text-slate-900 hover:bg-slate-200">
+            I understand — I&apos;ll type my own code
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// Shown instead of the editor once the workspace is locked for pasting.
+function LockedOutScreen({ studentName }: { studentName: string }) {
+  return (
+    <main className="flex min-h-dvh items-center justify-center bg-white p-6 text-slate-900">
+      <div className="sams-gate-in w-full max-w-md overflow-hidden rounded-3xl border border-red-100 bg-white text-center shadow-[0_30px_80px_-24px_rgba(220,38,38,0.35)]">
+        <div className="h-1.5 bg-red-500" />
+        <div className="flex flex-col items-center gap-4 px-9 py-10">
+          <div className="flex size-20 items-center justify-center rounded-3xl bg-red-50 text-red-600">
+            <Lock className="size-10" />
+          </div>
+          <h1 className="text-2xl font-bold">Your editor is locked</h1>
+          <p className="text-sm leading-relaxed text-slate-500">
+            {studentName}, you tried to paste code {PASTE_LOCK_LIMIT} times, so this assignment has been locked. Your saved
+            work is safe. Ask your lecturer to unlock it, then reload this page.
+          </p>
+          <Button variant="outline" onClick={() => window.location.reload()} className="mt-2 h-11 w-full rounded-xl">
+            Check again
+          </Button>
+        </div>
+      </div>
+    </main>
+  );
 }

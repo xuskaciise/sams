@@ -1137,6 +1137,9 @@ model CodingSubmission {
   otherDeviceAttempts Int                    @default(0) @map("other_device_attempts")
   // Where the student is right now (file + cursor line), sent with saves and
   // pings — lets the lecturer follow along live in Review.
+  // Locked out after too many paste tries (PASTE_LOCK_LIMIT) — saving stops
+  // and the editor shows a locked screen until the lecturer unlocks it.
+  lockedAt            DateTime?              @map("locked_at")
   activeFile          String?                @map("active_file")
   cursorLine          Int?                   @map("cursor_line")
   startedAt           DateTime               @default(now()) @map("started_at")

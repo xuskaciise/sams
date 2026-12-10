@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { CheckCircle2, Clock, Code2, Crosshair, Laptop, Loader2, RotateCcw, ShieldAlert, Unlock, X } from "lucide-react";
+import { CheckCircle2, Clock, Code2, Crosshair, Laptop, Loader2, RotateCcw, ShieldAlert, Unlock, X, Lock } from "lucide-react";
 import { useVisibleInterval } from "@/lib/use-visible-interval";
 import { toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
@@ -11,7 +11,13 @@ import { FileIcon } from "@/components/coding/file-icon";
 import { LANGUAGE_META } from "@/lib/coding";
 import { getActionErrorMessage } from "@/lib/action-error";
 import { cn } from "@/lib/utils";
-import { getCodingReview, reopenCodingSubmission, resetCodingDevice, type CodingReview } from "./coding-review-actions";
+import {
+  getCodingReview,
+  reopenCodingSubmission,
+  resetCodingDevice,
+  unlockPasteLock,
+  type CodingReview,
+} from "./coding-review-actions";
 
 function when(iso: string | null) {
   return iso
@@ -120,6 +126,22 @@ export function CodingReviewDialog({
     }
   }
 
+  const [unlockingPaste, setUnlockingPaste] = useState(false);
+  async function unlockPaste() {
+    if (!window.confirm("Unlock this student's editor? Their paste count goes back to 0 and they get a fresh set of warnings.")) return;
+    setUnlockingPaste(true);
+    try {
+      await unlockPasteLock(assessmentId, enrollmentId);
+      setData((d) => (d ? { ...d, lockedOut: false, pasteAttempts: 0 } : d));
+      toast.success("Unlocked — the student can reload the page and keep working.");
+      onReopened?.();
+    } catch (e) {
+      toast.error(getActionErrorMessage(e, "Couldn't unlock."));
+    } finally {
+      setUnlockingPaste(false);
+    }
+  }
+
   async function reopen() {
     if (!window.confirm("Let this student edit and submit again? (Only until the deadline.)")) return;
     setReopening(true);
@@ -203,6 +225,17 @@ export function CodingReviewDialog({
           >
             <Laptop className="size-3.5" /> {data.otherDeviceAttempts} tries from another computer
           </span>
+        )}
+        {data?.lockedOut && (
+          <Button
+            size="sm"
+            onClick={unlockPaste}
+            disabled={unlockingPaste}
+            title="Locked after too many paste tries"
+            className="bg-red-600 text-white hover:bg-red-700"
+          >
+            {unlockingPaste ? <Loader2 className="size-3.5 animate-spin" /> : <Lock className="size-3.5" />} Locked — unlock editor
+          </Button>
         )}
         {data?.deviceBound && (
           <Button

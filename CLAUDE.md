@@ -10213,5 +10213,19 @@ New feature — CODING assessments with an in-browser VS Code-style editor
     student" on by default — jumps to the student's file and highlights
     their line. `CodeEditor` gained `live` (syncs `value` into the model,
     keeping the scroll position) and `highlightLine`.
+  - Follow-up 6 — **paste lock** (migration
+    `20261210050000_coding_paste_lock`: `locked_at` on
+    `coding_submissions`): pasting is blocked in every file type
+    (`beforeinput` insertFromPaste/Drop, Monaco `onDidPaste` undo, F1
+    palette off, on top of the earlier key/DOM blocks). The paste count is
+    now SERVER-authoritative — `reportPasteAttempt` increments it (saves no
+    longer write it), and the `PASTE_LOCK_LIMIT`-th (4) try sets `lockedAt`;
+    nothing counts after submit or the deadline. Each try shows a popup
+    ("try X of 4"), the 4th replaces the editor with a "Your editor is
+    locked" screen; a locked student's save/submit/ping returns
+    `LOCKED_OUT`. Lecturer: "Locked (paste) · Unlock" in the monitor and
+    "Locked — unlock editor" in Review → `unlockPasteLock` (`results.enter`
+    + owner; clears the lock and resets the count to 0; audited
+    `CODING_PASTE_LOCK_CLEARED`). Work is never touched.
 
 Update this section whenever a phase is completed.

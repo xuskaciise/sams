@@ -168,6 +168,9 @@ export interface CodingWorkspace {
   files: CodingFile[];
   status: "IN_PROGRESS" | "SUBMITTED";
   locked: boolean; // submitted or past the deadline
+  // Locked out for too many paste tries (until the lecturer unlocks).
+  lockedOut: boolean;
+  pasteAttempts: number;
   lastSavedAt: string | null;
   submittedAt: string | null;
 }
@@ -235,6 +238,8 @@ export async function openCodingWorkspace(
     files: submission ? readFiles(submission.files) : [],
     status,
     locked: status === "SUBMITTED" || isPastDeadline(task.deadline),
+    lockedOut: !!submission?.lockedAt,
+    pasteAttempts: submission?.pasteAttempts ?? 0,
     lastSavedAt: submission ? submission.lastSavedAt.toISOString() : null,
     submittedAt: submission?.submittedAt?.toISOString() ?? null,
   };

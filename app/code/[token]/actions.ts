@@ -4,7 +4,7 @@ import { cookies, headers } from "next/headers";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { createAttemptLimiter } from "@/lib/attempt-limiter";
-import { isPastDeadline, sanitizeFiles } from "@/lib/coding";
+import { PASTE_LOCK_LIMIT, isPastDeadline, sanitizeFiles } from "@/lib/coding";
 import {
   DEVICE_KEY_PATTERN,
   bindCodingDevice,
@@ -115,7 +115,7 @@ export async function openMyWorkspace(input: {
 
 export type SaveResult =
   | { ok: true; savedAt: string }
-  | { ok: false; reason: "INVALID" | "LOCKED" | "DEADLINE" | "SUBMITTED" | "DENIED" | "OTHER_DEVICE" };
+  | { ok: false; reason: "INVALID" | "LOCKED" | "DEADLINE" | "SUBMITTED" | "DENIED" | "OTHER_DEVICE" | "LOCKED_OUT" };
 
 // Where the student is in the editor (for the lecturer's live Review).
 const presenceSchema = z.object({
@@ -132,7 +132,8 @@ function presenceData(p: z.infer<typeof presenceSchema>) {
 
 const saveSchema = identitySchema.merge(presenceSchema).extend({
   files: z.array(z.object({ name: z.string(), content: z.string() })).max(40),
-  pasteAttempts: z.number().int().min(0).max(100000),
+  // Ignored now — the server keeps the paste count (reportPasteAttempt).
+  pasteAttempts: z.number().int().min(0).max(100000).optional(),
 });
 
 // Writes need the workspace to exist (opening creates it) and must come
@@ -150,6 +151,7 @@ async function authorizeWrite(input: z.infer<typeof identitySchema>) {
   });
   if (!existing) return { error: "DENIED" as const };
   if (existing.status === "SUBMITTED") return { error: "SUBMITTED" as const };
+  if (existing.lockedAt) return { error: "LOCKED_OUT" as const };
   const bind = await bindCodingDevice(resolved, deviceHash(key), await userAgent());
   if (bind !== "OK") return { error: "OTHER_DEVICE" as const };
   return { resolved, existing };
@@ -169,11 +171,9 @@ export async function saveMyWork(input: z.infer<typeof saveSchema>): Promise<Sav
   if (!files) return { ok: false, reason: "INVALID" };
 
   const now = new Date();
-  // pasteAttempts only ever grows (a reload resets the browser's counter).
-  const pasteAttempts = Math.max(existing.pasteAttempts, parsed.data.pasteAttempts);
   await prisma.codingSubmission.update({
     where: { id: existing.id },
-    data: { files, pasteAttempts, lastSavedAt: now, ...presenceData(parsed.data) },
+    data: { files, lastSavedAt: now, ...presenceData(parsed.data) },
   });
   return { ok: true, savedAt: now.toISOString() };
 }
@@ -192,10 +192,9 @@ export async function submitMyWork(input: z.infer<typeof saveSchema>): Promise<S
   if (!files) return { ok: false, reason: "INVALID" };
 
   const now = new Date();
-  const pasteAttempts = Math.max(existing.pasteAttempts, parsed.data.pasteAttempts);
   await prisma.codingSubmission.update({
     where: { id: existing.id },
-    data: { files, pasteAttempts, lastSavedAt: now, status: "SUBMITTED", submittedAt: now, ...presenceData(parsed.data) },
+    data: { files, lastSavedAt: now, status: "SUBMITTED", submittedAt: now, ...presenceData(parsed.data) },
   });
   return { ok: true, savedAt: now.toISOString() };
 }
@@ -208,7 +207,7 @@ const pingSchema = identitySchema.merge(presenceSchema);
 
 export async function pingMyWorkspace(
   input: z.infer<typeof pingSchema>
-): Promise<{ ok: boolean; reason?: "OTHER_DEVICE" | "DENIED" }> {
+): Promise<{ ok: boolean; reason?: "OTHER_DEVICE" | "DENIED" | "LOCKED_OUT" }> {
   const parsed = pingSchema.safeParse(input);
   if (!parsed.success) return { ok: false, reason: "DENIED" };
   const ip = await clientIp();
@@ -220,6 +219,11 @@ export async function pingMyWorkspace(
   if (!key) return { ok: false, reason: "OTHER_DEVICE" };
   const bind = await bindCodingDevice(resolved, deviceHash(key), await userAgent());
   if (bind !== "OK") return { ok: false, reason: "OTHER_DEVICE" };
+  const current = await prisma.codingSubmission.findUnique({
+    where: { codingTaskId_enrollmentId: { codingTaskId: resolved.task.id, enrollmentId: resolved.enrollmentId } },
+    select: { lockedAt: true },
+  });
+  if (current?.lockedAt) return { ok: false, reason: "LOCKED_OUT" };
   const presence = presenceData(parsed.data);
   if (Object.keys(presence).length > 0) {
     await prisma.codingSubmission.updateMany({
@@ -228,4 +232,44 @@ export async function pingMyWorkspace(
     });
   }
   return { ok: true };
+}
+
+export type PasteReport =
+  | { ok: true; attempts: number; limit: number; lockedOut: boolean }
+  | { ok: false; reason: "DENIED" | "OTHER_DEVICE" };
+
+// A blocked paste try. The SERVER keeps the count (a reload can't reset
+// it); the PASTE_LOCK_LIMIT-th try locks the workspace — saving stops and
+// the editor shows a locked screen until the lecturer unlocks it.
+export async function reportPasteAttempt(input: z.infer<typeof identitySchema>): Promise<PasteReport> {
+  const parsed = identitySchema.safeParse(input);
+  if (!parsed.success) return { ok: false, reason: "DENIED" };
+  const ip = await clientIp();
+  if (perIpSaves.isLocked(ip) > 0) return { ok: false, reason: "DENIED" };
+  perIpSaves.fail(ip);
+
+  const resolved = await resolveCodingStudent(parsed.data.token, parsed.data.studentNo, parsed.data.last4 || null);
+  if (!resolved.ok) return { ok: false, reason: "DENIED" };
+  const key = await deviceKey(parsed.data.deviceId, false);
+  if (!key) return { ok: false, reason: "OTHER_DEVICE" };
+  if ((await bindCodingDevice(resolved, deviceHash(key), await userAgent())) !== "OK") {
+    return { ok: false, reason: "OTHER_DEVICE" };
+  }
+  const where = { codingTaskId_enrollmentId: { codingTaskId: resolved.task.id, enrollmentId: resolved.enrollmentId } };
+  const existing = await prisma.codingSubmission.findUnique({ where });
+  if (!existing) return { ok: false, reason: "DENIED" };
+  if (existing.lockedAt || existing.status === "SUBMITTED" || isPastDeadline(resolved.task.deadline)) {
+    return { ok: true, attempts: existing.pasteAttempts, limit: PASTE_LOCK_LIMIT, lockedOut: !!existing.lockedAt };
+  }
+
+  const updated = await prisma.codingSubmission.update({
+    where: { id: existing.id },
+    data: { pasteAttempts: { increment: 1 } },
+  });
+  let lockedOut = false;
+  if (updated.pasteAttempts >= PASTE_LOCK_LIMIT) {
+    await prisma.codingSubmission.update({ where: { id: existing.id }, data: { lockedAt: new Date() } });
+    lockedOut = true;
+  }
+  return { ok: true, attempts: updated.pasteAttempts, limit: PASTE_LOCK_LIMIT, lockedOut };
 }

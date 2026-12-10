@@ -21,7 +21,7 @@ vi.mock("@/lib/db", () => ({
 import { headers } from "next/headers";
 import { prisma } from "@/lib/db";
 import { deviceHash } from "@/lib/coding-server";
-import { openMyWorkspace, pingMyWorkspace, saveMyWork, submitMyWork } from "./actions";
+import { openMyWorkspace, pingMyWorkspace, reportPasteAttempt, saveMyWork, submitMyWork } from "./actions";
 
 const FUTURE = new Date(Date.now() + 3600_000);
 const PAST = new Date(Date.now() - 60_000);
@@ -200,16 +200,73 @@ describe("public coding actions", () => {
     });
   });
 
+  describe("paste lock", () => {
+    const id = { token: "tok12345", studentNo: "CMS001" };
+    beforeEach(() => {
+      cookieJar.set("sams_code_device", MY_DEVICE);
+    });
+
+    it("counts a paste try on the server and warns before the limit", async () => {
+      vi.mocked(prisma.codingSubmission.findUnique).mockResolvedValue(submission({ pasteAttempts: 1 }) as never);
+      vi.mocked(prisma.codingSubmission.update).mockResolvedValue(submission({ pasteAttempts: 2 }) as never);
+      const res = await reportPasteAttempt(id);
+      expect(res).toEqual({ ok: true, attempts: 2, limit: 4, lockedOut: false });
+      expect(prisma.codingSubmission.update).toHaveBeenCalledWith({
+        where: { id: "sub-1" },
+        data: { pasteAttempts: { increment: 1 } },
+      });
+    });
+
+    it("locks the editor on the 4th try", async () => {
+      vi.mocked(prisma.codingSubmission.findUnique).mockResolvedValue(submission({ pasteAttempts: 3 }) as never);
+      vi.mocked(prisma.codingSubmission.update).mockResolvedValue(submission({ pasteAttempts: 4 }) as never);
+      const res = await reportPasteAttempt(id);
+      expect(res).toEqual({ ok: true, attempts: 4, limit: 4, lockedOut: true });
+      expect(prisma.codingSubmission.update).toHaveBeenLastCalledWith({
+        where: { id: "sub-1" },
+        data: { lockedAt: expect.any(Date) },
+      });
+    });
+
+    it("does not count after submission", async () => {
+      vi.mocked(prisma.codingSubmission.findUnique).mockResolvedValue(
+        submission({ status: "SUBMITTED", pasteAttempts: 1 }) as never
+      );
+      const res = await reportPasteAttempt(id);
+      expect(res).toEqual({ ok: true, attempts: 1, limit: 4, lockedOut: false });
+      expect(prisma.codingSubmission.update).not.toHaveBeenCalledWith(
+        expect.objectContaining({ data: { pasteAttempts: { increment: 1 } } })
+      );
+    });
+
+    it("a locked student can't save", async () => {
+      vi.mocked(prisma.codingSubmission.findUnique).mockResolvedValue(
+        submission({ pasteAttempts: 4, lockedAt: new Date() }) as never
+      );
+      const res = await saveMyWork({ ...id, files, pasteAttempts: 0 });
+      expect(res).toEqual({ ok: false, reason: "LOCKED_OUT" });
+      expect(prisma.codingSubmission.update).not.toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ files }) }));
+    });
+
+    it("a ping tells a locked student they're locked", async () => {
+      vi.mocked(prisma.codingSubmission.findUnique).mockResolvedValue(submission({ lockedAt: new Date() }) as never);
+      const res = await pingMyWorkspace(id);
+      expect(res).toEqual({ ok: false, reason: "LOCKED_OUT" });
+    });
+  });
+
   describe("saving", () => {
     beforeEach(() => {
       cookieJar.set("sams_code_device", MY_DEVICE);
     });
 
-    it("saves from the locked computer, and paste attempts never go down", async () => {
-      vi.mocked(prisma.codingSubmission.findUnique).mockResolvedValue(submission({ pasteAttempts: 7 }) as never);
-      const res = await saveMyWork({ token: "tok12345", studentNo: "CMS001", files, pasteAttempts: 2 });
+    it("saves from the locked computer and never lets the browser set the paste count", async () => {
+      vi.mocked(prisma.codingSubmission.findUnique).mockResolvedValue(submission({ pasteAttempts: 3 }) as never);
+      const res = await saveMyWork({ token: "tok12345", studentNo: "CMS001", files, pasteAttempts: 0 });
       expect(res.ok).toBe(true);
-      expect(vi.mocked(prisma.codingSubmission.update).mock.calls[0][0].data).toMatchObject({ files, pasteAttempts: 7 });
+      const data = vi.mocked(prisma.codingSubmission.update).mock.calls[0][0].data;
+      expect(data).toMatchObject({ files });
+      expect(data).not.toHaveProperty("pasteAttempts");
       expect(prisma.codingSubmissionDevice.update).toHaveBeenCalled(); // last-seen bumped
     });
 

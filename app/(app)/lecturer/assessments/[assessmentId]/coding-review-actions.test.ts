@@ -22,6 +22,7 @@ import {
   reopenCodingSubmission,
   resetCodingDevice,
   setCodingMaxDevices,
+  unlockPasteLock,
 } from "./coding-review-actions";
 
 describe("coding review", () => {
@@ -119,6 +120,29 @@ describe("coding review", () => {
     expect(prisma.codingSubmissionDevice.deleteMany).toHaveBeenCalledWith({ where: { submissionId: "sub-1" } });
     expect(prisma.codingSubmission.update).toHaveBeenCalledWith({ where: { id: "sub-1" }, data: { otherDeviceAttempts: 0 } });
     expect(audit).toHaveBeenCalledWith(expect.objectContaining({ action: "CODING_DEVICE_UNLOCKED" }));
+  });
+
+  it("unlocks a paste-locked editor and resets the paste count", async () => {
+    const lockedAt = new Date();
+    vi.mocked(prisma.codingSubmission.findUnique).mockResolvedValue({
+      id: "sub-1",
+      lockedAt,
+      pasteAttempts: 4,
+      devices: [],
+    } as never);
+    await unlockPasteLock("a1", "enr-1");
+    expect(prisma.codingSubmission.update).toHaveBeenCalledWith({
+      where: { id: "sub-1" },
+      data: { lockedAt: null, pasteAttempts: 0 },
+    });
+    expect(audit).toHaveBeenCalledWith(expect.objectContaining({ action: "CODING_PASTE_LOCK_CLEARED" }));
+  });
+
+  it("unlock refuses an editor that isn't locked, and needs ownership", async () => {
+    vi.mocked(prisma.codingSubmission.findUnique).mockResolvedValue({ id: "sub-1", lockedAt: null, devices: [] } as never);
+    await expect(unlockPasteLock("a1", "enr-1")).rejects.toThrow("NOT_LOCKED");
+    vi.mocked(requireAssessmentOwner).mockRejectedValue(new Error("FORBIDDEN"));
+    await expect(unlockPasteLock("a1", "enr-1")).rejects.toThrow("FORBIDDEN");
   });
 
   it("reset refuses work with no computers, and needs ownership", async () => {

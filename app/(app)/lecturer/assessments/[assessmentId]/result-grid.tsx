@@ -63,6 +63,7 @@ export interface GridRow {
     lastSavedAt: string | null;
     pasteAttempts: number;
     otherDeviceAttempts: number;
+    lockedOut: boolean;
   };
 }
 
@@ -628,6 +629,7 @@ export function ResultGrid({
                           {CODING_STATUS[row.coding.status].label}
                           {row.coding.pasteAttempts > 0 && ` · ${row.coding.pasteAttempts}⚠`}
                           {row.coding.otherDeviceAttempts > 0 && ` · 💻${row.coding.otherDeviceAttempts}`}
+                          {row.coding.lockedOut && " · 🔒 Locked"}
                         </span>
                         <Button
                           variant="outline"

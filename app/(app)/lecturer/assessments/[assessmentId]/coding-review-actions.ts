@@ -14,6 +14,8 @@ export interface CodingReview {
   status: "NOT_STARTED" | "IN_PROGRESS" | "SUBMITTED";
   files: CodingFile[];
   pasteAttempts: number;
+  // Locked after PASTE_LOCK_LIMIT paste tries, until the lecturer unlocks.
+  lockedOut: boolean;
   // Computers the work is locked to vs. allowed, and how often another
   // computer tried this ID and was blocked.
   deviceBound: boolean;
@@ -67,6 +69,7 @@ export async function getCodingReview(assessmentId: string, enrollmentId: string
     status: submission?.status ?? "NOT_STARTED",
     files: submission ? readFiles(submission.files) : [],
     pasteAttempts: submission?.pasteAttempts ?? 0,
+    lockedOut: !!submission?.lockedAt,
     deviceBound: (submission?._count.devices ?? 0) > 0,
     deviceCount: submission?._count.devices ?? 0,
     maxDevices: submission?.maxDevices ?? 1,
@@ -135,6 +138,27 @@ export async function resetCodingDevice(assessmentId: string, enrollmentId: stri
     entityId: submission.id,
     oldValue: { devices: submission.devices.length, otherDeviceAttempts: submission.otherDeviceAttempts },
     newValue: { devices: 0, studentNo: enrollment.student.studentNo },
+  });
+  revalidateCoding(assessmentId);
+}
+
+// Unlocks a student whose editor was locked for trying to paste
+// PASTE_LOCK_LIMIT times: clears the lock and resets the paste count, so they
+// get a fresh set of warnings. Their work is untouched. Audited.
+export async function unlockPasteLock(assessmentId: string, enrollmentId: string) {
+  const { user, enrollment, submission } = await scopedSubmission(assessmentId, enrollmentId);
+  if (!submission || !submission.lockedAt) throw new Error("NOT_LOCKED");
+  await prisma.codingSubmission.update({
+    where: { id: submission.id },
+    data: { lockedAt: null, pasteAttempts: 0 },
+  });
+  await audit({
+    userId: user.id,
+    action: "CODING_PASTE_LOCK_CLEARED",
+    entity: "CodingSubmission",
+    entityId: submission.id,
+    oldValue: { lockedAt: submission.lockedAt, pasteAttempts: submission.pasteAttempts },
+    newValue: { lockedAt: null, pasteAttempts: 0, studentNo: enrollment.student.studentNo },
   });
   revalidateCoding(assessmentId);
 }

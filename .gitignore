@@ -58,3 +58,4 @@ tests/e2e/screenshots/
 
 # Monaco editor build, copied from node_modules by scripts/copy-monaco.mjs
 /public/monaco
+/.next-scratch

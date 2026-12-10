@@ -39,7 +39,7 @@ export function LivePreview({
     const t = setTimeout(() => {
       setDoc(mode === "web" ? buildWebPreview(files, activePage) : buildConsolePreview(files));
       setLines([]);
-    }, 600);
+    }, 350);
     return () => clearTimeout(t);
   }, [files, activePage, mode, live]);
 

@@ -1,11 +1,28 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import Editor, { type OnMount } from "@monaco-editor/react";
+import Editor, { loader, type OnMount } from "@monaco-editor/react";
 import { Loader2 } from "lucide-react";
 import { monacoLanguageFor } from "@/lib/coding";
 
-// Monaco (the VS Code editor) for one file. With `blockClipboard`, every
+// Monaco is served from our own server (public/monaco, copied there by
+// scripts/copy-monaco.mjs) — far faster than the public CDN on campus.
+loader.config({ paths: { vs: "/monaco/vs" } });
+
+let preload: Promise<unknown> | null = null;
+// Starts downloading the editor early (e.g. while the student types their
+// ID) so it opens instantly.
+export function preloadMonaco() {
+  if (typeof window === "undefined") return;
+  preload ??= loader.init().catch(() => {
+    preload = null;
+  });
+}
+
+// Monaco (the VS Code editor) for one file. UNCONTROLLED on purpose:
+// `path` names the Monaco model and `value` only seeds it the first time
+// that path is opened, so typing never round-trips through React state —
+// that's what keeps it fast. Give a different path to start fresh. With `blockClipboard`, every
 // way of copying or pasting is stopped: the Ctrl/Cmd+C/V/X and
 // Shift/Ctrl+Insert shortcuts, the right-click menu, the browser's own
 // copy/cut/paste events (caught in the CAPTURE phase on the wrapper, before
@@ -82,7 +99,7 @@ export function CodeEditor({
       <Editor
         path={path}
         language={monacoLanguageFor(path)}
-        value={value}
+        defaultValue={value}
         theme="vs-dark"
         onChange={(v) => onChange?.(v ?? "")}
         onMount={handleMount}
@@ -97,10 +114,11 @@ export function CodeEditor({
           fontSize: 14,
           fontFamily: "'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace",
           fontLigatures: true,
-          minimap: { enabled: true, scale: 1 },
-          smoothScrolling: true,
-          cursorBlinking: "smooth",
-          cursorSmoothCaretAnimation: "on",
+          minimap: { enabled: true, renderCharacters: false, maxColumn: 80 },
+          quickSuggestionsDelay: 0,
+          smoothScrolling: false,
+          cursorBlinking: "blink",
+          cursorSmoothCaretAnimation: "off",
           bracketPairColorization: { enabled: true },
           guides: { bracketPairs: true, indentation: true },
           automaticLayout: true,

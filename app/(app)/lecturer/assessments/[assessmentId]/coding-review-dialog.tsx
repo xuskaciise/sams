@@ -35,6 +35,9 @@ export function CodingReviewDialog({
   const [error, setError] = useState<string | null>(null);
   const [active, setActive] = useState("");
   const [reopening, setReopening] = useState(false);
+  // Unique per load so Monaco never reuses a model from another student
+  // (or an older load of this one).
+  const [loadId, setLoadId] = useState("");
 
   useEffect(() => {
     let cancelled = false;
@@ -43,6 +46,7 @@ export function CodingReviewDialog({
         if (cancelled) return;
         setData(r);
         setActive(r.files[0]?.name ?? "");
+        setLoadId(`${enrollmentId}-${Date.now()}`);
       })
       .catch((e) => !cancelled && setError(getActionErrorMessage(e, "Couldn't load this student's work.")));
     return () => {
@@ -164,7 +168,7 @@ export function CodingReviewDialog({
             </div>
           </aside>
           <div className="min-h-[40vh] min-w-0 flex-1">
-            {file && <CodeEditor path={file.name} value={file.content} readOnly />}
+            {file && <CodeEditor path={`file:///review/${loadId}/${file.name}`} value={file.content} readOnly />}
           </div>
           {meta && meta.run !== "none" && (
             <div className="h-[45vh] shrink-0 border-t border-black/40 md:h-auto md:w-[42%] md:border-t-0 md:border-l">

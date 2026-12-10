@@ -55,3 +55,6 @@ scratch-*.png
 /blob-report/
 /playwright/.cache/
 tests/e2e/screenshots/
+
+# Monaco editor build, copied from node_modules by scripts/copy-monaco.mjs
+/public/monaco

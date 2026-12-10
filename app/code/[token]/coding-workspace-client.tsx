@@ -1,8 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   AlertTriangle,
+  ArrowRight,
+  GraduationCap,
+  IdCard,
   BookOpen,
   CheckCircle2,
   Clock,
@@ -25,11 +28,10 @@ import {
 } from "lucide-react";
 import { toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { CodeEditor } from "@/components/coding/code-editor";
+import { CodeEditor, preloadMonaco } from "@/components/coding/code-editor";
 import { LivePreview } from "@/components/coding/live-preview";
 import { FileIcon } from "@/components/coding/file-icon";
-import { LANGUAGE_META, fileNameError, type CodingFile } from "@/lib/coding";
+import { LANGUAGE_META, fileNameError, isPastDeadline, type CodingFile } from "@/lib/coding";
 import type { CodingTaskPublicInfo, CodingWorkspace } from "@/lib/coding-server";
 import { cn } from "@/lib/utils";
 import { openMyWorkspace, saveMyWork, submitMyWork, type SaveResult } from "./actions";
@@ -105,12 +107,22 @@ function Gate({
   info: CodingTaskPublicInfo;
   onOpen: (id: { studentNo: string; last4: string }, ws: CodingWorkspace) => void;
 }) {
-  const now = useNow();
   const [studentNo, setStudentNo] = useState("");
   const [last4, setLast4] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const left = new Date(info.deadline).getTime() - now;
+  const deadlineMs = new Date(info.deadline).getTime();
+  const [closed, setClosed] = useState(() => isPastDeadline(info.deadline));
+
+  // Download the editor now, while the student is typing their ID.
+  useEffect(() => {
+    preloadMonaco();
+  }, []);
+  useEffect(() => {
+    if (closed) return;
+    const t = setTimeout(() => setClosed(true), Math.min(Math.max(deadlineMs - Date.now(), 0), 2_147_000_000));
+    return () => clearTimeout(t);
+  }, [deadlineMs, closed]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -135,93 +147,212 @@ function Gate({
   }
 
   return (
-    <main className="relative flex min-h-dvh items-center justify-center overflow-hidden bg-[#0d1117] p-4 text-slate-100">
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_20%_10%,rgba(56,139,253,0.25),transparent_40%),radial-gradient(circle_at_80%_90%,rgba(115,232,156,0.18),transparent_40%)]" />
-      <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.03)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.03)_1px,transparent_1px)] bg-[size:32px_32px]" />
+    <main className="relative flex min-h-dvh flex-col overflow-hidden bg-white text-slate-900">
+      {/* soft brand backdrop */}
+      <div className="pointer-events-none absolute -top-40 -right-40 size-[520px] rounded-full bg-[#73E89C]/20 blur-3xl" />
+      <div className="pointer-events-none absolute -bottom-48 -left-40 size-[560px] rounded-full bg-[#204788]/10 blur-3xl" />
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(#204788_1px,transparent_1px)] [background-size:22px_22px] opacity-[0.06]" />
 
-      <div className="relative w-full max-w-md overflow-hidden rounded-2xl border border-white/10 bg-[#161b22]/90 shadow-2xl backdrop-blur">
-        <div className="flex items-center gap-1.5 border-b border-white/10 bg-[#0d1117] px-4 py-2.5">
-          <span className="size-3 rounded-full bg-[#ff5f57]" />
-          <span className="size-3 rounded-full bg-[#febc2e]" />
-          <span className="size-3 rounded-full bg-[#28c840]" />
-          <span className="ml-2 font-mono text-xs text-slate-500">~/{info.courseName.toLowerCase().replace(/\s+/g, "-")}</span>
-        </div>
-        <div className="flex flex-col gap-5 p-6">
-          <div className="flex items-start gap-3">
-            <div className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-sky-500 to-indigo-600 shadow-lg shadow-indigo-500/30">
-              <Code2 className="size-6" />
-            </div>
-            <div className="min-w-0">
-              <h1 className="text-lg leading-tight font-semibold">{info.instructionTitle}</h1>
-              <p className="mt-1 text-sm text-slate-400">
-                {info.assessmentTitle} · {info.courseName}
-              </p>
-              <p className="text-xs text-slate-500">
-                {info.classLabel} · {info.lecturerName}
-              </p>
+      {/* Header with both logos */}
+      <header className="relative z-10 flex items-center justify-between border-b border-slate-100 bg-white/80 px-10 py-4 backdrop-blur">
+        <div className="flex items-center gap-5">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/siu_wordmark.png" alt="Somali International University" className="h-11 w-auto" />
+          <span className="h-10 w-px bg-slate-200" />
+          <div className="flex items-center gap-3">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/fect_logo.png" alt="FECT" className="size-14" />
+            <div className="leading-tight">
+              <div className="text-sm font-bold tracking-wide text-[#204788]">FECT</div>
+              <div className="text-xs text-slate-500">Faculty of Engineering &amp; Computer Technology</div>
             </div>
           </div>
+        </div>
+        <span className="flex items-center gap-2 rounded-full border border-[#204788]/15 bg-[#204788]/5 px-4 py-1.5 text-xs font-semibold text-[#204788]">
+          <Code2 className="size-4" /> Coding Assignment Portal
+        </span>
+      </header>
 
-          <div className="grid grid-cols-2 gap-2 text-xs">
-            <div className="rounded-lg border border-white/10 bg-white/5 p-2.5">
-              <div className="text-slate-500">Language</div>
-              <div className="mt-0.5 font-semibold text-slate-200">{info.languageLabel}</div>
+      <div className="relative z-10 mx-auto grid w-full max-w-6xl flex-1 grid-cols-[1.15fr_1fr] items-center gap-14 px-10 py-12">
+        {/* Left: the assignment */}
+        <section className="sams-gate-in flex flex-col gap-7">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="flex items-center gap-1.5 rounded-full bg-[#204788] px-3 py-1 text-xs font-semibold text-white shadow-sm shadow-[#204788]/30">
+              <Code2 className="size-3.5" /> {info.languageLabel}
+            </span>
+            <span className="rounded-full bg-[#73E89C]/25 px-3 py-1 text-xs font-semibold text-[#1d7a46]">{info.assessmentTitle}</span>
+          </div>
+
+          <div>
+            <h1 className="text-[2.6rem] leading-[1.1] font-bold tracking-tight text-slate-900">{info.instructionTitle}</h1>
+            <p className="mt-3 text-lg text-slate-500">
+              {info.courseName} · <span className="font-medium text-slate-700">{info.classLabel}</span>
+            </p>
+            <p className="mt-1 flex items-center gap-1.5 text-sm text-slate-500">
+              <GraduationCap className="size-4 text-[#204788]" /> {info.lecturerName}
+            </p>
+          </div>
+
+          <div>
+            <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold tracking-wider text-slate-400 uppercase">
+              <Clock className="size-3.5" /> {closed ? "Closed" : "Time left"} · due {formatDeadline(info.deadline)}
             </div>
-            <div className={cn("rounded-lg border p-2.5", left > 0 ? "border-white/10 bg-white/5" : "border-red-500/40 bg-red-500/10")}>
-              <div className="flex items-center gap-1 text-slate-500">
-                <Clock className="size-3" /> Deadline
-              </div>
-              <div className="mt-0.5 font-semibold text-slate-200">{formatDeadline(info.deadline)}</div>
-              <div className={cn("font-mono", left > 0 ? "text-emerald-400" : "text-red-400")}>{formatLeft(left)}</div>
+            <CountdownTiles deadline={deadlineMs} />
+          </div>
+
+          <CodeWindowArt language={info.languageLabel} />
+        </section>
+
+        {/* Right: sign-in card */}
+        <section className="sams-gate-in rounded-3xl border border-slate-200 bg-white p-9 shadow-[0_24px_60px_-20px_rgba(32,71,136,0.28)] [animation-delay:120ms]">
+          <div className="mb-7 flex flex-col items-center text-center">
+            <div className="mb-5 flex items-center gap-4">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/siu_logo_mark.png" alt="SIU" className="size-20 object-contain drop-shadow-sm" />
+              <span className="h-12 w-px bg-slate-200" />
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/fect_logo.png" alt="FECT" className="size-24 object-contain" />
             </div>
+            <h2 className="text-2xl font-bold text-slate-900">Open your workspace</h2>
+            <p className="mt-1 text-sm text-slate-500">Enter your student ID to start coding.</p>
           </div>
 
           {info.unavailable ? (
-            <div className="flex items-center gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-200">
+            <div className="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
               <Lock className="size-4" /> This assignment is no longer open.
             </div>
           ) : (
-            <form onSubmit={submit} className="flex flex-col gap-3">
-              <label className="flex flex-col gap-1.5 text-sm">
-                <span className="text-slate-300">Student ID</span>
-                <Input
-                  value={studentNo}
-                  onChange={(e) => setStudentNo(e.target.value)}
-                  placeholder="e.g. CMS26001"
-                  autoFocus
-                  autoComplete="off"
-                  className="h-11 border-white/15 bg-[#0d1117] font-mono text-slate-100 placeholder:text-slate-600"
-                />
+            <form onSubmit={submit} className="flex flex-col gap-4">
+              <label className="flex flex-col gap-1.5">
+                <span className="text-sm font-medium text-slate-700">Student ID</span>
+                <div className="group relative">
+                  <IdCard className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-slate-400 transition-colors group-focus-within:text-[#204788]" />
+                  <input
+                    value={studentNo}
+                    onChange={(e) => setStudentNo(e.target.value)}
+                    placeholder="e.g. 138071"
+                    autoFocus
+                    autoComplete="off"
+                    className="h-14 w-full rounded-xl border border-slate-200 bg-white pl-12 font-mono text-base font-semibold tracking-wide text-slate-900 transition-[border-color,box-shadow] outline-none placeholder:font-sans placeholder:font-normal placeholder:text-slate-400 hover:border-slate-300 focus:border-[#204788] focus:ring-4 focus:ring-[#204788]/10"
+                  />
+                </div>
               </label>
               {info.requirePhone && (
-                <label className="flex flex-col gap-1.5 text-sm">
-                  <span className="text-slate-300">Last 4 digits of your phone</span>
-                  <Input
+                <label className="flex flex-col gap-1.5">
+                  <span className="text-sm font-medium text-slate-700">Last 4 digits of your phone</span>
+                  <input
                     value={last4}
                     onChange={(e) => setLast4(e.target.value.replace(/\D/g, "").slice(0, 4))}
                     inputMode="numeric"
                     placeholder="••••"
-                    className="h-11 border-white/15 bg-[#0d1117] font-mono tracking-[0.5em] text-slate-100"
+                    className="h-14 w-full rounded-xl border border-slate-200 bg-white px-4 text-center font-mono text-xl tracking-[0.6em] text-slate-900 outline-none focus:border-[#204788] focus:ring-4 focus:ring-[#204788]/10"
                   />
                 </label>
               )}
               {error && (
-                <div className="flex items-center gap-2 rounded-lg bg-red-500/10 px-3 py-2 text-sm text-red-300">
+                <div className="flex items-center gap-2 rounded-xl border border-red-100 bg-red-50 px-3.5 py-2.5 text-sm text-red-700">
                   <AlertTriangle className="size-4 shrink-0" /> {error}
                 </div>
               )}
-              <Button type="submit" disabled={busy} className="h-11 bg-gradient-to-r from-sky-500 to-indigo-600 text-white hover:opacity-90">
-                {busy ? <Loader2 className="size-4 animate-spin" /> : <LogIn className="size-4" />}
-                {left > 0 ? "Open my editor" : "View my work"}
-              </Button>
-              <p className="flex items-center gap-1.5 text-xs text-slate-500">
-                <ShieldAlert className="size-3.5" /> Copy &amp; paste is disabled. Your work saves automatically.
-              </p>
+              <button
+                type="submit"
+                disabled={busy}
+                className="group mt-1 flex h-14 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#204788] to-[#2d5fae] text-base font-semibold text-white shadow-lg shadow-[#204788]/25 transition-all hover:shadow-xl hover:shadow-[#204788]/30 active:scale-[0.99] disabled:opacity-70"
+              >
+                {busy ? <Loader2 className="size-5 animate-spin" /> : <LogIn className="size-5" />}
+                {closed ? "View my work" : "Open my editor"}
+                {!busy && <ArrowRight className="size-4 transition-transform group-hover:translate-x-1" />}
+              </button>
             </form>
           )}
-        </div>
+
+          <ul className="mt-7 grid grid-cols-3 gap-2 border-t border-slate-100 pt-6 text-center text-[11px] text-slate-500">
+            <li className="flex flex-col items-center gap-1.5">
+              <span className="flex size-9 items-center justify-center rounded-xl bg-[#73E89C]/20 text-[#1d7a46]">
+                <Cloud className="size-4" />
+              </span>
+              Saves automatically
+            </li>
+            <li className="flex flex-col items-center gap-1.5">
+              <span className="flex size-9 items-center justify-center rounded-xl bg-[#204788]/10 text-[#204788]">
+                <Eye className="size-4" />
+              </span>
+              Live preview
+            </li>
+            <li className="flex flex-col items-center gap-1.5">
+              <span className="flex size-9 items-center justify-center rounded-xl bg-red-50 text-red-600">
+                <ShieldAlert className="size-4" />
+              </span>
+              Copy &amp; paste off
+            </li>
+          </ul>
+        </section>
       </div>
+
+      <footer className="relative z-10 border-t border-slate-100 py-4 text-center text-xs text-slate-400">
+        Somali International University · Faculty of Engineering &amp; Computer Technology
+      </footer>
     </main>
+  );
+}
+
+function CountdownTiles({ deadline }: { deadline: number }) {
+  const now = useNow();
+  const ms = Math.max(0, deadline - now);
+  const s = Math.floor(ms / 1000);
+  const parts = [
+    ["Days", Math.floor(s / 86400)],
+    ["Hours", Math.floor((s % 86400) / 3600)],
+    ["Minutes", Math.floor((s % 3600) / 60)],
+    ["Seconds", s % 60],
+  ] as const;
+  const urgent = ms > 0 && ms < 3600_000;
+  return (
+    <div className="flex gap-3">
+      {parts.map(([label, v]) => (
+        <div
+          key={label}
+          className={cn(
+            "flex w-20 flex-col items-center rounded-2xl border bg-white py-3 shadow-sm",
+            ms === 0 ? "border-red-200" : urgent ? "border-amber-300" : "border-slate-200"
+          )}
+        >
+          <span
+            className={cn(
+              "font-mono text-3xl font-bold tabular-nums",
+              ms === 0 ? "text-red-500" : urgent ? "text-amber-600" : "text-[#204788]"
+            )}
+          >
+            {String(v).padStart(2, "0")}
+          </span>
+          <span className="mt-0.5 text-[10px] font-semibold tracking-wider text-slate-400 uppercase">{label}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// Decorative mini editor window that "types" a line.
+function CodeWindowArt({ language }: { language: string }) {
+  return (
+    <div className="w-full max-w-md overflow-hidden rounded-2xl border border-slate-800 bg-[#1e1e1e] shadow-2xl shadow-slate-900/20">
+      <div className="flex items-center gap-1.5 border-b border-white/5 bg-[#252526] px-4 py-2.5">
+        <span className="size-2.5 rounded-full bg-[#ff5f57]" />
+        <span className="size-2.5 rounded-full bg-[#febc2e]" />
+        <span className="size-2.5 rounded-full bg-[#28c840]" />
+        <span className="ml-3 font-mono text-[11px] text-slate-500">{language}</span>
+      </div>
+      <pre className="px-5 py-4 font-mono text-[13px] leading-6 text-slate-300">
+        <span className="text-slate-600">1 </span>
+        <span className="text-[#569cd6]">const</span> <span className="text-[#9cdcfe]">student</span> ={" "}
+        <span className="text-[#ce9178]">&quot;ready&quot;</span>;{"\n"}
+        <span className="text-slate-600">2 </span>
+        <span className="text-[#dcdcaa]">build</span>(<span className="text-[#9cdcfe]">skills</span>);{"\n"}
+        <span className="text-slate-600">3 </span>
+        <span className="sams-type text-[#6a9955]">{"// your code starts here…"}</span>
+        <span className="sams-caret ml-0.5 inline-block h-4 w-[2px] translate-y-0.5 bg-[#73E89C]" />
+      </pre>
+    </div>
   );
 }
 
@@ -241,8 +372,14 @@ function Workspace({
   initial: CodingWorkspace;
 }) {
   const meta = LANGUAGE_META[initial.language];
-  const now = useNow();
+  // filesRef is the live source of truth (Monaco writes into it on every
+  // keystroke without a React render); `files` is a snapshot refreshed a
+  // moment after typing pauses, for the explorer and the live preview.
+  const filesRef = useRef<CodingFile[]>(initial.files);
   const [files, setFiles] = useState<CodingFile[]>(initial.files);
+  // Bumped when a file is deleted, so re-creating the same name starts a
+  // fresh Monaco model instead of the old content.
+  const [fileGen, setFileGen] = useState<Record<string, number>>({});
   const [openTabs, setOpenTabs] = useState<string[]>(() => initial.files.slice(0, 3).map((f) => f.name));
   const [active, setActive] = useState<string>(initial.files[0]?.name ?? "");
   const [sideView, setSideView] = useState<"files" | "task">("task");
@@ -255,22 +392,30 @@ function Workspace({
   const [pasteAttempts, setPasteAttempts] = useState(0);
   const [newFileName, setNewFileName] = useState<string | null>(null);
   const [newFileError, setNewFileError] = useState<string | null>(null);
-  const [cursor, setCursor] = useState({ line: 1, col: 1 });
+  const [cursorStore] = useState(createCursorStore);
   const [submitOpen, setSubmitOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [previewWidth, setPreviewWidth] = useState(44); // % of the work area
+  const [dragging, setDragging] = useState(false);
 
   const deadlineMs = new Date(initial.deadline).getTime();
-  const left = deadlineMs - now;
-  const isLocked = locked || left <= 0;
+  // One timer flips this at the deadline — no per-second re-render of the
+  // whole workspace (the countdown badges tick on their own).
+  const [deadlinePassed, setDeadlinePassed] = useState(() => isPastDeadline(initial.deadline));
+  useEffect(() => {
+    if (deadlinePassed) return;
+    const ms = deadlineMs - Date.now();
+    const t = setTimeout(() => setDeadlinePassed(true), Math.min(Math.max(ms, 0), 2_147_000_000));
+    return () => clearTimeout(t);
+  }, [deadlineMs, deadlinePassed]);
+  const isLocked = locked || deadlinePassed;
 
-  const filesRef = useRef(files);
   const pasteRef = useRef(pasteAttempts);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const snapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inFlight = useRef(false);
   const queued = useRef(false);
   useEffect(() => {
-    filesRef.current = files;
     pasteRef.current = pasteAttempts;
   });
 
@@ -365,8 +510,15 @@ function Workspace({
 
   function updateActive(content: string) {
     if (isLocked) return;
-    setFiles((prev) => prev.map((f) => (f.name === active ? { ...f, content } : f)));
+    filesRef.current = filesRef.current.map((f) => (f.name === active ? { ...f, content } : f));
+    if (snapTimer.current) clearTimeout(snapTimer.current);
+    snapTimer.current = setTimeout(() => setFiles(filesRef.current), 250);
     scheduleSave();
+  }
+
+  function commitFiles(next: CodingFile[]) {
+    filesRef.current = next;
+    setFiles(next);
   }
 
   function openFile(name: string) {
@@ -388,7 +540,7 @@ function Workspace({
     const err = fileNameError(newFileName, initial.language, files.map((f) => f.name));
     if (err) return setNewFileError(err);
     const name = newFileName.trim();
-    setFiles((prev) => [...prev, { name, content: "" }]);
+    commitFiles([...filesRef.current, { name, content: "" }]);
     setNewFileName(null);
     setNewFileError(null);
     openFile(name);
@@ -398,7 +550,8 @@ function Workspace({
   function deleteFile(name: string) {
     if (files.length <= 1) return toast.error("You need at least one file.");
     if (!window.confirm(`Delete ${name}? This can't be undone.`)) return;
-    setFiles((prev) => prev.filter((f) => f.name !== name));
+    commitFiles(filesRef.current.filter((f) => f.name !== name));
+    setFileGen((g) => ({ ...g, [name]: (g[name] ?? 0) + 1 }));
     closeTab(name);
     scheduleSave();
   }
@@ -447,21 +600,23 @@ function Workspace({
     e.preventDefault();
     const area = workRef.current?.getBoundingClientRect();
     if (!area) return;
+    // While dragging, a full-screen overlay sits above the preview iframe:
+    // without it the iframe swallows the pointer as soon as the mouse moves
+    // over it, which is why the browser could grow but never shrink.
+    setDragging(true);
     const move = (ev: PointerEvent) => {
       const pct = ((area.right - ev.clientX) / area.width) * 100;
-      setPreviewWidth(Math.min(75, Math.max(20, pct)));
+      setPreviewWidth(Math.min(80, Math.max(15, pct)));
     };
     const up = () => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
-      document.body.style.cursor = "";
+      setDragging(false);
     };
-    document.body.style.cursor = "col-resize";
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
   }
 
-  const urgent = !isLocked && left < 10 * 60 * 1000;
   const previewMode = meta.run === "none" ? null : meta.run;
   const previewFiles = useMemo(() => files, [files]);
 
@@ -606,13 +761,13 @@ function Workspace({
       <div className="relative min-h-0 flex-1">
         {activeFile ? (
           <CodeEditor
-            path={activeFile.name}
+            path={`file:///w/${fileGen[activeFile.name] ?? 0}/${activeFile.name}`}
             value={activeFile.content}
             onChange={updateActive}
             readOnly={isLocked}
             blockClipboard
             onBlocked={onBlocked}
-            onCursor={(line, col) => setCursor({ line, col })}
+            onCursor={cursorStore.set}
           />
         ) : (
           <div className="flex h-full flex-col items-center justify-center gap-2 text-slate-500">
@@ -643,15 +798,7 @@ function Workspace({
           </div>
         </div>
 
-        <div
-          className={cn(
-            "hidden items-center gap-1.5 rounded-md px-2.5 py-1 font-mono text-xs sm:flex",
-            isLocked ? "bg-slate-600/40 text-slate-300" : urgent ? "animate-pulse bg-red-500/20 text-red-300" : "bg-emerald-500/15 text-emerald-300"
-          )}
-          title={`Deadline: ${formatDeadline(initial.deadline)}`}
-        >
-          <Clock className="size-3.5" /> {status === "SUBMITTED" ? "Submitted" : formatLeft(left)}
-        </div>
+        <DeadlineBadge deadline={deadlineMs} locked={isLocked} submitted={status === "SUBMITTED"} title={`Deadline: ${formatDeadline(initial.deadline)}`} />
 
         {meta.run !== "none" && (
           <button
@@ -766,12 +913,12 @@ function Workspace({
           <ShieldAlert className="size-3" /> Copy/paste off
           {pasteAttempts > 0 && <span className="rounded bg-white/20 px-1">{pasteAttempts} blocked</span>}
         </span>
-        <span className="ml-auto">
-          Ln {cursor.line}, Col {cursor.col}
-        </span>
+        <CursorPosition store={cursorStore} />
         <span className="hidden sm:inline">{meta.label}</span>
-        <span className="font-mono sm:hidden">{status === "SUBMITTED" ? "Submitted" : formatLeft(left)}</span>
+        <span className="font-mono sm:hidden">{status === "SUBMITTED" ? "Submitted" : <Countdown deadline={deadlineMs} />}</span>
       </footer>
+
+      {dragging && <div className="fixed inset-0 z-40 cursor-col-resize" />}
 
       {submitOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
@@ -822,4 +969,61 @@ function ActivityButton({
       {children}
     </button>
   );
+}
+
+// Ticks once a second on its own, so the editor around it never re-renders
+// just because the clock moved.
+function Countdown({ deadline }: { deadline: number }) {
+  const now = useNow();
+  return <>{formatLeft(deadline - now)}</>;
+}
+
+function DeadlineBadge({
+  deadline,
+  locked,
+  submitted,
+  title,
+}: {
+  deadline: number;
+  locked: boolean;
+  submitted: boolean;
+  title: string;
+}) {
+  const now = useNow();
+  const left = deadline - now;
+  const urgent = !locked && left < 10 * 60 * 1000;
+  return (
+    <div
+      className={cn(
+        "hidden items-center gap-1.5 rounded-md px-2.5 py-1 font-mono text-xs sm:flex",
+        locked ? "bg-slate-600/40 text-slate-300" : urgent ? "animate-pulse bg-red-500/20 text-red-300" : "bg-emerald-500/15 text-emerald-300"
+      )}
+      title={title}
+    >
+      <Clock className="size-3.5" /> {submitted ? "Submitted" : formatLeft(left)}
+    </div>
+  );
+}
+
+// "Ln 12, Col 4" — fed by the editor through a tiny store, so moving the
+// cursor re-renders only this label, never the editor around it.
+function createCursorStore() {
+  let value = "Ln 1, Col 1";
+  const listeners = new Set<() => void>();
+  return {
+    set: (line: number, col: number) => {
+      value = `Ln ${line}, Col ${col}`;
+      listeners.forEach((l) => l());
+    },
+    get: () => value,
+    subscribe: (l: () => void) => {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+  };
+}
+
+function CursorPosition({ store }: { store: ReturnType<typeof createCursorStore> }) {
+  const label = useSyncExternalStore(store.subscribe, store.get, store.get);
+  return <span className="ml-auto">{label}</span>;
 }

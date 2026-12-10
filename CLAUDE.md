@@ -10138,5 +10138,20 @@ New feature — CODING assessments with an in-browser VS Code-style editor
   - Tests: `lib/coding.test.ts`, `app/code/[token]/actions.test.ts`,
     `coding-review-actions.test.ts`, coding cases in the assignment
     actions test, proxy pin. Not verified in a browser (local DB was down).
+  - Follow-up: entry page redesigned (white, SIU wordmark + FECT logo in
+    the header and both logos on the sign-in card, brand navy/green,
+    countdown tiles, laptop layout). Monaco is now SELF-HOSTED:
+    `scripts/copy-monaco.mjs` copies `node_modules/monaco-editor/min/vs`
+    (pinned 0.55.1, the version `@monaco-editor/react` targets) to
+    `public/monaco/vs` before `next dev`/`next build` (git-ignored; the
+    proxy matcher skips `/monaco/` so it loads without login), and it's
+    preloaded while the student types their ID. The editor is UNCONTROLLED
+    (Monaco models keyed by path; the workspace keeps files in a ref and
+    snapshots them 250ms after typing pauses for the explorer/preview), the
+    countdown and Ln/Col are their own tiny components, so typing never
+    re-renders the workspace. Divider fix: a full-screen overlay covers the
+    preview iframe while dragging (the iframe used to swallow the pointer,
+    so the browser could grow but not shrink); range 15–80%.
+    Verified in a real browser (temporary preview route, sample files).
 
 Update this section whenever a phase is completed.

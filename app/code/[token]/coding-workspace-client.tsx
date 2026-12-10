@@ -26,7 +26,7 @@ import {
   Files,
   Loader2,
   Lock,
-  LogIn,
+  Terminal,
   PanelRightClose,
   PanelRightOpen,
   Send,
@@ -225,269 +225,153 @@ function Gate({
   }
 
   return (
-    <main className="relative flex min-h-dvh flex-col overflow-hidden bg-white text-slate-900">
+    <main className="relative flex min-h-dvh items-center justify-center overflow-hidden bg-white px-6 py-10 text-slate-900">
       {/* soft brand backdrop */}
-      <div className="pointer-events-none absolute -top-40 -right-40 size-[520px] rounded-full bg-[#73E89C]/20 blur-3xl" />
-      <div className="pointer-events-none absolute -bottom-48 -left-40 size-[560px] rounded-full bg-[#204788]/10 blur-3xl" />
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(#204788_1px,transparent_1px)] [background-size:22px_22px] opacity-[0.06]" />
+      <div className="pointer-events-none absolute -top-48 -right-40 size-[560px] rounded-full bg-[#73E89C]/20 blur-3xl" />
+      <div className="pointer-events-none absolute -bottom-52 -left-40 size-[600px] rounded-full bg-[#204788]/10 blur-3xl" />
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(#204788_1px,transparent_1px)] [background-size:22px_22px] opacity-[0.05]" />
 
-      {/* Header with both logos */}
-      <header className="relative z-10 flex items-center justify-between border-b border-slate-100 bg-white/80 px-10 py-4 backdrop-blur">
-        <div className="flex items-center gap-5">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="/siu_wordmark.png"
-            alt="Somali International University"
-            className="h-11 w-auto"
-          />
-          <span className="h-10 w-px bg-slate-200" />
-          <div className="flex items-center gap-3">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/fect_logo.png" alt="FECT" className="size-14" />
-            <div className="leading-tight">
-              <div className="text-sm font-bold tracking-wide text-[#204788]">
-                FECT
-              </div>
-              <div className="text-xs text-slate-500">
-                Faculty of Engineering &amp; Computer Technology
-              </div>
-            </div>
-          </div>
-        </div>
-        <span className="flex items-center gap-2 rounded-full border border-[#204788]/15 bg-[#204788]/5 px-4 py-1.5 text-xs font-semibold text-[#204788]">
-          <Code2 className="size-4" /> Coding Assignment Portal
-        </span>
-      </header>
-
-      <div className="relative z-10 mx-auto grid w-full max-w-6xl flex-1 grid-cols-[1.15fr_1fr] items-center gap-14 px-10 py-12">
-        {/* Left: the assignment */}
-        <section className="sams-gate-in flex flex-col gap-7">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="flex items-center gap-1.5 rounded-full bg-[#204788] px-3 py-1 text-xs font-semibold text-white shadow-sm shadow-[#204788]/30">
+      <div className="sams-gate-in relative w-full max-w-[480px]">
+        <div className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-[0_30px_80px_-24px_rgba(32,71,136,0.35)]">
+          {/* editor-window title bar */}
+          <div className="flex items-center gap-2 border-b border-slate-100 bg-slate-50/80 px-5 py-3">
+            <span className="size-3 rounded-full bg-[#ff5f57]" />
+            <span className="size-3 rounded-full bg-[#febc2e]" />
+            <span className="size-3 rounded-full bg-[#28c840]" />
+            <span className="ml-2 truncate font-mono text-xs text-slate-400">~/coding-assignment</span>
+            <span className="ml-auto flex shrink-0 items-center gap-1.5 rounded-full bg-[#204788] px-2.5 py-1 text-[11px] font-semibold text-white">
               <Code2 className="size-3.5" /> {info.languageLabel}
             </span>
-            <span className="rounded-full bg-[#73E89C]/25 px-3 py-1 text-xs font-semibold text-[#1d7a46]">
-              {info.assessmentTitle}
-            </span>
           </div>
 
-          <div>
-            <h1 className="text-[2.6rem] leading-[1.1] font-bold tracking-tight text-slate-900">
-              {info.instructionTitle}
-            </h1>
-            <p className="mt-3 text-lg text-slate-500">
-              {info.courseName} ·{" "}
-              <span className="font-medium text-slate-700">
-                {info.classLabel}
+          <div className="flex flex-col gap-6 px-9 pt-8 pb-8">
+            {/* logos */}
+            <div className="flex items-center justify-center gap-5">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/siu_logo_mark.png" alt="Somali International University" className="size-16 object-contain" />
+              <span className="h-10 w-px bg-slate-200" />
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/fect_logo.png" alt="FECT" className="size-[92px] -my-3 object-contain" />
+            </div>
+
+            {/* the assignment */}
+            <div className="text-center">
+              <span className="inline-block rounded-full bg-[#73E89C]/25 px-3 py-1 text-xs font-semibold text-[#1d7a46]">
+                {info.assessmentTitle}
               </span>
-            </p>
-            <p className="mt-1 flex items-center gap-1.5 text-sm text-slate-500">
-              <GraduationCap className="size-4 text-[#204788]" />{" "}
-              {info.lecturerName}
-            </p>
-          </div>
-
-          <div>
-            <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold tracking-wider text-slate-400 uppercase">
-              <Clock className="size-3.5" /> {closed ? "Closed" : "Time left"} ·
-              due {formatDeadline(info.deadline)}
+              <h1 className="mt-3 text-2xl leading-snug font-bold tracking-tight text-balance text-slate-900">
+                {info.instructionTitle}
+              </h1>
+              <p className="mt-2 text-sm text-slate-500">
+                {info.courseName} · <span className="font-medium text-slate-700">{info.classLabel}</span>
+              </p>
+              <p className="mt-1 flex items-center justify-center gap-1.5 text-xs text-slate-400">
+                <GraduationCap className="size-3.5 text-[#204788]" /> {info.lecturerName}
+              </p>
             </div>
-            <CountdownTiles deadline={deadlineMs} />
-          </div>
 
-          <CodeWindowArt language={info.languageLabel} />
-        </section>
+            <CountdownStrip deadline={deadlineMs} due={formatDeadline(info.deadline)} />
 
-        {/* Right: sign-in card */}
-        <section className="sams-gate-in rounded-3xl border border-slate-200 bg-white p-9 shadow-[0_24px_60px_-20px_rgba(32,71,136,0.28)] [animation-delay:120ms]">
-          <div className="mb-7 flex flex-col items-center text-center">
-            <div className="mb-5 flex items-center gap-4">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src="/siu_logo_mark.png"
-                alt="SIU"
-                className="size-20 object-contain drop-shadow-sm"
-              />
-              <span className="h-12 w-px bg-slate-200" />
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src="/fect_logo.png"
-                alt="FECT"
-                className="size-24 object-contain"
-              />
-            </div>
-            <h2 className="text-2xl font-bold text-slate-900">
-              Open your workspace
-            </h2>
-            <p className="mt-1 text-sm text-slate-500">
-              Enter your student ID to start coding.
-            </p>
-          </div>
-
-          {info.unavailable ? (
-            <div className="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
-              <Lock className="size-4" /> This assignment is no longer open.
-            </div>
-          ) : (
-            <form onSubmit={submit} className="flex flex-col gap-4">
-              <label className="flex flex-col gap-1.5">
-                <span className="text-sm font-medium text-slate-700">
-                  Student ID
-                </span>
+            {info.unavailable ? (
+              <div className="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+                <Lock className="size-4" /> This assignment is no longer open.
+              </div>
+            ) : (
+              <form onSubmit={submit} className="flex flex-col gap-3">
                 <div className="group relative">
                   <IdCard className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-slate-400 transition-colors group-focus-within:text-[#204788]" />
                   <input
                     value={studentNo}
                     onChange={(e) => setStudentNo(e.target.value)}
-                    placeholder="e.g. 138071"
+                    placeholder="Your student ID"
+                    aria-label="Student ID"
                     autoFocus
                     autoComplete="off"
-                    className="h-14 w-full rounded-xl border border-slate-200 bg-white pl-12 font-mono text-base font-semibold tracking-wide text-slate-900 transition-[border-color,box-shadow] outline-none placeholder:font-sans placeholder:font-normal placeholder:text-slate-400 hover:border-slate-300 focus:border-[#204788] focus:ring-4 focus:ring-[#204788]/10"
+                    className="h-14 w-full rounded-2xl border border-slate-200 bg-slate-50/60 pl-12 font-mono text-base font-semibold tracking-wide text-slate-900 transition-[border-color,box-shadow,background-color] outline-none placeholder:font-sans placeholder:font-normal placeholder:tracking-normal placeholder:text-slate-400 hover:border-slate-300 focus:border-[#204788] focus:bg-white focus:ring-4 focus:ring-[#204788]/10"
                   />
                 </div>
-              </label>
-              {info.requirePhone && (
-                <label className="flex flex-col gap-1.5">
-                  <span className="text-sm font-medium text-slate-700">
-                    Last 4 digits of your phone
-                  </span>
+                {info.requirePhone && (
                   <input
                     value={last4}
-                    onChange={(e) =>
-                      setLast4(e.target.value.replace(/\D/g, "").slice(0, 4))
-                    }
+                    onChange={(e) => setLast4(e.target.value.replace(/\D/g, "").slice(0, 4))}
                     inputMode="numeric"
-                    placeholder="••••"
-                    className="h-14 w-full rounded-xl border border-slate-200 bg-white px-4 text-center font-mono text-xl tracking-[0.6em] text-slate-900 outline-none focus:border-[#204788] focus:ring-4 focus:ring-[#204788]/10"
+                    placeholder="Last 4 digits of your phone"
+                    aria-label="Last 4 digits of your phone"
+                    className="h-14 w-full rounded-2xl border border-slate-200 bg-slate-50/60 px-4 text-center font-mono text-lg tracking-[0.4em] text-slate-900 outline-none placeholder:font-sans placeholder:text-sm placeholder:tracking-normal placeholder:text-slate-400 focus:border-[#204788] focus:bg-white focus:ring-4 focus:ring-[#204788]/10"
                   />
-                </label>
-              )}
-              {error && (
-                <div className="flex items-center gap-2 rounded-xl border border-red-100 bg-red-50 px-3.5 py-2.5 text-sm text-red-700">
-                  <AlertTriangle className="size-4 shrink-0" /> {error}
-                </div>
-              )}
-              <button
-                type="submit"
-                disabled={busy}
-                className="group mt-1 flex h-14 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#204788] to-[#2d5fae] text-base font-semibold text-white shadow-lg shadow-[#204788]/25 transition-all hover:shadow-xl hover:shadow-[#204788]/30 active:scale-[0.99] disabled:opacity-70"
-              >
-                {busy ? (
-                  <Loader2 className="size-5 animate-spin" />
-                ) : (
-                  <LogIn className="size-5" />
                 )}
-                {closed ? "View my work" : "Open my editor"}
-                {!busy && (
-                  <ArrowRight className="size-4 transition-transform group-hover:translate-x-1" />
+                {error && (
+                  <div className="flex items-start gap-2 rounded-xl border border-red-100 bg-red-50 px-3.5 py-2.5 text-sm text-red-700">
+                    <AlertTriangle className="mt-0.5 size-4 shrink-0" /> {error}
+                  </div>
                 )}
-              </button>
-            </form>
-          )}
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="group flex h-14 items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#204788] to-[#2d5fae] text-base font-semibold text-white shadow-lg shadow-[#204788]/25 transition-all hover:shadow-xl hover:shadow-[#204788]/30 active:scale-[0.99] disabled:opacity-70"
+                >
+                  {busy ? <Loader2 className="size-5 animate-spin" /> : <Terminal className="size-5" />}
+                  {closed ? "View my work" : "Start coding"}
+                  {!busy && <ArrowRight className="size-4 transition-transform group-hover:translate-x-1" />}
+                </button>
+              </form>
+            )}
 
-          <ul className="mt-7 grid grid-cols-3 gap-2 border-t border-slate-100 pt-6 text-center text-[11px] text-slate-500">
-            <li className="flex flex-col items-center gap-1.5">
-              <span className="flex size-9 items-center justify-center rounded-xl bg-[#73E89C]/20 text-[#1d7a46]">
-                <Cloud className="size-4" />
+            <div className="flex items-center justify-center gap-4 text-[11px] text-slate-400">
+              <span className="flex items-center gap-1">
+                <Cloud className="size-3.5 text-[#2FA866]" /> Autosave
               </span>
-              Saves automatically
-            </li>
-            <li className="flex flex-col items-center gap-1.5">
-              <span className="flex size-9 items-center justify-center rounded-xl bg-[#204788]/10 text-[#204788]">
-                <Eye className="size-4" />
+              <span className="size-1 rounded-full bg-slate-300" />
+              <span className="flex items-center gap-1">
+                <Eye className="size-3.5 text-[#204788]" /> Live preview
               </span>
-              Live preview
-            </li>
-            <li className="flex flex-col items-center gap-1.5">
-              <span className="flex size-9 items-center justify-center rounded-xl bg-red-50 text-red-600">
-                <ShieldAlert className="size-4" />
+              <span className="size-1 rounded-full bg-slate-300" />
+              <span className="flex items-center gap-1">
+                <ShieldAlert className="size-3.5 text-red-500" /> Copy &amp; paste off
               </span>
-              Copy &amp; paste off
-            </li>
-          </ul>
-        </section>
+            </div>
+          </div>
+        </div>
+
+        <p className="mt-5 text-center text-xs text-slate-400">
+          Somali International University · Faculty of Engineering &amp; Computer Technology
+        </p>
       </div>
-
-      <footer className="relative z-10 border-t border-slate-100 py-4 text-center text-xs text-slate-400">
-        Somali International University · Faculty of Engineering &amp; Computer
-        Technology
-      </footer>
     </main>
   );
 }
 
-function CountdownTiles({ deadline }: { deadline: number }) {
+// Compact "time left" strip under the assignment title.
+function CountdownStrip({ deadline, due }: { deadline: number; due: string }) {
   const now = useNow();
   const ms = Math.max(0, deadline - now);
   const s = Math.floor(ms / 1000);
   const parts = [
-    ["Days", Math.floor(s / 86400)],
-    ["Hours", Math.floor((s % 86400) / 3600)],
-    ["Minutes", Math.floor((s % 3600) / 60)],
-    ["Seconds", s % 60],
+    ["days", Math.floor(s / 86400)],
+    ["hrs", Math.floor((s % 86400) / 3600)],
+    ["min", Math.floor((s % 3600) / 60)],
+    ["sec", s % 60],
   ] as const;
   const urgent = ms > 0 && ms < 3600_000;
+  const tone = ms === 0 ? "text-red-500" : urgent ? "text-amber-600" : "text-[#204788]";
   return (
-    <div className="flex gap-3">
-      {parts.map(([label, v]) => (
-        <div
-          key={label}
-          className={cn(
-            "flex w-20 flex-col items-center rounded-2xl border bg-white py-3 shadow-sm",
-            ms === 0
-              ? "border-red-200"
-              : urgent
-                ? "border-amber-300"
-                : "border-slate-200",
-          )}
-        >
-          <span
-            className={cn(
-              "font-mono text-3xl font-bold tabular-nums",
-              ms === 0
-                ? "text-red-500"
-                : urgent
-                  ? "text-amber-600"
-                  : "text-[#204788]",
-            )}
-          >
-            {String(v).padStart(2, "0")}
-          </span>
-          <span className="mt-0.5 text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
-            {label}
-          </span>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-// Decorative mini editor window that "types" a line.
-function CodeWindowArt({ language }: { language: string }) {
-  return (
-    <div className="w-full max-w-md overflow-hidden rounded-2xl border border-slate-800 bg-[#1e1e1e] shadow-2xl shadow-slate-900/20">
-      <div className="flex items-center gap-1.5 border-b border-white/5 bg-[#252526] px-4 py-2.5">
-        <span className="size-2.5 rounded-full bg-[#ff5f57]" />
-        <span className="size-2.5 rounded-full bg-[#febc2e]" />
-        <span className="size-2.5 rounded-full bg-[#28c840]" />
-        <span className="ml-3 font-mono text-[11px] text-slate-500">
-          {language}
-        </span>
+    <div className="rounded-2xl border border-slate-100 bg-slate-50/70 px-4 py-3">
+      <div className="mb-2 flex items-center justify-center gap-1.5 text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
+        <Clock className="size-3.5" /> {ms === 0 ? "Closed" : "Time left"} · due {due}
       </div>
-      <pre className="px-5 py-4 font-mono text-[13px] leading-6 text-slate-300">
-        <span className="text-slate-600">1 </span>
-        <span className="text-[#569cd6]">const</span>{" "}
-        <span className="text-[#9cdcfe]">student</span> ={" "}
-        <span className="text-[#ce9178]">&quot;ready&quot;</span>;{"\n"}
-        <span className="text-slate-600">2 </span>
-        <span className="text-[#dcdcaa]">build</span>(
-        <span className="text-[#9cdcfe]">skills</span>);{"\n"}
-        <span className="text-slate-600">3 </span>
-        <span className="sams-type text-[#6a9955]">
-          {"// your code starts here…"}
-        </span>
-        <span className="sams-caret ml-0.5 inline-block h-4 w-[2px] translate-y-0.5 bg-[#73E89C]" />
-      </pre>
+      <div className="flex items-start justify-center gap-1.5">
+        {parts.map(([label, v], i) => (
+          <div key={label} className="flex items-start gap-1.5">
+            <div className="flex w-14 flex-col items-center">
+              <span className={cn("font-mono text-2xl leading-none font-bold tabular-nums", tone)}>
+                {String(v).padStart(2, "0")}
+              </span>
+              <span className="mt-1 text-[10px] font-medium text-slate-400 uppercase">{label}</span>
+            </div>
+            {i < parts.length - 1 && <span className={cn("font-mono text-xl leading-none font-bold opacity-30", tone)}>:</span>}
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

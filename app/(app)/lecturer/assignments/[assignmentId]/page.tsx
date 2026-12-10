@@ -3,6 +3,14 @@ import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { AssessmentsClient } from "./assessments-client";
 import { formatClassLabel } from "@/lib/class-label";
+import { utcToZonedLocal } from "@/lib/events";
+import { CAMPUS_TIME_ZONE } from "@/lib/timetable-now";
+
+// A week from today, 23:59 campus time — the coding form's starting value.
+function defaultCodingDeadline() {
+  const inAWeek = new Date(Date.now() + 7 * 24 * 3600 * 1000);
+  return utcToZonedLocal(inAWeek, CAMPUS_TIME_ZONE).slice(0, 11) + "23:59";
+}
 
 export default async function AssignmentAssessmentsPage({
   params,
@@ -31,6 +39,7 @@ export default async function AssignmentAssessmentsPage({
       where: { assignmentId, deletedAt: null },
       include: {
         assessmentType: true,
+        codingTask: { include: { _count: { select: { submissions: true } } } },
         _count: { select: { results: true } },
       },
       orderBy: { createdAt: "desc" },
@@ -52,12 +61,25 @@ export default async function AssignmentAssessmentsPage({
   return (
     <AssessmentsClient
       assignmentId={assignmentId}
-      assessments={assessments.map(({ _count, ...assessment }) => ({
+      assessments={assessments.map(({ _count, codingTask, ...assessment }) => ({
         ...assessment,
         maximumMarks: Number(assessment.maximumMarks),
         resultCount: _count.results,
+        coding: codingTask
+          ? {
+              instructionTitle: codingTask.instructionTitle,
+              instructions: codingTask.instructions,
+              imageDataUrl: codingTask.imageDataUrl ?? "",
+              language: codingTask.language,
+              deadlineLocal: utcToZonedLocal(codingTask.deadline, CAMPUS_TIME_ZONE),
+              deadline: codingTask.deadline.toISOString(),
+              requirePhone: codingTask.requirePhone,
+              submissionCount: codingTask._count.submissions,
+            }
+          : null,
       }))}
       studentCount={studentCount}
+      defaultDeadlineLocal={defaultCodingDeadline()}
       courseCode={assignment.course.code}
       studyMode={assignment.class.studyMode}
       semesterClosed={assignment.semester.isClosed}

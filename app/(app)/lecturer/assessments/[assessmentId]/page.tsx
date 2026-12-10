@@ -20,6 +20,25 @@ export default async function AssessmentDetailPage({
     notFound();
   }
 
+  const codingTask =
+    assessment.kind === "CODING"
+      ? await prisma.codingTask.findUnique({
+          where: { assessmentId },
+          select: {
+            id: true,
+            token: true,
+            instructionTitle: true,
+            language: true,
+            deadline: true,
+            requirePhone: true,
+            submissions: {
+              select: { enrollmentId: true, status: true, submittedAt: true, lastSavedAt: true, pasteAttempts: true },
+            },
+          },
+        })
+      : null;
+  const submissionByEnrollment = new Map((codingTask?.submissions ?? []).map((s) => [s.enrollmentId, s]));
+
   const [enrollments, results, groups] = await Promise.all([
     getActiveEnrollments(assessment.assignment),
     prisma.assessmentResult.findMany({ where: { assessmentId } }),
@@ -64,6 +83,17 @@ export default async function AssessmentDetailPage({
       updatedAt: result?.updatedAt.toISOString() ?? null,
       isCorrected: result?.isCorrected ?? false,
       carriedOver: carriedOver[enrollment.id],
+      coding: codingTask
+        ? (() => {
+            const sub = submissionByEnrollment.get(enrollment.id);
+            return {
+              status: sub?.status ?? "NOT_STARTED",
+              submittedAt: sub?.submittedAt?.toISOString() ?? null,
+              lastSavedAt: sub?.lastSavedAt.toISOString() ?? null,
+              pasteAttempts: sub?.pasteAttempts ?? 0,
+            };
+          })()
+        : undefined,
     };
   });
 
@@ -82,6 +112,17 @@ export default async function AssessmentDetailPage({
       gridRows={gridRows}
       groups={groups}
       assignmentId={assessment.assignmentId}
+      coding={
+        codingTask
+          ? {
+              token: codingTask.token,
+              instructionTitle: codingTask.instructionTitle,
+              language: codingTask.language,
+              deadline: codingTask.deadline.toISOString(),
+              requirePhone: codingTask.requirePhone,
+            }
+          : null
+      }
     />
   );
 }

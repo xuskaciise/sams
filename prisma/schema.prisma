@@ -39,6 +39,28 @@ enum ExamPhase {
   FINAL
 }
 
+// NORMAL = marks entered by the lecturer only. CODING = students also get a
+// public in-browser code editor (CodingTask) and the lecturer reviews what
+// they wrote before entering the mark in the normal grid.
+enum AssessmentKind {
+  NORMAL
+  CODING
+}
+
+enum CodingLanguage {
+  HTML_CSS_JS
+  JAVASCRIPT
+  PYTHON
+  CPP
+  C
+  JAVA
+}
+
+enum CodingSubmissionStatus {
+  IN_PROGRESS
+  SUBMITTED
+}
+
 enum AssessmentStatus {
   DRAFT
   PUBLISHED
@@ -1015,13 +1037,14 @@ model StudentCourseEnrollment {
   // kanina wuxuu noqdaa TRANSFERRED — marks-kiisu way la joogaan
   transferredToId String?          @unique @map("transferred_to_id")
 
-  student         Student                  @relation(fields: [studentId], references: [id])
-  course          Course                   @relation(fields: [courseId], references: [id])
-  class           Class                    @relation(fields: [classId], references: [id])
-  semester        Semester                 @relation(fields: [semesterId], references: [id])
-  transferredTo   StudentCourseEnrollment? @relation("EnrollmentTransfer", fields: [transferredToId], references: [id])
-  transferredFrom StudentCourseEnrollment? @relation("EnrollmentTransfer")
-  results         AssessmentResult[]
+  student           Student                  @relation(fields: [studentId], references: [id])
+  course            Course                   @relation(fields: [courseId], references: [id])
+  class             Class                    @relation(fields: [classId], references: [id])
+  semester          Semester                 @relation(fields: [semesterId], references: [id])
+  transferredTo     StudentCourseEnrollment? @relation("EnrollmentTransfer", fields: [transferredToId], references: [id])
+  transferredFrom   StudentCourseEnrollment? @relation("EnrollmentTransfer")
+  results           AssessmentResult[]
+  codingSubmissions CodingSubmission[]
 
   // student-ku ma yeelan karo laba enrollment ACTIVE ah oo isku course+semester
   // (partial unique index — ku dar migration SQL gacanta, eeg NOTES.md)
@@ -1054,6 +1077,7 @@ model Assessment {
   maximumMarks     Decimal          @map("maximum_marks") @db.Decimal(5, 2)
   mode             AssessmentMode
   examPhase        ExamPhase        @default(MIDTERM) @map("exam_phase")
+  kind             AssessmentKind   @default(NORMAL)
   status           AssessmentStatus @default(DRAFT)
   createdBy        String           @map("created_by") // OWNERSHIP — only creator edits
   createdAt        DateTime         @default(now()) @map("created_at")
@@ -1065,10 +1089,57 @@ model Assessment {
   creator        User                     @relation("AssessmentCreator", fields: [createdBy], references: [id])
   results        AssessmentResult[]
   transfers      OwnershipTransfer[]
+  codingTask     CodingTask?
 
   @@index([assignmentId])
   @@index([createdBy])
   @@map("assessments")
+}
+
+// The coding part of a CODING assessment: what to build, an optional
+// screenshot/diagram (inline data: URL, same no-file-storage approach as
+// event logos), the language, a hard deadline, and the public link token
+// students open (/code/[token]) to work in the browser editor.
+model CodingTask {
+  id               String         @id @default(uuid())
+  assessmentId     String         @unique @map("assessment_id")
+  instructionTitle String         @map("instruction_title")
+  instructions     String         @db.Text
+  imageDataUrl     String?        @map("image_data_url") @db.Text
+  language         CodingLanguage
+  deadline         DateTime
+  token            String         @unique
+  // Off = student ID only; on = also the last 4 digits of their phone.
+  requirePhone     Boolean        @default(false) @map("require_phone")
+  createdAt        DateTime       @default(now()) @map("created_at")
+  updatedAt        DateTime       @updatedAt @map("updated_at")
+
+  assessment  Assessment         @relation(fields: [assessmentId], references: [id])
+  submissions CodingSubmission[]
+
+  @@map("coding_tasks")
+}
+
+// One student's workspace for a CodingTask — their files (JSON array of
+// {name, content}), autosaved while they type, locked once SUBMITTED or the
+// deadline passes. pasteAttempts counts blocked copy/paste tries.
+model CodingSubmission {
+  id            String                 @id @default(uuid())
+  codingTaskId  String                 @map("coding_task_id")
+  enrollmentId  String                 @map("enrollment_id")
+  files         Json
+  status        CodingSubmissionStatus @default(IN_PROGRESS)
+  pasteAttempts Int                    @default(0) @map("paste_attempts")
+  startedAt     DateTime               @default(now()) @map("started_at")
+  lastSavedAt   DateTime               @default(now()) @map("last_saved_at")
+  submittedAt   DateTime?              @map("submitted_at")
+
+  codingTask CodingTask              @relation(fields: [codingTaskId], references: [id], onDelete: Cascade)
+  enrollment StudentCourseEnrollment @relation(fields: [enrollmentId], references: [id])
+
+  @@unique([codingTaskId, enrollmentId])
+  @@index([enrollmentId])
+  @@map("coding_submissions")
 }
 
 // GO'AAN #7: Dean transfers ownership — audit-ka gaarka ah

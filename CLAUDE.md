@@ -10081,4 +10081,62 @@ UI change — late-add a result is typed INLINE, no popup (branch `main`):
   UI moved from a dialog to the grid. The dialog and its state were
   removed.
 
+New feature — CODING assessments with an in-browser VS Code-style editor
+  (branch `feature/coding-assessments`): the Add-assessment dialog first
+  asks the **kind** — Normal (unchanged) or Coding. A Coding one also takes
+  an instruction title, what to build, an optional picture (inline data:
+  URL, same 600KB cap/validator as event logos), a language
+  (`CodingLanguage`: HTML_CSS_JS / JAVASCRIPT / PYTHON / CPP / C / JAVA), a
+  deadline (datetime-local read as campus time) and an optional
+  "also ask last 4 phone digits" switch. Coding is always INDIVIDUAL; kind
+  can't change after creation (`KIND_LOCKED`), language can't change once a
+  student has a workspace (`LANGUAGE_LOCKED`), a new deadline must be in the
+  future (`DEADLINE_IN_PAST`). Audited `CODING_ASSESSMENT_CREATED` (and the
+  existing `ASSESSMENT_UPDATED`, both without the image bytes).
+  - **Schema** (migration `20261210000000_coding_assessments`, additive):
+    `Assessment.kind` (`AssessmentKind`, default NORMAL), `CodingTask`
+    (1:1 with Assessment — instructions, image, language, deadline, unique
+    public `token`, `requirePhone`), `CodingSubmission` (task+enrollment
+    unique; `files` JSON `[{name, content}]`, `status` IN_PROGRESS/SUBMITTED,
+    `pasteAttempts`, started/lastSaved/submitted times).
+  - **Student page `/code/[token]`** (public, `proxy.ts` exempts `/code/`):
+    the student enters their ID (+ last 4 phone digits when required) and
+    gets a full-screen VS Code-like workspace — activity bar, Task panel
+    (instructions + picture), Explorer (create/delete files, extensions
+    limited per language, max 20 files / 100k chars each), tabs, **Monaco**
+    (`@monaco-editor/react`, loaded from its CDN), status bar, deadline
+    countdown, and for web languages a **live browser** (sandboxed iframe,
+    no same-origin; local CSS/JS inlined; reloads 600ms after typing; page
+    picker + links between pages) with a console panel; JAVASCRIPT runs
+    with console output; PYTHON/C/C++/Java are editor-only (no in-browser
+    compiler — stated on screen). **Copy, cut, paste, right-click and
+    drag-drop are blocked** (Monaco keybindings + capture-phase DOM
+    listeners, `components/coding/code-editor.tsx`); every blocked try is
+    counted into `pasteAttempts` (never decreases) and shown to the lecturer.
+    **Autosave** 1.5s after typing (+ Ctrl+S, + just before the deadline),
+    Submit locks the work.
+  - **Public actions** (`app/code/[token]/actions.ts`, documented no-session
+    exception like `/r/[token]`): every open/save/submit re-resolves the
+    student (`lib/coding-server.ts`'s `resolveCodingStudent` — ACTIVE
+    enrollment in this assessment's course+class+semester, one generic
+    NO_MATCH) and re-checks the deadline and SUBMITTED lock SERVER-side;
+    files re-validated by `lib/coding.ts`'s `sanitizeFiles`. Throttled with
+    `lib/attempt-limiter.ts` (same limits as results lookup for opens; a
+    large per-IP budget for saves). ID-only is the default — student IDs are
+    guessable, so with the phone switch off a classmate who knows an ID can
+    open (and edit) that student's work; the switch is the mitigation.
+  - **Lecturer**: the assessments list shows a Coding badge + due date; the
+    marks page shows a card with the student link (Copy / WhatsApp share /
+    Open), language, deadline and Submitted / Working / Not started counts;
+    each row gets a status pill and a **Review** button next to the mark box
+    → full-screen read-only review (files in Monaco + live preview, times,
+    paste attempts) with "Allow changes" to reopen a submitted work
+    (`reopenCodingSubmission`, audited `CODING_SUBMISSION_REOPENED`). Review
+    is gated like mark entry: `results.enter` + `requireAssessmentOwner` +
+    the enrollment must be in the assessment's course/class/semester. Marks
+    are still entered in the normal grid.
+  - Tests: `lib/coding.test.ts`, `app/code/[token]/actions.test.ts`,
+    `coding-review-actions.test.ts`, coding cases in the assignment
+    actions test, proxy pin. Not verified in a browser (local DB was down).
+
 Update this section whenever a phase is completed.

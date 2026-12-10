@@ -20,7 +20,8 @@ export function isAlwaysPublic(pathname: string): boolean {
   return (
     ALWAYS_PUBLIC_PATHS.has(pathname) ||
     pathname.startsWith("/e/") ||
-    pathname.startsWith("/r/")
+    pathname.startsWith("/r/") ||
+    pathname.startsWith("/code/")
   );
 }
 

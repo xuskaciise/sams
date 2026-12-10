@@ -5,6 +5,7 @@ vi.mock("@/lib/db", () => ({
   prisma: {
     lecturerCourseAssignment: { findUniqueOrThrow: vi.fn() },
     assessment: { create: vi.fn(), update: vi.fn() },
+    codingTask: { findUnique: vi.fn() },
     assessmentResult: { aggregate: vi.fn(), count: vi.fn() },
   },
 }));
@@ -25,6 +26,13 @@ const input = {
   maximumMarks: 50,
   mode: "INDIVIDUAL" as const,
   examPhase: "FINAL" as const,
+  kind: "NORMAL" as const,
+  instructionTitle: "",
+  instructions: "",
+  imageDataUrl: "",
+  language: "HTML_CSS_JS" as const,
+  deadline: "",
+  requirePhone: false,
 };
 
 describe("assessment examPhase", () => {
@@ -53,7 +61,7 @@ describe("assessment examPhase", () => {
 
   it("persists examPhase on update of a DRAFT assessment", async () => {
     vi.mocked(requireAssessmentOwner).mockResolvedValue({
-      assessment: { id: "a1", assignmentId: "assign-1", status: "DRAFT" },
+      assessment: { id: "a1", kind: "NORMAL", assignmentId: "assign-1", status: "DRAFT" },
     } as never);
     await updateAssessment("a1", input);
     expect(prisma.assessment.update).toHaveBeenCalledWith(
@@ -65,7 +73,7 @@ describe("assessment examPhase", () => {
 
   it("lets the owner edit a PUBLISHED assessment and audits it", async () => {
     vi.mocked(requireAssessmentOwner).mockResolvedValue({
-      assessment: { id: "a1", assignmentId: "assign-1", status: "PUBLISHED", mode: "INDIVIDUAL", maximumMarks: 50 },
+      assessment: { id: "a1", kind: "NORMAL", assignmentId: "assign-1", status: "PUBLISHED", mode: "INDIVIDUAL", maximumMarks: 50 },
     } as never);
     vi.mocked(prisma.assessmentResult.aggregate).mockResolvedValue({ _max: { mark: 40 } } as never);
     await updateAssessment("a1", input);
@@ -75,7 +83,7 @@ describe("assessment examPhase", () => {
 
   it("refuses to drop max marks below an existing mark on a PUBLISHED assessment", async () => {
     vi.mocked(requireAssessmentOwner).mockResolvedValue({
-      assessment: { id: "a1", assignmentId: "assign-1", status: "PUBLISHED", mode: "INDIVIDUAL" },
+      assessment: { id: "a1", kind: "NORMAL", assignmentId: "assign-1", status: "PUBLISHED", mode: "INDIVIDUAL" },
     } as never);
     vi.mocked(prisma.assessmentResult.aggregate).mockResolvedValue({ _max: { mark: 45 } } as never);
     await expect(updateAssessment("a1", { ...input, maximumMarks: 40 })).rejects.toThrow("MAX_BELOW_EXISTING_MARK");
@@ -84,14 +92,14 @@ describe("assessment examPhase", () => {
 
   it("refuses to change mode on a PUBLISHED assessment", async () => {
     vi.mocked(requireAssessmentOwner).mockResolvedValue({
-      assessment: { id: "a1", assignmentId: "assign-1", status: "PUBLISHED", mode: "GROUP" },
+      assessment: { id: "a1", kind: "NORMAL", assignmentId: "assign-1", status: "PUBLISHED", mode: "GROUP" },
     } as never);
     await expect(updateAssessment("a1", input)).rejects.toThrow("MODE_LOCKED");
   });
 
   it("still refuses to edit or delete a CLOSED assessment", async () => {
     vi.mocked(requireAssessmentOwner).mockResolvedValue({
-      assessment: { id: "a1", assignmentId: "assign-1", status: "CLOSED" },
+      assessment: { id: "a1", kind: "NORMAL", assignmentId: "assign-1", status: "CLOSED" },
     } as never);
     await expect(updateAssessment("a1", input)).rejects.toThrow("NOT_EDITABLE");
     await expect(deleteAssessment("a1")).rejects.toThrow("NOT_EDITABLE");
@@ -100,7 +108,7 @@ describe("assessment examPhase", () => {
 
   it("soft-deletes a PUBLISHED assessment and audits how many results it hid", async () => {
     vi.mocked(requireAssessmentOwner).mockResolvedValue({
-      assessment: { id: "a1", assignmentId: "assign-1", status: "PUBLISHED", title: "Quiz" },
+      assessment: { id: "a1", kind: "NORMAL", assignmentId: "assign-1", status: "PUBLISHED", title: "Quiz" },
     } as never);
     vi.mocked(prisma.assessmentResult.count).mockResolvedValue(7 as never);
     await deleteAssessment("a1");
@@ -111,5 +119,75 @@ describe("assessment examPhase", () => {
     expect(audit).toHaveBeenCalledWith(
       expect.objectContaining({ action: "ASSESSMENT_DELETED", oldValue: expect.objectContaining({ resultCount: 7 }) })
     );
+  });
+});
+
+describe("coding assessments", () => {
+  const coding = {
+    ...input,
+    kind: "CODING" as const,
+    instructionTitle: "Portfolio page",
+    instructions: "Build a page with a header",
+    language: "HTML_CSS_JS" as const,
+    deadline: "2099-01-01T23:59",
+    requirePhone: true,
+  };
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.mocked(requirePermission).mockResolvedValue({ id: "user-1" } as never);
+    vi.mocked(prisma.lecturerCourseAssignment.findUniqueOrThrow).mockResolvedValue({
+      lecturer: { userId: "user-1" },
+      semester: { isClosed: false },
+    } as never);
+    vi.mocked(prisma.assessment.create).mockResolvedValue({ id: "a-new" } as never);
+  });
+
+  it("creates the coding task with a link token, forced INDIVIDUAL, and audits without the image", async () => {
+    await createAssessment("assign-1", { ...coding, mode: "INDIVIDUAL" });
+    const data = vi.mocked(prisma.assessment.create).mock.calls[0][0].data as Record<string, unknown> & {
+      codingTask: { create: Record<string, unknown> };
+    };
+    expect(data.kind).toBe("CODING");
+    expect(data.mode).toBe("INDIVIDUAL");
+    expect(data.codingTask.create).toMatchObject({
+      instructionTitle: "Portfolio page",
+      language: "HTML_CSS_JS",
+      requirePhone: true,
+      imageDataUrl: null,
+    });
+    expect(typeof data.codingTask.create.token).toBe("string");
+    expect(data.codingTask.create.deadline).toBeInstanceOf(Date);
+    expect(audit).toHaveBeenCalledWith(
+      expect.objectContaining({ action: "CODING_ASSESSMENT_CREATED", newValue: expect.objectContaining({ hasImage: false }) })
+    );
+  });
+
+  it("requires instructions and rejects GROUP mode for coding", async () => {
+    await expect(createAssessment("assign-1", { ...coding, instructions: "" })).rejects.toThrow();
+    await expect(createAssessment("assign-1", { ...coding, mode: "GROUP" })).rejects.toThrow();
+  });
+
+  it("rejects a deadline in the past and a non-image upload", async () => {
+    await expect(createAssessment("assign-1", { ...coding, deadline: "2001-01-01T10:00" })).rejects.toThrow("DEADLINE_IN_PAST");
+    await expect(
+      createAssessment("assign-1", { ...coding, imageDataUrl: "data:text/html;base64,PHNjcmlwdD4=" })
+    ).rejects.toThrow("INVALID_IMAGE");
+  });
+
+  it("can't switch kind on edit, and locks the language once students started", async () => {
+    vi.mocked(requireAssessmentOwner).mockResolvedValue({
+      assessment: { id: "a1", kind: "NORMAL", assignmentId: "assign-1", status: "DRAFT" },
+    } as never);
+    await expect(updateAssessment("a1", coding)).rejects.toThrow("KIND_LOCKED");
+
+    vi.mocked(requireAssessmentOwner).mockResolvedValue({
+      assessment: { id: "a1", kind: "CODING", assignmentId: "assign-1", status: "DRAFT" },
+    } as never);
+    vi.mocked(prisma.codingTask.findUnique).mockResolvedValue({
+      language: "CPP",
+      _count: { submissions: 2 },
+    } as never);
+    await expect(updateAssessment("a1", coding)).rejects.toThrow("LANGUAGE_LOCKED");
   });
 });

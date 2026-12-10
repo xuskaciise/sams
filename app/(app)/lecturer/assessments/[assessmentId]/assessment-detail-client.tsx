@@ -1,6 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
+import { CheckCircle2, Clock, Code2, Copy, ExternalLink, MessageCircle, ShieldCheck } from "lucide-react";
+import { LANGUAGE_META, isPastDeadline, type CodingLanguageValue } from "@/lib/coding";
 import { useRouter } from "next/navigation";
 import { toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
@@ -37,6 +39,7 @@ export function AssessmentDetailClient({
   gridRows,
   groups,
   assignmentId,
+  coding,
 }: {
   assessmentId: string;
   title: string;
@@ -51,6 +54,13 @@ export function AssessmentDetailClient({
   gridRows: GridRow[];
   groups: GroupWithMembers[];
   assignmentId: string;
+  coding: {
+    token: string;
+    instructionTitle: string;
+    language: CodingLanguageValue;
+    deadline: string;
+    requirePhone: boolean;
+  } | null;
 }) {
   const router = useRouter();
   const [publishOpen, setPublishOpen] = useState(false);
@@ -131,6 +141,8 @@ export function AssessmentDetailClient({
         }
       />
 
+      {coding && <CodingTaskCard coding={coding} rows={gridRows} />}
+
       {totalStudents > 0 && (
         <p className="text-sm text-muted-foreground">
           <span className="font-medium text-foreground">
@@ -180,5 +192,101 @@ export function AssessmentDetailClient({
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+const noopSubscribe = () => () => {};
+
+function CodingTaskCard({
+  coding,
+  rows,
+}: {
+  coding: { token: string; instructionTitle: string; language: CodingLanguageValue; deadline: string; requirePhone: boolean };
+  rows: GridRow[];
+}) {
+  const origin = useSyncExternalStore(noopSubscribe, () => window.location.origin, () => "");
+  const url = `${origin}/code/${coding.token}`;
+  const submitted = rows.filter((r) => r.coding?.status === "SUBMITTED").length;
+  const working = rows.filter((r) => r.coding?.status === "IN_PROGRESS").length;
+  const notStarted = rows.length - submitted - working;
+  const due = new Date(coding.deadline);
+  const past = isPastDeadline(due);
+  const share = `${coding.instructionTitle}\n\nOpen your coding assignment here and enter your student ID${coding.requirePhone ? " and the last 4 digits of your phone" : ""}:\n${url}\n\nDeadline: ${due.toLocaleString()}`;
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(url);
+      toast.success("Link copied.");
+    } catch {
+      toast.error("Couldn't copy — select the link and copy it.");
+    }
+  }
+
+  return (
+    <section className="overflow-hidden rounded-2xl border border-indigo-200 bg-card shadow-xs">
+      <div className="h-1 bg-gradient-to-r from-sky-500 via-indigo-500 to-violet-500" />
+      <div className="flex flex-col gap-4 p-5">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
+          <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-indigo-100 text-indigo-700">
+            <Code2 className="size-5" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="font-semibold">{coding.instructionTitle}</div>
+            <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+              <span className="rounded-md bg-indigo-100 px-1.5 py-0.5 font-semibold text-indigo-700">
+                {LANGUAGE_META[coding.language].label}
+              </span>
+              <span className={past ? "font-medium text-red-600" : undefined}>
+                <Clock className="mr-0.5 inline size-3" />
+                {past ? "Closed " : "Due "}
+                {due.toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}
+              </span>
+              <span className="flex items-center gap-1">
+                <ShieldCheck className="size-3" />
+                {coding.requirePhone ? "ID + last 4 phone digits" : "Student ID only"}
+              </span>
+            </div>
+          </div>
+          <div className="flex gap-2 text-center text-xs">
+            <div className="rounded-lg bg-emerald-50 px-3 py-1.5 text-emerald-700">
+              <div className="text-base font-semibold tabular-nums">{submitted}</div>Submitted
+            </div>
+            <div className="rounded-lg bg-amber-50 px-3 py-1.5 text-amber-700">
+              <div className="text-base font-semibold tabular-nums">{working}</div>Working
+            </div>
+            <div className="rounded-lg bg-slate-100 px-3 py-1.5 text-slate-600">
+              <div className="text-base font-semibold tabular-nums">{notStarted}</div>Not started
+            </div>
+          </div>
+        </div>
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <div className="flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2 font-mono text-xs">
+            <CheckCircle2 className="size-3.5 shrink-0 text-indigo-500" />
+            <span className="truncate">{url}</span>
+          </div>
+          <div className="flex gap-2">
+            <Button variant="outline" size="sm" onClick={copy}>
+              <Copy className="size-3.5" /> Copy
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              nativeButton={false}
+              render={<a href={`https://wa.me/?text=${encodeURIComponent(share)}`} target="_blank" rel="noreferrer" />}
+            >
+              <MessageCircle className="size-3.5" /> WhatsApp
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              nativeButton={false}
+              render={<a href={`/code/${coding.token}`} target="_blank" rel="noreferrer" />}
+            >
+              <ExternalLink className="size-3.5" /> Open
+            </Button>
+          </div>
+        </div>
+      </div>
+    </section>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertCircle, Check, Loader2, Send, SquarePen, X } from "lucide-react";
+import { AlertCircle, Check, Code2, Loader2, Send, SquarePen, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useRouter } from "next/navigation";
 import { toast } from "@/lib/toast";
@@ -27,6 +27,13 @@ import { Label } from "@/components/ui/label";
 import { TableSearchInput } from "@/components/ui/table-search-input";
 import { getActionErrorMessage } from "@/lib/action-error";
 import { saveResult, correctResult, addLateResult, publishLateResult } from "./actions";
+import { CodingReviewDialog } from "./coding-review-dialog";
+
+const CODING_STATUS = {
+  NOT_STARTED: { label: "Not started", className: "bg-slate-100 text-slate-600" },
+  IN_PROGRESS: { label: "Working", className: "bg-amber-100 text-amber-800" },
+  SUBMITTED: { label: "Submitted", className: "bg-emerald-100 text-emerald-800" },
+} as const;
 
 type AttendanceStatus = "PRESENT" | "ABSENT" | "EXEMPT";
 type ResultStatus = "DRAFT" | "PUBLISHED";
@@ -49,6 +56,13 @@ export interface GridRow {
   // enrollment chain — lib/carry-over.ts). Display-only: they belong to
   // another lecturer's assessments and can never be edited from here.
   carriedOver?: CarriedOverSource[];
+  // Only on CODING assessments: where the student's in-browser work stands.
+  coding?: {
+    status: "NOT_STARTED" | "IN_PROGRESS" | "SUBMITTED";
+    submittedAt: string | null;
+    lastSavedAt: string | null;
+    pasteAttempts: number;
+  };
 }
 
 
@@ -137,6 +151,7 @@ export function ResultGrid({
   const [search, setSearch] = useState("");
 
   const [publishingResultId, setPublishingResultId] = useState<string | null>(null);
+  const [reviewing, setReviewing] = useState<string | null>(null);
 
   const markRefs = useRef<Array<HTMLInputElement | null>>([]);
   // Latest rows/markText for saves fired from timers (autosave), which
@@ -594,6 +609,34 @@ export function ResultGrid({
                 </TableCell>
                 <TableCell>
                   <div className="flex items-center justify-end gap-2">
+                    {row.coding && (
+                      <>
+                        <span
+                          className={cn(
+                            "hidden rounded-full px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap lg:inline",
+                            CODING_STATUS[row.coding.status].className
+                          )}
+                          title={
+                            row.coding.submittedAt
+                              ? `Submitted ${new Date(row.coding.submittedAt).toLocaleString()}`
+                              : row.coding.lastSavedAt
+                                ? `Last saved ${new Date(row.coding.lastSavedAt).toLocaleString()}`
+                                : undefined
+                          }
+                        >
+                          {CODING_STATUS[row.coding.status].label}
+                          {row.coding.pasteAttempts > 0 && ` · ${row.coding.pasteAttempts}⚠`}
+                        </span>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setReviewing(row.enrollmentId)}
+                          className="border-indigo-200 text-indigo-700 hover:bg-indigo-50"
+                        >
+                          <Code2 className="size-3.5" /> Review
+                        </Button>
+                      </>
+                    )}
                     {readOnly && row.resultStatus === "PUBLISHED" && row.resultId && (
                       <Button variant="outline" size="sm" onClick={() => openCorrection(row)}>
                         <SquarePen className="size-3.5" /> Correct
@@ -634,6 +677,15 @@ export function ResultGrid({
           )}
         </TableBody>
       </Table>
+
+      {reviewing && (
+        <CodingReviewDialog
+          assessmentId={assessmentId}
+          enrollmentId={reviewing}
+          onClose={() => setReviewing(null)}
+          onReopened={() => router.refresh()}
+        />
+      )}
 
       <Dialog
         open={!!correcting}

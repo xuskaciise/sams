@@ -26,6 +26,21 @@ export function getActionErrorMessage(
     if (error.message === "MAX_BELOW_EXISTING_MARK") {
       return "Max marks can't be lower than a mark a student already has.";
     }
+    if (error.message === "INVALID_IMAGE") {
+      return "The picture must be a PNG, JPG, WEBP, GIF or SVG under 600KB.";
+    }
+    if (error.message === "INVALID_DEADLINE") {
+      return "Pick a valid deadline.";
+    }
+    if (error.message === "DEADLINE_IN_PAST") {
+      return "The deadline must be in the future.";
+    }
+    if (error.message === "KIND_LOCKED") {
+      return "A Normal assessment can't be turned into a Coding one (or back) after it's created.";
+    }
+    if (error.message === "LANGUAGE_LOCKED") {
+      return "Students have already started — the language can't be changed now.";
+    }
     if (error.message === "MODE_LOCKED") {
       return "Individual/Group can't be changed after results are published.";
     }

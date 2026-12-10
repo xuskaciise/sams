@@ -4,7 +4,51 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { requirePermission, requireAssessmentOwner } from "@/lib/auth";
+import { isValidLogoDataUrl } from "@/lib/events";
+import { CAMPUS_TIME_ZONE } from "@/lib/timetable-now";
+import { zonedLocalToUtc } from "@/lib/events";
+import { newCodingToken } from "@/lib/coding-server";
 import { assessmentSchema, type AssessmentInput } from "./schema";
+
+// The coding-task part of the input, validated server-side: image must be
+// a small inline data: URL (same 600KB cap as event logos), the deadline is
+// read as campus wall-clock time.
+function codingFields(data: AssessmentInput) {
+  if (data.imageDataUrl && !isValidLogoDataUrl(data.imageDataUrl)) {
+    throw new Error("INVALID_IMAGE");
+  }
+  const deadline = zonedLocalToUtc(data.deadline, CAMPUS_TIME_ZONE);
+  if (!deadline) throw new Error("INVALID_DEADLINE");
+  return {
+    instructionTitle: data.instructionTitle,
+    instructions: data.instructions,
+    imageDataUrl: data.imageDataUrl || null,
+    language: data.language,
+    deadline,
+    requirePhone: data.requirePhone,
+  };
+}
+
+// What goes in the audit log — never the (large) image itself.
+function auditView(data: AssessmentInput) {
+  const base = {
+    title: data.title,
+    assessmentTypeId: data.assessmentTypeId,
+    maximumMarks: data.maximumMarks,
+    mode: data.mode,
+    examPhase: data.examPhase,
+    kind: data.kind,
+  };
+  if (data.kind !== "CODING") return base;
+  return {
+    ...base,
+    instructionTitle: data.instructionTitle,
+    language: data.language,
+    deadline: data.deadline,
+    requirePhone: data.requirePhone,
+    hasImage: !!data.imageDataUrl,
+  };
+}
 
 export async function createAssessment(
   assignmentId: string,
@@ -24,17 +68,34 @@ export async function createAssessment(
     throw new Error("CLOSED_SEMESTER");
   }
 
-  await prisma.assessment.create({
+  const coding = data.kind === "CODING" ? codingFields(data) : null;
+  if (coding && coding.deadline.getTime() <= Date.now()) {
+    throw new Error("DEADLINE_IN_PAST");
+  }
+
+  const created = await prisma.assessment.create({
     data: {
       assignmentId,
       assessmentTypeId: data.assessmentTypeId,
       title: data.title,
       maximumMarks: data.maximumMarks,
-      mode: data.mode,
+      mode: data.kind === "CODING" ? "INDIVIDUAL" : data.mode,
       examPhase: data.examPhase,
+      kind: data.kind,
       createdBy: user.id,
+      ...(coding ? { codingTask: { create: { ...coding, token: newCodingToken() } } } : {}),
     },
   });
+
+  if (coding) {
+    await audit({
+      userId: user.id,
+      action: "CODING_ASSESSMENT_CREATED",
+      entity: "Assessment",
+      entityId: created.id,
+      newValue: auditView(data),
+    });
+  }
 
   revalidatePath(`/lecturer/assignments/${assignmentId}`);
 }
@@ -56,6 +117,19 @@ export async function updateAssessment(
     throw new Error("NOT_EDITABLE");
   }
   const data = assessmentSchema.parse(input);
+  if (data.kind !== assessment.kind) throw new Error("KIND_LOCKED");
+
+  const existingTask =
+    data.kind === "CODING"
+      ? await prisma.codingTask.findUnique({
+          where: { assessmentId },
+          include: { _count: { select: { submissions: true } } },
+        })
+      : null;
+  const coding = data.kind === "CODING" ? codingFields(data) : null;
+  if (existingTask && coding && existingTask.language !== coding.language && existingTask._count.submissions > 0) {
+    throw new Error("LANGUAGE_LOCKED");
+  }
 
   if (assessment.status === "PUBLISHED") {
     if (data.mode !== assessment.mode) throw new Error("MODE_LOCKED");
@@ -75,8 +149,18 @@ export async function updateAssessment(
       assessmentTypeId: data.assessmentTypeId,
       title: data.title,
       maximumMarks: data.maximumMarks,
-      mode: data.mode,
+      mode: data.kind === "CODING" ? "INDIVIDUAL" : data.mode,
       examPhase: data.examPhase,
+      ...(coding
+        ? {
+            codingTask: {
+              upsert: {
+                create: { ...coding, token: newCodingToken() },
+                update: coding,
+              },
+            },
+          }
+        : {}),
     },
   });
 
@@ -91,9 +175,10 @@ export async function updateAssessment(
       maximumMarks: Number(assessment.maximumMarks),
       mode: assessment.mode,
       examPhase: assessment.examPhase,
+      kind: assessment.kind,
       status: assessment.status,
     },
-    newValue: data,
+    newValue: auditView(data),
   });
 
   revalidatePath(`/lecturer/assignments/${assessment.assignmentId}`);

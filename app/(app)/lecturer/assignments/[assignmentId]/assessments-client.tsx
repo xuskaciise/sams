@@ -11,7 +11,9 @@ import {
   BookOpen,
   CheckCircle2,
   ClipboardList,
+  Code2,
   FileClock,
+  ImagePlus,
   FileText,
   Flag,
   FolderKanban,
@@ -31,6 +33,10 @@ import {
 import type { Assessment, AssessmentType } from "@prisma/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Checkbox } from "@/components/ui/checkbox";
+import { CODING_LANGUAGES, LANGUAGE_META, isPastDeadline, type CodingLanguageValue } from "@/lib/coding";
+import { MAX_LOGO_BYTES } from "@/lib/events";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   Form,
@@ -50,6 +56,16 @@ type AssessmentRow = Omit<Assessment, "maximumMarks"> & {
   maximumMarks: number;
   assessmentType: AssessmentType;
   resultCount: number;
+  coding: {
+    instructionTitle: string;
+    instructions: string;
+    imageDataUrl: string;
+    language: CodingLanguageValue;
+    deadlineLocal: string;
+    deadline: string;
+    requirePhone: boolean;
+    submissionCount: number;
+  } | null;
 };
 
 const PHASES = [
@@ -80,6 +96,13 @@ const EMPTY_FORM: AssessmentInput = {
   maximumMarks: 100,
   mode: "INDIVIDUAL",
   examPhase: "MIDTERM",
+  kind: "NORMAL",
+  instructionTitle: "",
+  instructions: "",
+  imageDataUrl: "",
+  language: "HTML_CSS_JS",
+  deadline: "",
+  requirePhone: false,
 };
 
 export function AssessmentsClient({
@@ -93,6 +116,7 @@ export function AssessmentsClient({
   studyMode,
   semesterClosed,
   studentCount,
+  defaultDeadlineLocal,
 }: {
   assignmentId: string;
   assessments: AssessmentRow[];
@@ -104,6 +128,7 @@ export function AssessmentsClient({
   studyMode: "FT" | "PT" | null;
   semesterClosed: boolean;
   studentCount: number;
+  defaultDeadlineLocal: string;
 }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -115,20 +140,49 @@ export function AssessmentsClient({
     defaultValues: EMPTY_FORM,
   });
 
+  const kind = form.watch("kind");
+  const imageDataUrl = form.watch("imageDataUrl");
+  const [imageError, setImageError] = useState<string | null>(null);
+
   function openCreate() {
     setEditing(null);
-    form.reset(EMPTY_FORM);
+    setImageError(null);
+    form.reset({ ...EMPTY_FORM, deadline: defaultDeadlineLocal });
     setDialogOpen(true);
+  }
+
+  function pickImage(file: File | undefined) {
+    setImageError(null);
+    if (!file) return;
+    if (!file.type.startsWith("image/")) return setImageError("Choose an image file (PNG, JPG, WEBP, GIF or SVG).");
+    if (file.size > MAX_LOGO_BYTES) return setImageError("The picture must be under 600KB.");
+    const reader = new FileReader();
+    reader.onload = () => form.setValue("imageDataUrl", String(reader.result), { shouldDirty: true });
+    reader.readAsDataURL(file);
   }
 
   function openEdit(assessment: AssessmentRow) {
     setEditing(assessment);
+    setImageError(null);
+    const c = assessment.coding;
     form.reset({
+      ...EMPTY_FORM,
       title: assessment.title,
       assessmentTypeId: assessment.assessmentTypeId,
       maximumMarks: assessment.maximumMarks,
       mode: assessment.mode,
       examPhase: assessment.examPhase,
+      kind: assessment.kind,
+      ...(c
+        ? {
+            instructionTitle: c.instructionTitle,
+            instructions: c.instructions,
+            imageDataUrl: c.imageDataUrl,
+            language: c.language,
+            deadline: c.deadlineLocal,
+            requirePhone: c.requirePhone,
+          }
+        : {}),
     });
     setDialogOpen(true);
   }
@@ -284,7 +338,7 @@ export function AssessmentsClient({
       )}
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="sm:max-w-lg">
+        <DialogContent className={cn("max-h-[92dvh] overflow-y-auto", kind === "CODING" ? "sm:max-w-2xl" : "sm:max-w-lg")}>
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <span className="flex size-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
@@ -295,6 +349,38 @@ export function AssessmentsClient({
           </DialogHeader>
           <Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col gap-4">
+              <FormField
+                control={form.control}
+                name="kind"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Assessment kind</FormLabel>
+                    <div className="grid grid-cols-2 gap-2">
+                      <OptionCard
+                        selected={field.value === "NORMAL"}
+                        disabled={!!editing}
+                        onClick={() => field.onChange("NORMAL")}
+                        icon={ClipboardList}
+                        title="Normal"
+                        text="You enter the marks"
+                      />
+                      <OptionCard
+                        selected={field.value === "CODING"}
+                        disabled={!!editing}
+                        onClick={() => {
+                          field.onChange("CODING");
+                          form.setValue("mode", "INDIVIDUAL");
+                          if (!form.getValues("deadline")) form.setValue("deadline", defaultDeadlineLocal);
+                        }}
+                        icon={Code2}
+                        title="Coding"
+                        text="Students code in the browser"
+                      />
+                    </div>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
               <FormField
                 control={form.control}
                 name="title"
@@ -375,7 +461,7 @@ export function AssessmentsClient({
                       />
                       <OptionCard
                         selected={field.value === "GROUP"}
-                        disabled={!!editing}
+                        disabled={!!editing || kind === "CODING"}
                         onClick={() => field.onChange("GROUP")}
                         icon={UsersRound}
                         title="Group"
@@ -410,6 +496,147 @@ export function AssessmentsClient({
                   </FormItem>
                 )}
               />
+              {kind === "CODING" && (
+                <div className="flex flex-col gap-4 rounded-xl border border-primary/25 bg-primary/[0.03] p-4">
+                  <div className="flex items-center gap-2 text-sm font-semibold text-primary">
+                    <Code2 className="size-4" /> Coding assignment
+                  </div>
+                  <FormField
+                    control={form.control}
+                    name="instructionTitle"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Instruction title</FormLabel>
+                        <FormControl>
+                          <Input placeholder="e.g. Build a personal portfolio page" {...field} />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={form.control}
+                    name="instructions"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>What students must build</FormLabel>
+                        <FormControl>
+                          <Textarea
+                            rows={6}
+                            placeholder={"1. Create a header with your name\n2. Add a navigation bar…"}
+                            {...field}
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <div className="flex flex-col gap-2">
+                    <span className="text-sm font-medium">Picture (optional)</span>
+                    {imageDataUrl ? (
+                      <div className="relative w-fit">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={imageDataUrl} alt="Assignment picture" className="max-h-48 rounded-lg border border-border" />
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="absolute top-2 right-2 bg-card"
+                          onClick={() => form.setValue("imageDataUrl", "", { shouldDirty: true })}
+                        >
+                          <Trash2 className="size-3.5" /> Remove
+                        </Button>
+                      </div>
+                    ) : (
+                      <label className="flex cursor-pointer flex-col items-center gap-1.5 rounded-xl border-2 border-dashed border-border bg-card px-4 py-6 text-center text-sm text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary">
+                        <ImagePlus className="size-6" />
+                        Upload a screenshot or design to copy
+                        <span className="text-xs">PNG, JPG, WEBP, GIF or SVG · up to 600KB</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={(e) => {
+                            pickImage(e.target.files?.[0]);
+                            e.target.value = "";
+                          }}
+                        />
+                      </label>
+                    )}
+                    {imageError && <p className="text-xs text-destructive">{imageError}</p>}
+                  </div>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <FormField
+                      control={form.control}
+                      name="language"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Language</FormLabel>
+                          <Select
+                            value={field.value}
+                            onValueChange={field.onChange}
+                            items={CODING_LANGUAGES.map((l) => ({ value: l, label: LANGUAGE_META[l].label }))}
+                            disabled={!!editing?.coding?.submissionCount}
+                          >
+                            <FormControl>
+                              <SelectTrigger className="w-full">
+                                <SelectValue />
+                              </SelectTrigger>
+                            </FormControl>
+                            <SelectContent>
+                              {CODING_LANGUAGES.map((l) => (
+                                <SelectItem key={l} value={l}>
+                                  {LANGUAGE_META[l].label}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                          <p className="text-xs text-muted-foreground">
+                            {LANGUAGE_META[field.value].run === "web"
+                              ? "Students get a live browser preview."
+                              : LANGUAGE_META[field.value].run === "console"
+                                ? "Students can run it and see console output."
+                                : "Editor only — can't run in the browser."}
+                          </p>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                    <FormField
+                      control={form.control}
+                      name="deadline"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Deadline</FormLabel>
+                          <FormControl>
+                            <Input type="datetime-local" {...field} />
+                          </FormControl>
+                          <p className="text-xs text-muted-foreground">Editing locks automatically after this.</p>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  </div>
+                  <FormField
+                    control={form.control}
+                    name="requirePhone"
+                    render={({ field }) => (
+                      <FormItem>
+                        <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-border bg-card p-3">
+                          <Checkbox checked={field.value} onCheckedChange={(v) => field.onChange(!!v)} className="mt-0.5" />
+                          <span className="text-sm">
+                            <span className="font-medium">Also ask for the last 4 phone digits</span>
+                            <span className="block text-xs text-muted-foreground">
+                              Off = student ID only. Student IDs are easy to guess, so turn this on to stop classmates
+                              opening (and editing) each other&apos;s work.
+                            </span>
+                          </span>
+                        </label>
+                      </FormItem>
+                    )}
+                  />
+                </div>
+              )}
               <Button type="submit" disabled={form.formState.isSubmitting} className="mt-2 h-10">
                 {form.formState.isSubmitting ? (
                   <Loader2 className="size-4 animate-spin" />
@@ -523,13 +750,25 @@ function AssessmentRowView({
     <div className="group flex flex-col gap-3 border-b border-border/70 p-4 transition-colors last:border-0 hover:bg-primary/[0.03] md:flex-row md:items-center md:gap-4">
       <Link href={href} className="flex min-w-0 flex-1 items-center gap-3">
         <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary transition-transform group-hover:scale-105">
-          <TypeIcon name={a.assessmentType.name} className="size-5" />
+          {a.coding ? <Code2 className="size-5" /> : <TypeIcon name={a.assessmentType.name} className="size-5" />}
         </div>
         <div className="min-w-0">
           <div className="truncate font-semibold text-foreground group-hover:text-primary">{a.title}</div>
           <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
             <span>{a.assessmentType.name}</span>
             <span>·</span>
+            {a.coding && (
+              <>
+                <span className="flex items-center gap-1 rounded-md bg-indigo-100 px-1.5 py-0.5 font-semibold text-indigo-700">
+                  <Code2 className="size-3" /> {LANGUAGE_META[a.coding.language].label}
+                </span>
+                <span>·</span>
+                <span className={cn(isPastDeadline(a.coding.deadline) && "text-red-600")}>
+                  Due {new Date(a.coding.deadline).toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}
+                </span>
+                <span>·</span>
+              </>
+            )}
             <span className="flex items-center gap-1">
               {a.mode === "GROUP" ? <UsersRound className="size-3.5" /> : <User className="size-3.5" />}
               {a.mode === "GROUP" ? "Group" : "Individual"}

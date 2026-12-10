@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Ban, ChevronLeft, ChevronRight, Globe, Lock, RotateCw, Terminal, Trash2 } from "lucide-react";
-import { buildConsolePreview, buildWebPreview, type CodingFile } from "@/lib/coding";
+import { buildConsolePreview, buildWebPreview, resolvePreviewLink, type CodingFile } from "@/lib/coding";
 import { cn } from "@/lib/utils";
 
 interface ConsoleLine {
@@ -52,8 +52,11 @@ export function LivePreview({
         setLines((prev) => [...prev.slice(-199), { id: ++lineId.current, level, text: String(data.text ?? "") }]);
         if (level === "error") setConsoleOpen(true);
       } else if (data?.__samsNavigate && data.href) {
-        const target = data.href.replace(/^\.?\//, "").split(/[?#]/)[0];
-        if (htmlPages.includes(target)) setPage(target);
+        // Behave like a real browser: project pages open here, outside
+        // websites open in a new tab.
+        const link = resolvePreviewLink(data.href, htmlPages);
+        if (link?.kind === "page") setPage(link.page);
+        else if (link?.kind === "external") window.open(link.url, "_blank", "noopener,noreferrer");
       }
     }
     window.addEventListener("message", onMessage);

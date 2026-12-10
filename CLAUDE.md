@@ -10153,5 +10153,14 @@ New feature — CODING assessments with an in-browser VS Code-style editor
     preview iframe while dragging (the iframe used to swallow the pointer,
     so the browser could grow but not shrink); range 15–80%.
     Verified in a real browser (temporary preview route, sample files).
+  - Follow-up 2: HTML tags auto-close as you type (`lib/coding.ts`'s
+    `closingTagFor`, wired in `code-editor.tsx` — skips void/self-closing
+    tags, open quotes, and an already-present closing tag); a **Save**
+    button next to Submit (saves now, never submits; autosave still runs);
+    the live preview acts like a browser for links (`resolvePreviewLink`:
+    a project page opens in the preview, an outside site like `google.com`
+    opens in a new tab with https:// added); new language **HTML_CSS**
+    ("HTML & CSS", only .html/.css files) — migration
+    `20261210010000_coding_language_html_css` (enum ADD VALUE).
 
 Update this section whenever a phase is completed.

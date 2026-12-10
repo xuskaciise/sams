@@ -7,6 +7,8 @@ import {
   isPastDeadline,
   monacoLanguageFor,
   sanitizeFiles,
+  closingTagFor,
+  resolvePreviewLink,
 } from "./coding";
 
 describe("fileNameError", () => {
@@ -103,5 +105,49 @@ describe("misc", () => {
     const now = new Date("2026-12-10T10:00:00Z");
     expect(isPastDeadline("2026-12-10T09:59:59Z", now)).toBe(true);
     expect(isPastDeadline("2026-12-10T10:00:01Z", now)).toBe(false);
+  });
+});
+
+describe("closingTagFor (auto-close HTML tags)", () => {
+  it("closes a normal tag, with or without attributes", () => {
+    expect(closingTagFor("  <p>", "")).toBe("</p>");
+    expect(closingTagFor('<div class="box" id="a">', "")).toBe("</div>");
+    expect(closingTagFor("<my-card>", "")).toBe("</my-card>");
+  });
+
+  it("does nothing for void, self-closing, closing tags, comments and doctype", () => {
+    for (const before of ["<br>", '<img src="a.png">', "<input/>", "<div/>", "</p>", "<!DOCTYPE html>", "<!-- hi -->"]) {
+      expect(closingTagFor(before, "")).toBeNull();
+    }
+  });
+
+  it("doesn't double up when the closing tag is already there", () => {
+    expect(closingTagFor("<p>", "</p>")).toBeNull();
+    expect(closingTagFor("<p>", "  </P> rest")).toBeNull();
+  });
+
+  it("doesn't fire inside an unfinished attribute quote or for a > in text", () => {
+    expect(closingTagFor('<a title="x>', "")).toBeNull();
+    expect(closingTagFor("if a > b", "")).toBeNull();
+  });
+});
+
+describe("resolvePreviewLink (preview behaves like a browser)", () => {
+  const pages = ["index.html", "about.html"];
+  it("opens project pages inside the preview", () => {
+    expect(resolvePreviewLink("about.html", pages)).toEqual({ kind: "page", page: "about.html" });
+    expect(resolvePreviewLink("./About.html#top", pages)).toEqual({ kind: "page", page: "about.html" });
+  });
+
+  it("opens websites in a new tab, adding https:// when missing", () => {
+    expect(resolvePreviewLink("google.com", pages)).toEqual({ kind: "external", url: "https://google.com" });
+    expect(resolvePreviewLink("www.siu.edu.so/news", pages)).toEqual({ kind: "external", url: "https://www.siu.edu.so/news" });
+    expect(resolvePreviewLink("http://example.org", pages)).toEqual({ kind: "external", url: "http://example.org" });
+  });
+
+  it("ignores anchors, javascript: links and missing project files", () => {
+    expect(resolvePreviewLink("#section", pages)).toBeNull();
+    expect(resolvePreviewLink("javascript:alert(1)", pages)).toBeNull();
+    expect(resolvePreviewLink("contact.html", pages)).toBeNull();
   });
 });

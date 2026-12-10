@@ -1,9 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import {
   AlertTriangle,
   ArrowRight,
+  Save,
   GraduationCap,
   IdCard,
   BookOpen,
@@ -31,10 +39,23 @@ import { Button } from "@/components/ui/button";
 import { CodeEditor, preloadMonaco } from "@/components/coding/code-editor";
 import { LivePreview } from "@/components/coding/live-preview";
 import { FileIcon } from "@/components/coding/file-icon";
-import { LANGUAGE_META, fileNameError, isPastDeadline, type CodingFile } from "@/lib/coding";
-import type { CodingTaskPublicInfo, CodingWorkspace } from "@/lib/coding-server";
+import {
+  LANGUAGE_META,
+  fileNameError,
+  isPastDeadline,
+  type CodingFile,
+} from "@/lib/coding";
+import type {
+  CodingTaskPublicInfo,
+  CodingWorkspace,
+} from "@/lib/coding-server";
 import { cn } from "@/lib/utils";
-import { openMyWorkspace, saveMyWork, submitMyWork, type SaveResult } from "./actions";
+import {
+  openMyWorkspace,
+  saveMyWork,
+  submitMyWork,
+  type SaveResult,
+} from "./actions";
 
 const AUTOSAVE_MS = 1500;
 
@@ -77,8 +98,17 @@ const REASON_TEXT: Record<string, string> = {
   INVALID: "Please enter your student ID.",
 };
 
-export function CodingWorkspaceClient({ token, info }: { token: string; info: CodingTaskPublicInfo }) {
-  const [identity, setIdentity] = useState<{ studentNo: string; last4: string } | null>(null);
+export function CodingWorkspaceClient({
+  token,
+  info,
+}: {
+  token: string;
+  info: CodingTaskPublicInfo;
+}) {
+  const [identity, setIdentity] = useState<{
+    studentNo: string;
+    last4: string;
+  } | null>(null);
   const [workspace, setWorkspace] = useState<CodingWorkspace | null>(null);
 
   if (!workspace || !identity) {
@@ -93,7 +123,14 @@ export function CodingWorkspaceClient({ token, info }: { token: string; info: Co
       />
     );
   }
-  return <Workspace token={token} info={info} identity={identity} initial={workspace} />;
+  return (
+    <Workspace
+      token={token}
+      info={info}
+      identity={identity}
+      initial={workspace}
+    />
+  );
 }
 
 /* ───────────────────────────── Gate ───────────────────────────── */
@@ -105,7 +142,10 @@ function Gate({
 }: {
   token: string;
   info: CodingTaskPublicInfo;
-  onOpen: (id: { studentNo: string; last4: string }, ws: CodingWorkspace) => void;
+  onOpen: (
+    id: { studentNo: string; last4: string },
+    ws: CodingWorkspace,
+  ) => void;
 }) {
   const [studentNo, setStudentNo] = useState("");
   const [last4, setLast4] = useState("");
@@ -120,24 +160,39 @@ function Gate({
   }, []);
   useEffect(() => {
     if (closed) return;
-    const t = setTimeout(() => setClosed(true), Math.min(Math.max(deadlineMs - Date.now(), 0), 2_147_000_000));
+    const t = setTimeout(
+      () => setClosed(true),
+      Math.min(Math.max(deadlineMs - Date.now(), 0), 2_147_000_000),
+    );
     return () => clearTimeout(t);
   }, [deadlineMs, closed]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!studentNo.trim()) return setError(REASON_TEXT.INVALID);
-    if (info.requirePhone && !/^\d{4}$/.test(last4)) return setError("Enter the last 4 digits of your phone number.");
+    if (info.requirePhone && !/^\d{4}$/.test(last4))
+      return setError("Enter the last 4 digits of your phone number.");
     setBusy(true);
     setError(null);
     try {
-      const res = await openMyWorkspace({ token, studentNo: studentNo.trim(), last4: info.requirePhone ? last4 : "" });
-      if (res.ok) onOpen({ studentNo: studentNo.trim(), last4: info.requirePhone ? last4 : "" }, res.workspace);
+      const res = await openMyWorkspace({
+        token,
+        studentNo: studentNo.trim(),
+        last4: info.requirePhone ? last4 : "",
+      });
+      if (res.ok)
+        onOpen(
+          {
+            studentNo: studentNo.trim(),
+            last4: info.requirePhone ? last4 : "",
+          },
+          res.workspace,
+        );
       else
         setError(
           res.reason === "LOCKED"
             ? `Too many tries. Try again in ${res.retryInMinutes ?? 15} minute(s).`
-            : REASON_TEXT[res.reason] ?? "Something went wrong."
+            : (REASON_TEXT[res.reason] ?? "Something went wrong."),
         );
     } catch {
       setError("Something went wrong. Please try again.");
@@ -157,14 +212,22 @@ function Gate({
       <header className="relative z-10 flex items-center justify-between border-b border-slate-100 bg-white/80 px-10 py-4 backdrop-blur">
         <div className="flex items-center gap-5">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/siu_wordmark.png" alt="Somali International University" className="h-11 w-auto" />
+          <img
+            src="/siu_wordmark.png"
+            alt="Somali International University"
+            className="h-11 w-auto"
+          />
           <span className="h-10 w-px bg-slate-200" />
           <div className="flex items-center gap-3">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/fect_logo.png" alt="FECT" className="size-14" />
             <div className="leading-tight">
-              <div className="text-sm font-bold tracking-wide text-[#204788]">FECT</div>
-              <div className="text-xs text-slate-500">Faculty of Engineering &amp; Computer Technology</div>
+              <div className="text-sm font-bold tracking-wide text-[#204788]">
+                FECT
+              </div>
+              <div className="text-xs text-slate-500">
+                Faculty of Engineering &amp; Computer Technology
+              </div>
             </div>
           </div>
         </div>
@@ -180,22 +243,31 @@ function Gate({
             <span className="flex items-center gap-1.5 rounded-full bg-[#204788] px-3 py-1 text-xs font-semibold text-white shadow-sm shadow-[#204788]/30">
               <Code2 className="size-3.5" /> {info.languageLabel}
             </span>
-            <span className="rounded-full bg-[#73E89C]/25 px-3 py-1 text-xs font-semibold text-[#1d7a46]">{info.assessmentTitle}</span>
+            <span className="rounded-full bg-[#73E89C]/25 px-3 py-1 text-xs font-semibold text-[#1d7a46]">
+              {info.assessmentTitle}
+            </span>
           </div>
 
           <div>
-            <h1 className="text-[2.6rem] leading-[1.1] font-bold tracking-tight text-slate-900">{info.instructionTitle}</h1>
+            <h1 className="text-[2.6rem] leading-[1.1] font-bold tracking-tight text-slate-900">
+              {info.instructionTitle}
+            </h1>
             <p className="mt-3 text-lg text-slate-500">
-              {info.courseName} · <span className="font-medium text-slate-700">{info.classLabel}</span>
+              {info.courseName} ·{" "}
+              <span className="font-medium text-slate-700">
+                {info.classLabel}
+              </span>
             </p>
             <p className="mt-1 flex items-center gap-1.5 text-sm text-slate-500">
-              <GraduationCap className="size-4 text-[#204788]" /> {info.lecturerName}
+              <GraduationCap className="size-4 text-[#204788]" />{" "}
+              {info.lecturerName}
             </p>
           </div>
 
           <div>
             <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold tracking-wider text-slate-400 uppercase">
-              <Clock className="size-3.5" /> {closed ? "Closed" : "Time left"} · due {formatDeadline(info.deadline)}
+              <Clock className="size-3.5" /> {closed ? "Closed" : "Time left"} ·
+              due {formatDeadline(info.deadline)}
             </div>
             <CountdownTiles deadline={deadlineMs} />
           </div>
@@ -208,13 +280,25 @@ function Gate({
           <div className="mb-7 flex flex-col items-center text-center">
             <div className="mb-5 flex items-center gap-4">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/siu_logo_mark.png" alt="SIU" className="size-20 object-contain drop-shadow-sm" />
+              <img
+                src="/siu_logo_mark.png"
+                alt="SIU"
+                className="size-20 object-contain drop-shadow-sm"
+              />
               <span className="h-12 w-px bg-slate-200" />
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/fect_logo.png" alt="FECT" className="size-24 object-contain" />
+              <img
+                src="/fect_logo.png"
+                alt="FECT"
+                className="size-24 object-contain"
+              />
             </div>
-            <h2 className="text-2xl font-bold text-slate-900">Open your workspace</h2>
-            <p className="mt-1 text-sm text-slate-500">Enter your student ID to start coding.</p>
+            <h2 className="text-2xl font-bold text-slate-900">
+              Open your workspace
+            </h2>
+            <p className="mt-1 text-sm text-slate-500">
+              Enter your student ID to start coding.
+            </p>
           </div>
 
           {info.unavailable ? (
@@ -224,7 +308,9 @@ function Gate({
           ) : (
             <form onSubmit={submit} className="flex flex-col gap-4">
               <label className="flex flex-col gap-1.5">
-                <span className="text-sm font-medium text-slate-700">Student ID</span>
+                <span className="text-sm font-medium text-slate-700">
+                  Student ID
+                </span>
                 <div className="group relative">
                   <IdCard className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-slate-400 transition-colors group-focus-within:text-[#204788]" />
                   <input
@@ -239,10 +325,14 @@ function Gate({
               </label>
               {info.requirePhone && (
                 <label className="flex flex-col gap-1.5">
-                  <span className="text-sm font-medium text-slate-700">Last 4 digits of your phone</span>
+                  <span className="text-sm font-medium text-slate-700">
+                    Last 4 digits of your phone
+                  </span>
                   <input
                     value={last4}
-                    onChange={(e) => setLast4(e.target.value.replace(/\D/g, "").slice(0, 4))}
+                    onChange={(e) =>
+                      setLast4(e.target.value.replace(/\D/g, "").slice(0, 4))
+                    }
                     inputMode="numeric"
                     placeholder="••••"
                     className="h-14 w-full rounded-xl border border-slate-200 bg-white px-4 text-center font-mono text-xl tracking-[0.6em] text-slate-900 outline-none focus:border-[#204788] focus:ring-4 focus:ring-[#204788]/10"
@@ -259,9 +349,15 @@ function Gate({
                 disabled={busy}
                 className="group mt-1 flex h-14 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#204788] to-[#2d5fae] text-base font-semibold text-white shadow-lg shadow-[#204788]/25 transition-all hover:shadow-xl hover:shadow-[#204788]/30 active:scale-[0.99] disabled:opacity-70"
               >
-                {busy ? <Loader2 className="size-5 animate-spin" /> : <LogIn className="size-5" />}
+                {busy ? (
+                  <Loader2 className="size-5 animate-spin" />
+                ) : (
+                  <LogIn className="size-5" />
+                )}
                 {closed ? "View my work" : "Open my editor"}
-                {!busy && <ArrowRight className="size-4 transition-transform group-hover:translate-x-1" />}
+                {!busy && (
+                  <ArrowRight className="size-4 transition-transform group-hover:translate-x-1" />
+                )}
               </button>
             </form>
           )}
@@ -290,7 +386,8 @@ function Gate({
       </div>
 
       <footer className="relative z-10 border-t border-slate-100 py-4 text-center text-xs text-slate-400">
-        Somali International University · Faculty of Engineering &amp; Computer Technology
+        Somali International University · Faculty of Engineering &amp; Computer
+        Technology
       </footer>
     </main>
   );
@@ -314,18 +411,28 @@ function CountdownTiles({ deadline }: { deadline: number }) {
           key={label}
           className={cn(
             "flex w-20 flex-col items-center rounded-2xl border bg-white py-3 shadow-sm",
-            ms === 0 ? "border-red-200" : urgent ? "border-amber-300" : "border-slate-200"
+            ms === 0
+              ? "border-red-200"
+              : urgent
+                ? "border-amber-300"
+                : "border-slate-200",
           )}
         >
           <span
             className={cn(
               "font-mono text-3xl font-bold tabular-nums",
-              ms === 0 ? "text-red-500" : urgent ? "text-amber-600" : "text-[#204788]"
+              ms === 0
+                ? "text-red-500"
+                : urgent
+                  ? "text-amber-600"
+                  : "text-[#204788]",
             )}
           >
             {String(v).padStart(2, "0")}
           </span>
-          <span className="mt-0.5 text-[10px] font-semibold tracking-wider text-slate-400 uppercase">{label}</span>
+          <span className="mt-0.5 text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
+            {label}
+          </span>
         </div>
       ))}
     </div>
@@ -340,16 +447,22 @@ function CodeWindowArt({ language }: { language: string }) {
         <span className="size-2.5 rounded-full bg-[#ff5f57]" />
         <span className="size-2.5 rounded-full bg-[#febc2e]" />
         <span className="size-2.5 rounded-full bg-[#28c840]" />
-        <span className="ml-3 font-mono text-[11px] text-slate-500">{language}</span>
+        <span className="ml-3 font-mono text-[11px] text-slate-500">
+          {language}
+        </span>
       </div>
       <pre className="px-5 py-4 font-mono text-[13px] leading-6 text-slate-300">
         <span className="text-slate-600">1 </span>
-        <span className="text-[#569cd6]">const</span> <span className="text-[#9cdcfe]">student</span> ={" "}
+        <span className="text-[#569cd6]">const</span>{" "}
+        <span className="text-[#9cdcfe]">student</span> ={" "}
         <span className="text-[#ce9178]">&quot;ready&quot;</span>;{"\n"}
         <span className="text-slate-600">2 </span>
-        <span className="text-[#dcdcaa]">build</span>(<span className="text-[#9cdcfe]">skills</span>);{"\n"}
+        <span className="text-[#dcdcaa]">build</span>(
+        <span className="text-[#9cdcfe]">skills</span>);{"\n"}
         <span className="text-slate-600">3 </span>
-        <span className="sams-type text-[#6a9955]">{"// your code starts here…"}</span>
+        <span className="sams-type text-[#6a9955]">
+          {"// your code starts here…"}
+        </span>
         <span className="sams-caret ml-0.5 inline-block h-4 w-[2px] translate-y-0.5 bg-[#73E89C]" />
       </pre>
     </div>
@@ -380,15 +493,21 @@ function Workspace({
   // Bumped when a file is deleted, so re-creating the same name starts a
   // fresh Monaco model instead of the old content.
   const [fileGen, setFileGen] = useState<Record<string, number>>({});
-  const [openTabs, setOpenTabs] = useState<string[]>(() => initial.files.slice(0, 3).map((f) => f.name));
+  const [openTabs, setOpenTabs] = useState<string[]>(() =>
+    initial.files.slice(0, 3).map((f) => f.name),
+  );
   const [active, setActive] = useState<string>(initial.files[0]?.name ?? "");
   const [sideView, setSideView] = useState<"files" | "task">("task");
   const [showPreview, setShowPreview] = useState(meta.run !== "none");
-  const [mobilePane, setMobilePane] = useState<"code" | "preview" | "side">("code");
+  const [mobilePane, setMobilePane] = useState<"code" | "preview" | "side">(
+    "code",
+  );
   const [locked, setLocked] = useState(initial.locked);
   const [status, setStatus] = useState(initial.status);
   const [saveState, setSaveState] = useState<SaveState>("saved");
-  const [lastSavedAt, setLastSavedAt] = useState<string | null>(initial.lastSavedAt);
+  const [lastSavedAt, setLastSavedAt] = useState<string | null>(
+    initial.lastSavedAt,
+  );
   const [pasteAttempts, setPasteAttempts] = useState(0);
   const [newFileName, setNewFileName] = useState<string | null>(null);
   const [newFileError, setNewFileError] = useState<string | null>(null);
@@ -401,11 +520,16 @@ function Workspace({
   const deadlineMs = new Date(initial.deadline).getTime();
   // One timer flips this at the deadline — no per-second re-render of the
   // whole workspace (the countdown badges tick on their own).
-  const [deadlinePassed, setDeadlinePassed] = useState(() => isPastDeadline(initial.deadline));
+  const [deadlinePassed, setDeadlinePassed] = useState(() =>
+    isPastDeadline(initial.deadline),
+  );
   useEffect(() => {
     if (deadlinePassed) return;
     const ms = deadlineMs - Date.now();
-    const t = setTimeout(() => setDeadlinePassed(true), Math.min(Math.max(ms, 0), 2_147_000_000));
+    const t = setTimeout(
+      () => setDeadlinePassed(true),
+      Math.min(Math.max(ms, 0), 2_147_000_000),
+    );
     return () => clearTimeout(t);
   }, [deadlineMs, deadlinePassed]);
   const isLocked = locked || deadlinePassed;
@@ -423,7 +547,9 @@ function Workspace({
     setSaveState("error");
     if (res.reason === "DEADLINE") {
       setLocked(true);
-      toast.error("The deadline has passed — your last saved version is what your lecturer will review.");
+      toast.error(
+        "The deadline has passed — your last saved version is what your lecturer will review.",
+      );
     } else if (res.reason === "SUBMITTED") {
       setLocked(true);
       setStatus("SUBMITTED");
@@ -510,7 +636,9 @@ function Workspace({
 
   function updateActive(content: string) {
     if (isLocked) return;
-    filesRef.current = filesRef.current.map((f) => (f.name === active ? { ...f, content } : f));
+    filesRef.current = filesRef.current.map((f) =>
+      f.name === active ? { ...f, content } : f,
+    );
     if (snapTimer.current) clearTimeout(snapTimer.current);
     snapTimer.current = setTimeout(() => setFiles(filesRef.current), 250);
     scheduleSave();
@@ -537,7 +665,11 @@ function Workspace({
 
   function createFile() {
     if (newFileName === null) return;
-    const err = fileNameError(newFileName, initial.language, files.map((f) => f.name));
+    const err = fileNameError(
+      newFileName,
+      initial.language,
+      files.map((f) => f.name),
+    );
     if (err) return setNewFileError(err);
     const name = newFileName.trim();
     commitFiles([...filesRef.current, { name, content: "" }]);
@@ -564,7 +696,7 @@ function Workspace({
       toast.warning(
         kind === "copy"
           ? "Copying is disabled in this assignment."
-          : "Pasting is disabled — type your own code. Attempts are recorded for your lecturer."
+          : "Pasting is disabled — type your own code. Attempts are recorded for your lecturer.",
       );
     }
   }, []);
@@ -626,14 +758,24 @@ function Workspace({
         <button
           type="button"
           onClick={() => setSideView("task")}
-          className={cn("flex-1 px-3 py-2", sideView === "task" ? "border-b-2 border-sky-400 text-white" : "text-slate-400 hover:text-white")}
+          className={cn(
+            "flex-1 px-3 py-2",
+            sideView === "task"
+              ? "border-b-2 border-sky-400 text-white"
+              : "text-slate-400 hover:text-white",
+          )}
         >
           Task
         </button>
         <button
           type="button"
           onClick={() => setSideView("files")}
-          className={cn("flex-1 px-3 py-2", sideView === "files" ? "border-b-2 border-sky-400 text-white" : "text-slate-400 hover:text-white")}
+          className={cn(
+            "flex-1 px-3 py-2",
+            sideView === "files"
+              ? "border-b-2 border-sky-400 text-white"
+              : "text-slate-400 hover:text-white",
+          )}
         >
           Explorer
         </button>
@@ -641,11 +783,15 @@ function Workspace({
 
       {sideView === "task" ? (
         <div className="flex-1 overflow-auto p-4 text-sm leading-relaxed">
-          <h2 className="text-base font-semibold text-white">{initial.instructionTitle}</h2>
+          <h2 className="text-base font-semibold text-white">
+            {initial.instructionTitle}
+          </h2>
           <div className="mt-1 mb-3 text-xs text-slate-400">
             {meta.label} · due {formatDeadline(initial.deadline)}
           </div>
-          <p className="whitespace-pre-wrap text-slate-300">{initial.instructions}</p>
+          <p className="whitespace-pre-wrap text-slate-300">
+            {initial.instructions}
+          </p>
           {initial.imageDataUrl && (
             // eslint-disable-next-line @next/next/no-img-element
             <img
@@ -657,7 +803,8 @@ function Workspace({
           )}
           {meta.run === "none" && (
             <p className="mt-4 rounded-md border border-white/10 bg-white/5 p-2.5 text-xs text-slate-400">
-              {meta.label} can&apos;t run inside the browser — write your code here and your lecturer will review it.
+              {meta.label} can&apos;t run inside the browser — write your code
+              here and your lecturer will review it.
             </p>
           )}
         </div>
@@ -696,7 +843,9 @@ function Workspace({
                 placeholder={`name.${meta.extensions[0]}`}
                 className="w-full rounded border border-sky-500 bg-[#3c3c3c] px-2 py-1 font-mono text-xs text-white outline-none"
               />
-              {newFileError && <p className="mt-1 text-[11px] text-red-400">{newFileError}</p>}
+              {newFileError && (
+                <p className="mt-1 text-[11px] text-red-400">{newFileError}</p>
+              )}
             </div>
           )}
           {files.map((f) => (
@@ -704,7 +853,9 @@ function Workspace({
               key={f.name}
               className={cn(
                 "group flex cursor-pointer items-center gap-2 px-3 py-1",
-                f.name === active ? "bg-[#37373d] text-white" : "hover:bg-[#2a2d2e]"
+                f.name === active
+                  ? "bg-[#37373d] text-white"
+                  : "hover:bg-[#2a2d2e]",
               )}
               onClick={() => openFile(f.name)}
             >
@@ -725,7 +876,9 @@ function Workspace({
               )}
             </div>
           ))}
-          <p className="px-3 pt-3 text-[11px] text-slate-500">Allowed: {meta.extensions.map((e) => "." + e).join(" ")}</p>
+          <p className="px-3 pt-3 text-[11px] text-slate-500">
+            Allowed: {meta.extensions.map((e) => "." + e).join(" ")}
+          </p>
         </div>
       )}
     </div>
@@ -740,7 +893,9 @@ function Workspace({
             onClick={() => setActive(name)}
             className={cn(
               "group flex cursor-pointer items-center gap-2 border-r border-black/30 px-3 text-[13px] whitespace-nowrap",
-              name === active ? "border-t-2 border-t-sky-400 bg-[#1e1e1e] text-white" : "bg-[#2d2d2d] text-slate-400 hover:text-slate-200"
+              name === active
+                ? "border-t-2 border-t-sky-400 bg-[#1e1e1e] text-white"
+                : "bg-[#2d2d2d] text-slate-400 hover:text-slate-200",
             )}
           >
             <FileIcon name={name} />
@@ -792,13 +947,20 @@ function Workspace({
           <Code2 className="size-4 text-white" />
         </div>
         <div className="min-w-0 flex-1">
-          <div className="truncate text-sm font-medium text-white">{initial.instructionTitle}</div>
+          <div className="truncate text-sm font-medium text-white">
+            {initial.instructionTitle}
+          </div>
           <div className="truncate text-[11px] text-slate-400">
             {initial.studentName} · {initial.studentNo} · {info.courseName}
           </div>
         </div>
 
-        <DeadlineBadge deadline={deadlineMs} locked={isLocked} submitted={status === "SUBMITTED"} title={`Deadline: ${formatDeadline(initial.deadline)}`} />
+        <DeadlineBadge
+          deadline={deadlineMs}
+          locked={isLocked}
+          submitted={status === "SUBMITTED"}
+          title={`Deadline: ${formatDeadline(initial.deadline)}`}
+        />
 
         {meta.run !== "none" && (
           <button
@@ -807,7 +969,11 @@ function Workspace({
             className="hidden rounded p-1.5 text-slate-300 hover:bg-white/10 md:block"
             title={showPreview ? "Hide browser" : "Show browser"}
           >
-            {showPreview ? <PanelRightClose className="size-4" /> : <PanelRightOpen className="size-4" />}
+            {showPreview ? (
+              <PanelRightClose className="size-4" />
+            ) : (
+              <PanelRightOpen className="size-4" />
+            )}
           </button>
         )}
 
@@ -816,14 +982,38 @@ function Workspace({
             <CheckCircle2 className="size-4" /> Submitted
           </span>
         ) : (
-          <Button
-            size="sm"
-            onClick={() => setSubmitOpen(true)}
-            disabled={isLocked}
-            className="bg-emerald-600 text-white hover:bg-emerald-500"
-          >
-            <Send className="size-3.5" /> Submit
-          </Button>
+          <>
+            {/* Save = keep working (never submits). Autosave runs too. */}
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => void flushRef.current()}
+              disabled={isLocked || saveState === "saving"}
+              title="Save now (Ctrl+S) — you can keep editing afterwards"
+              className="border border-white/15 text-slate-100 hover:bg-white/10 hover:text-white"
+            >
+              {saveState === "saving" ? (
+                <Loader2 className="size-3.5 animate-spin" />
+              ) : saveState === "saved" ? (
+                <CheckCircle2 className="size-3.5 text-emerald-400" />
+              ) : (
+                <Save className="size-3.5" />
+              )}
+              {saveState === "saving"
+                ? "Saving…"
+                : saveState === "saved"
+                  ? "Saved"
+                  : "Save"}
+            </Button>
+            <Button
+              size="sm"
+              onClick={() => setSubmitOpen(true)}
+              disabled={isLocked}
+              className="bg-emerald-600 text-white hover:bg-emerald-500"
+            >
+              <Send className="size-3.5" /> Submit
+            </Button>
+          </>
         )}
       </header>
 
@@ -833,14 +1023,21 @@ function Workspace({
           [
             ["side", BookOpen, "Task & files"],
             ["code", FileCode2, "Code"],
-            ...(meta.run !== "none" ? ([["preview", Eye, "Browser"]] as const) : []),
+            ...(meta.run !== "none"
+              ? ([["preview", Eye, "Browser"]] as const)
+              : []),
           ] as const
         ).map(([key, Icon, label]) => (
           <button
             key={key}
             type="button"
             onClick={() => setMobilePane(key)}
-            className={cn("flex flex-1 items-center justify-center gap-1.5 py-2", mobilePane === key ? "border-b-2 border-sky-400 text-white" : "text-slate-400")}
+            className={cn(
+              "flex flex-1 items-center justify-center gap-1.5 py-2",
+              mobilePane === key
+                ? "border-b-2 border-sky-400 text-white"
+                : "text-slate-400",
+            )}
           >
             <Icon className="size-3.5" /> {label}
           </button>
@@ -851,20 +1048,46 @@ function Workspace({
       <div className="flex min-h-0 flex-1">
         {/* Activity bar */}
         <nav className="hidden w-12 shrink-0 flex-col items-center gap-1 bg-[#333333] py-2 md:flex">
-          <ActivityButton active={sideView === "task"} onClick={() => setSideView("task")} label="Task">
+          <ActivityButton
+            active={sideView === "task"}
+            onClick={() => setSideView("task")}
+            label="Task"
+          >
             <BookOpen className="size-5" />
           </ActivityButton>
-          <ActivityButton active={sideView === "files"} onClick={() => setSideView("files")} label="Explorer">
+          <ActivityButton
+            active={sideView === "files"}
+            onClick={() => setSideView("files")}
+            label="Explorer"
+          >
             <Files className="size-5" />
           </ActivityButton>
         </nav>
 
-        <aside className={cn("w-full shrink-0 border-r border-black/40 md:block md:w-64", mobilePane === "side" ? "block" : "hidden")}>
+        <aside
+          className={cn(
+            "w-full shrink-0 border-r border-black/40 md:block md:w-64",
+            mobilePane === "side" ? "block" : "hidden",
+          )}
+        >
           {sidePanel}
         </aside>
 
-        <div ref={workRef} className={cn("min-w-0 flex-1 md:flex", mobilePane === "side" ? "hidden" : "flex")}>
-          <div className={cn("min-w-0 flex-1", mobilePane === "preview" ? "hidden md:block" : "block")}>{editorArea}</div>
+        <div
+          ref={workRef}
+          className={cn(
+            "min-w-0 flex-1 md:flex",
+            mobilePane === "side" ? "hidden" : "flex",
+          )}
+        >
+          <div
+            className={cn(
+              "min-w-0 flex-1",
+              mobilePane === "preview" ? "hidden md:block" : "block",
+            )}
+          >
+            {editorArea}
+          </div>
           {previewMode && showPreview && (
             <>
               <div
@@ -873,7 +1096,10 @@ function Workspace({
               />
               <div
                 style={{ width: `${previewWidth}%` }}
-                className={cn("shrink-0 max-md:!w-full", mobilePane === "preview" ? "block" : "hidden md:block")}
+                className={cn(
+                  "shrink-0 max-md:!w-full",
+                  mobilePane === "preview" ? "block" : "hidden md:block",
+                )}
               >
                 <LivePreview files={previewFiles} mode={previewMode} />
               </div>
@@ -886,7 +1112,11 @@ function Workspace({
       <footer
         className={cn(
           "flex h-6 shrink-0 items-center gap-3 px-3 text-[11px] text-white",
-          isLocked ? "bg-[#6c6c6c]" : saveState === "error" ? "bg-[#c4314b]" : "bg-[#007acc]"
+          isLocked
+            ? "bg-[#6c6c6c]"
+            : saveState === "error"
+              ? "bg-[#c4314b]"
+              : "bg-[#007acc]",
         )}
       >
         <span className="flex items-center gap-1">
@@ -900,22 +1130,35 @@ function Workspace({
             </>
           ) : saveState === "error" ? (
             <>
-              <CloudOff className="size-3" /> Not saved — retrying on your next change
+              <CloudOff className="size-3" /> Not saved — retrying on your next
+              change
             </>
           ) : (
             <>
               <CheckCircle2 className="size-3" />
-              {lastSavedAt ? `Saved ${new Date(lastSavedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : "Saved"}
+              {lastSavedAt
+                ? `Saved ${new Date(lastSavedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`
+                : "Saved"}
             </>
           )}
         </span>
         <span className="hidden items-center gap-1 sm:flex">
           <ShieldAlert className="size-3" /> Copy/paste off
-          {pasteAttempts > 0 && <span className="rounded bg-white/20 px-1">{pasteAttempts} blocked</span>}
+          {pasteAttempts > 0 && (
+            <span className="rounded bg-white/20 px-1">
+              {pasteAttempts} blocked
+            </span>
+          )}
         </span>
         <CursorPosition store={cursorStore} />
         <span className="hidden sm:inline">{meta.label}</span>
-        <span className="font-mono sm:hidden">{status === "SUBMITTED" ? "Submitted" : <Countdown deadline={deadlineMs} />}</span>
+        <span className="font-mono sm:hidden">
+          {status === "SUBMITTED" ? (
+            "Submitted"
+          ) : (
+            <Countdown deadline={deadlineMs} />
+          )}
+        </span>
       </footer>
 
       {dragging && <div className="fixed inset-0 z-40 cursor-col-resize" />}
@@ -927,15 +1170,29 @@ function Workspace({
               <Send className="size-4 text-emerald-400" /> Submit your work?
             </div>
             <p className="mt-2 text-sm text-slate-400">
-              You won&apos;t be able to change your code after submitting. Your lecturer will review {files.length} file
+              You won&apos;t be able to change your code after submitting. Your
+              lecturer will review {files.length} file
               {files.length === 1 ? "" : "s"}.
             </p>
             <div className="mt-5 flex justify-end gap-2">
-              <Button variant="ghost" onClick={() => setSubmitOpen(false)} className="text-slate-300 hover:bg-white/10">
+              <Button
+                variant="ghost"
+                onClick={() => setSubmitOpen(false)}
+                className="text-slate-300 hover:bg-white/10"
+              >
                 Keep working
               </Button>
-              <Button onClick={doSubmit} disabled={submitting} className="bg-emerald-600 text-white hover:bg-emerald-500">
-                {submitting ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />} Submit
+              <Button
+                onClick={doSubmit}
+                disabled={submitting}
+                className="bg-emerald-600 text-white hover:bg-emerald-500"
+              >
+                {submitting ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : (
+                  <Send className="size-4" />
+                )}{" "}
+                Submit
               </Button>
             </div>
           </div>
@@ -963,7 +1220,9 @@ function ActivityButton({
       onClick={onClick}
       className={cn(
         "flex size-11 items-center justify-center border-l-2",
-        active ? "border-white text-white" : "border-transparent text-slate-500 hover:text-white"
+        active
+          ? "border-white text-white"
+          : "border-transparent text-slate-500 hover:text-white",
       )}
     >
       {children}
@@ -996,11 +1255,16 @@ function DeadlineBadge({
     <div
       className={cn(
         "hidden items-center gap-1.5 rounded-md px-2.5 py-1 font-mono text-xs sm:flex",
-        locked ? "bg-slate-600/40 text-slate-300" : urgent ? "animate-pulse bg-red-500/20 text-red-300" : "bg-emerald-500/15 text-emerald-300"
+        locked
+          ? "bg-slate-600/40 text-slate-300"
+          : urgent
+            ? "animate-pulse bg-red-500/20 text-red-300"
+            : "bg-emerald-500/15 text-emerald-300",
       )}
       title={title}
     >
-      <Clock className="size-3.5" /> {submitted ? "Submitted" : formatLeft(left)}
+      <Clock className="size-3.5" />{" "}
+      {submitted ? "Submitted" : formatLeft(left)}
     </div>
   );
 }
@@ -1023,7 +1287,11 @@ function createCursorStore() {
   };
 }
 
-function CursorPosition({ store }: { store: ReturnType<typeof createCursorStore> }) {
+function CursorPosition({
+  store,
+}: {
+  store: ReturnType<typeof createCursorStore>;
+}) {
   const label = useSyncExternalStore(store.subscribe, store.get, store.get);
   return <span className="ml-auto">{label}</span>;
 }

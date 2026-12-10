@@ -2,7 +2,7 @@
 // public student editor (/code/[token]), the review dialog and the server
 // actions. No prisma import, so client components can use it.
 
-export const CODING_LANGUAGES = ["HTML_CSS_JS", "JAVASCRIPT", "PYTHON", "CPP", "C", "JAVA"] as const;
+export const CODING_LANGUAGES = ["HTML_CSS", "HTML_CSS_JS", "JAVASCRIPT", "PYTHON", "CPP", "C", "JAVA"] as const;
 export type CodingLanguageValue = (typeof CODING_LANGUAGES)[number];
 
 // A type alias (not an interface) so it's assignable to Prisma's JSON input.
@@ -22,6 +22,19 @@ interface LanguageMeta {
 }
 
 export const LANGUAGE_META: Record<CodingLanguageValue, LanguageMeta> = {
+  HTML_CSS: {
+    label: "HTML & CSS",
+    extensions: ["html", "css"],
+    run: "web",
+    starter: [
+      {
+        name: "index.html",
+        content:
+          '<!DOCTYPE html>\n<html lang="en">\n<head>\n  <meta charset="UTF-8">\n  <title>My page</title>\n  <link rel="stylesheet" href="style.css">\n</head>\n<body>\n  <h1>Hello!</h1>\n</body>\n</html>\n',
+      },
+      { name: "style.css", content: "body {\n  font-family: sans-serif;\n}\n" },
+    ],
+  },
   HTML_CSS_JS: {
     label: "HTML, CSS & JavaScript",
     extensions: ["html", "css", "js"],
@@ -202,4 +215,47 @@ export function buildConsolePreview(files: CodingFile[]): string {
 
 export function isPastDeadline(deadline: Date | string, now: Date = new Date()): boolean {
   return new Date(deadline).getTime() <= now.getTime();
+}
+
+// Tags that never get a closing tag.
+const VOID_TAGS = new Set([
+  "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr", "!doctype",
+]);
+
+// Auto-close for HTML: given the line text up to the cursor (just after a
+// typed ">") and the text after it, returns the closing tag to insert, e.g.
+// `<div class="a">` -> "</div>". null for void/self-closing/closing tags or
+// when the closing tag is already right there.
+export function closingTagFor(before: string, after: string): string | null {
+  const m = before.match(/<([a-zA-Z][\w-]*)(?:\s[^<>]*)?>$/);
+  if (!m) return null;
+  if (/\/>$/.test(before)) return null;
+  const tag = m[1];
+  if (VOID_TAGS.has(tag.toLowerCase())) return null;
+  // Inside an unfinished attribute quote? e.g. <a title="x>  — don't close.
+  const attrs = m[0];
+  if ((attrs.match(/"/g)?.length ?? 0) % 2 === 1 || (attrs.match(/'/g)?.length ?? 0) % 2 === 1) return null;
+  const closing = `</${tag}>`;
+  if (after.trimStart().toLowerCase().startsWith(closing.toLowerCase())) return null;
+  return closing;
+}
+
+// A clicked link in the live preview: another page of the project, an
+// outside website to open in a new tab, or nothing (in-page anchors etc.).
+export function resolvePreviewLink(
+  href: string,
+  htmlPages: string[]
+): { kind: "page"; page: string } | { kind: "external"; url: string } | null {
+  const h = href.trim();
+  if (!h || h.startsWith("#") || /^(javascript|data|mailto|tel):/i.test(h)) return null;
+  if (/^https?:\/\//i.test(h)) return { kind: "external", url: h };
+  if (h.startsWith("//")) return { kind: "external", url: "https:" + h };
+  const local = h.replace(/^\.?\//, "").split(/[?#]/)[0];
+  const page = htmlPages.find((p) => p.toLowerCase() === local.toLowerCase());
+  if (page) return { kind: "page", page };
+  // "google.com", "www.siu.edu.so/x" — looks like a website, not a file here.
+  if (/^(www\.)?[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}(\/.*)?$/i.test(h) && !/\.(html?|css|js)$/i.test(local)) {
+    return { kind: "external", url: "https://" + h };
+  }
+  return null;
 }

@@ -48,6 +48,7 @@ enum AssessmentKind {
 }
 
 enum CodingLanguage {
+  HTML_CSS
   HTML_CSS_JS
   JAVASCRIPT
   PYTHON

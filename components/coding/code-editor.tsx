@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import Editor, { loader, type OnMount } from "@monaco-editor/react";
 import { Loader2 } from "lucide-react";
-import { monacoLanguageFor } from "@/lib/coding";
+import { closingTagFor, monacoLanguageFor } from "@/lib/coding";
 
 // Monaco is served from our own server (public/monaco, copied there by
 // scripts/copy-monaco.mjs) — far faster than the public CDN on campus.
@@ -83,6 +83,24 @@ export function CodeEditor({
 
   const handleMount: OnMount = (editor, monaco) => {
     editor.onDidChangeCursorPosition((e) => onCursorRef.current?.(e.position.lineNumber, e.position.column));
+
+    // Auto-close HTML tags like VS Code: typing ">" after "<p" adds "</p>"
+    // and leaves the cursor between the two.
+    editor.onDidChangeModelContent((e) => {
+      if (readOnly || e.isUndoing || e.isRedoing || e.isFlush) return;
+      const model = editor.getModel();
+      if (!model || model.getLanguageId() !== "html") return;
+      const change = e.changes[e.changes.length - 1];
+      if (!change || change.text !== ">") return;
+      const pos = editor.getPosition();
+      if (!pos) return;
+      const line = model.getLineContent(pos.lineNumber);
+      const closing = closingTagFor(line.slice(0, pos.column - 1), line.slice(pos.column - 1));
+      if (!closing) return;
+      const range = new monaco.Range(pos.lineNumber, pos.column, pos.lineNumber, pos.column);
+      editor.executeEdits("auto-close-tag", [{ range, text: closing }], [new monaco.Selection(pos.lineNumber, pos.column, pos.lineNumber, pos.column)]);
+    });
+
     if (!blockClipboard) return;
     const { KeyCode, KeyMod } = monaco;
     const block = (kind: "paste" | "copy") => () => onBlockedRef.current?.(kind);

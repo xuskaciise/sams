@@ -26,12 +26,13 @@ import {
 import { toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
 import { TableSearchInput } from "@/components/ui/table-search-input";
-import { getActionErrorMessage } from "@/lib/action-error";
+import { REOPEN_DEADLINE_MESSAGE, getActionErrorMessage } from "@/lib/action-error";
+import { isPastDeadline } from "@/lib/coding";
 import { MAX_DEVICES_LIMIT } from "@/lib/coding";
 import { useVisibleInterval } from "@/lib/use-visible-interval";
 import { cn } from "@/lib/utils";
 import { CodingReviewDialog } from "../coding-review-dialog";
-import { removeCodingDevice, resetCodingDevice, setCodingMaxDevices, unlockPasteLock } from "../coding-review-actions";
+import { removeCodingDevice, reopenCodingSubmission, resetCodingDevice, setCodingMaxDevices, unlockPasteLock } from "../coding-review-actions";
 
 export interface MonitorRow {
   enrollmentId: string;
@@ -161,6 +162,19 @@ export function StudentsMonitorClient({
     void run(`reset:${r.enrollmentId}`, () => resetCodingDevice(assessmentId, r.enrollmentId), `${r.studentName} can now open their ID on a new computer.`);
   }
 
+  function openAgain(r: MonitorRow) {
+    if (isPastDeadline(deadline)) {
+      toast.error(REOPEN_DEADLINE_MESSAGE);
+      return;
+    }
+    if (!window.confirm(`Open ${r.studentName}'s submitted work again?\n\nThey can edit and submit it again until the deadline. Their code stays as it is.`)) return;
+    void run(
+      `reopen:${r.enrollmentId}`,
+      () => reopenCodingSubmission(assessmentId, r.enrollmentId),
+      `Opened again — ${r.studentName} can reload the page and keep working.`
+    );
+  }
+
   function unlockPaste(r: MonitorRow) {
     if (!window.confirm(`Unlock ${r.studentName}'s editor?\n\nTheir paste count goes back to 0 and they get a fresh set of warnings.`)) return;
     void run(`paste:${r.enrollmentId}`, () => unlockPasteLock(assessmentId, r.enrollmentId), `${r.studentName}'s editor is unlocked.`);
@@ -271,7 +285,7 @@ export function StudentsMonitorClient({
           <span>Status</span>
           <span>Computers</span>
           <span>Mark</span>
-          <span className="w-24" />
+          <span className="w-28" />
         </div>
         {visible.length === 0 ? (
           <div className="px-6 py-14 text-center text-sm text-muted-foreground">
@@ -437,7 +451,7 @@ export function StudentsMonitorClient({
               </div>
 
               {/* Actions */}
-              <div className="w-24">
+              <div className="flex w-28 flex-col gap-1.5">
                 <Button
                   variant="outline"
                   size="sm"
@@ -447,6 +461,23 @@ export function StudentsMonitorClient({
                 >
                   <Code2 className="size-3.5" /> Review
                 </Button>
+                {r.status === "SUBMITTED" && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={busy !== null}
+                    onClick={() => openAgain(r)}
+                    title="Let this student edit and submit again"
+                    className="w-full border-emerald-200 text-emerald-700 hover:bg-emerald-50"
+                  >
+                    {busy === `reopen:${r.enrollmentId}` ? (
+                      <Loader2 className="size-3.5 animate-spin" />
+                    ) : (
+                      <RotateCcw className="size-3.5" />
+                    )}
+                    Open again
+                  </Button>
+                )}
               </div>
             </div>
           ))

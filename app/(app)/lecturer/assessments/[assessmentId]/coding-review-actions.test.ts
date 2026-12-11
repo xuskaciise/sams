@@ -33,6 +33,7 @@ describe("coding review", () => {
     vi.mocked(prisma.codingTask.findUnique).mockResolvedValue({
       id: "task-1",
       language: "CPP",
+      deadline: new Date(Date.now() + 3_600_000),
       instructionTitle: "Calculator",
       assessment: { assignment: { courseId: "c1", classId: "cl1", semesterId: "s1" } },
     } as never);
@@ -103,6 +104,17 @@ describe("coding review", () => {
       data: { status: "IN_PROGRESS", submittedAt: null },
     });
     expect(audit).toHaveBeenCalledWith(expect.objectContaining({ action: "CODING_SUBMISSION_REOPENED" }));
+  });
+
+  it("reopen refuses after the deadline and leaves the work submitted", async () => {
+    vi.mocked(prisma.codingTask.findUnique).mockResolvedValue({
+      id: "task-1",
+      deadline: new Date(Date.now() - 1000),
+      assessment: { assignment: { courseId: "c1", classId: "cl1", semesterId: "s1" } },
+    } as never);
+    vi.mocked(prisma.codingSubmission.findUnique).mockResolvedValue({ id: "sub-1", status: "SUBMITTED" } as never);
+    await expect(reopenCodingSubmission("a1", "enr-1")).rejects.toThrow("REOPEN_DEADLINE_PASSED");
+    expect(prisma.codingSubmission.update).not.toHaveBeenCalled();
   });
 
   it("reopen refuses work that isn't submitted", async () => {

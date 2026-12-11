@@ -1,5 +1,8 @@
 import { ROOM_CONFLICT_PREFIX } from "@/lib/timetable-conflicts";
 
+export const REOPEN_DEADLINE_MESSAGE =
+  "The deadline has passed. Edit the assignment and set a later deadline first, then open this work again.";
+
 export function getActionErrorMessage(
   error: unknown,
   fallback: string
@@ -36,7 +39,13 @@ export function getActionErrorMessage(
       return "The deadline must be in the future.";
     }
     if (error.message === "NOT_LOCKED") {
-      return "This student's work isn't locked to any computer.";
+      return "This student's work isn't locked.";
+    }
+    if (error.message === "NOT_SUBMITTED") {
+      return "This student hasn't submitted — their work is already open.";
+    }
+    if (error.message === "REOPEN_DEADLINE_PASSED") {
+      return REOPEN_DEADLINE_MESSAGE;
     }
     if (error.message === "NOT_STARTED") {
       return "This student hasn't opened the assignment yet.";

@@ -10227,5 +10227,11 @@ New feature — CODING assessments with an in-browser VS Code-style editor
     "Locked — unlock editor" in Review → `unlockPasteLock` (`results.enter`
     + owner; clears the lock and resets the count to 0; audited
     `CODING_PASTE_LOCK_CLEARED`). Work is never touched.
+  - Follow-up 7 — **open submitted work again**: the monitor page gets an
+    "Open again" button on every SUBMITTED row (Review's "Allow changes" is
+    renamed the same), both → the existing `reopenCodingSubmission`. Refused
+    after the deadline (`REOPEN_DEADLINE_PASSED`, also checked client-side):
+    the student couldn't edit anyway and the work would lose its submitted
+    state — the lecturer extends the deadline first. Code is never touched.
 
 Update this section whenever a phase is completed.

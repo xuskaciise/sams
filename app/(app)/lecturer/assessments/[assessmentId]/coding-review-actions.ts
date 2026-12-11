@@ -4,13 +4,14 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { requirePermission, requireAssessmentOwner } from "@/lib/auth";
-import { MAX_DEVICES_LIMIT, readFiles, type CodingFile, type CodingLanguageValue } from "@/lib/coding";
+import { MAX_DEVICES_LIMIT, isPastDeadline, readFiles, type CodingFile, type CodingLanguageValue } from "@/lib/coding";
 
 export interface CodingReview {
   studentName: string;
   studentNo: string;
   language: CodingLanguageValue;
   instructionTitle: string;
+  deadline: string;
   status: "NOT_STARTED" | "IN_PROGRESS" | "SUBMITTED";
   files: CodingFile[];
   pasteAttempts: number;
@@ -66,6 +67,7 @@ export async function getCodingReview(assessmentId: string, enrollmentId: string
     studentNo: enrollment.student.studentNo,
     language: task.language,
     instructionTitle: task.instructionTitle,
+    deadline: task.deadline.toISOString(),
     status: submission?.status ?? "NOT_STARTED",
     files: submission ? readFiles(submission.files) : [],
     pasteAttempts: submission?.pasteAttempts ?? 0,
@@ -91,6 +93,9 @@ export async function reopenCodingSubmission(assessmentId: string, enrollmentId:
     where: { codingTaskId_enrollmentId: { codingTaskId: task.id, enrollmentId } },
   });
   if (!submission || submission.status !== "SUBMITTED") throw new Error("NOT_SUBMITTED");
+  // Past the deadline the student still couldn't edit, and the work would
+  // just lose its "submitted" state — the lecturer must extend it first.
+  if (isPastDeadline(task.deadline)) throw new Error("REOPEN_DEADLINE_PASSED");
   await prisma.codingSubmission.update({
     where: { id: submission.id },
     data: { status: "IN_PROGRESS", submittedAt: null },

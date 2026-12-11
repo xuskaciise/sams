@@ -9,7 +9,8 @@ import { CodeEditor } from "@/components/coding/code-editor";
 import { LivePreview } from "@/components/coding/live-preview";
 import { FileIcon } from "@/components/coding/file-icon";
 import { LANGUAGE_META } from "@/lib/coding";
-import { getActionErrorMessage } from "@/lib/action-error";
+import { REOPEN_DEADLINE_MESSAGE, getActionErrorMessage } from "@/lib/action-error";
+import { isPastDeadline } from "@/lib/coding";
 import { cn } from "@/lib/utils";
 import {
   getCodingReview,
@@ -143,12 +144,16 @@ export function CodingReviewDialog({
   }
 
   async function reopen() {
-    if (!window.confirm("Let this student edit and submit again? (Only until the deadline.)")) return;
+    if (data && isPastDeadline(data.deadline)) {
+      toast.error(REOPEN_DEADLINE_MESSAGE);
+      return;
+    }
+    if (!window.confirm("Open this work again? The student can edit and submit it again until the deadline. Their code stays as it is.")) return;
     setReopening(true);
     try {
       await reopenCodingSubmission(assessmentId, enrollmentId);
       setData((d) => (d ? { ...d, status: "IN_PROGRESS", submittedAt: null } : d));
-      toast.success("The student can edit their work again.");
+      toast.success("Opened again — the student can reload the page and keep working.");
       onReopened?.();
     } catch (e) {
       toast.error(getActionErrorMessage(e, "Couldn't reopen."));
@@ -251,7 +256,7 @@ export function CodingReviewDialog({
         )}
         {data?.status === "SUBMITTED" && (
           <Button size="sm" variant="ghost" onClick={reopen} disabled={reopening} className="text-slate-200 hover:bg-white/10">
-            {reopening ? <Loader2 className="size-3.5 animate-spin" /> : <RotateCcw className="size-3.5" />} Allow changes
+            {reopening ? <Loader2 className="size-3.5 animate-spin" /> : <RotateCcw className="size-3.5" />} Open again
           </Button>
         )}
         <button type="button" onClick={onClose} className="rounded p-1.5 text-slate-300 hover:bg-white/10" title="Close (Esc)">

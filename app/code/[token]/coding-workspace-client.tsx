@@ -94,7 +94,7 @@ function formatDeadline(iso: string) {
 }
 
 const REASON_TEXT: Record<string, string> = {
-  NO_MATCH: "We couldn't find you in this class. Check your student ID.",
+  NO_MATCH: "We couldn't find you in this class. Check your student ID — if it's right, give it to your lecturer so they can fix it.",
   NOT_FOUND: "This assignment link doesn't exist.",
   UNAVAILABLE: "This assignment is no longer open.",
   LOCKED: "Too many tries. Please wait a few minutes and try again.",

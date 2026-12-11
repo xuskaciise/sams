@@ -10233,5 +10233,15 @@ New feature — CODING assessments with an in-browser VS Code-style editor
     after the deadline (`REOPEN_DEADLINE_PASSED`, also checked client-side):
     the student couldn't edit anyway and the work would lose its submitted
     state — the lecturer extends the deadline first. Code is never touched.
+  - Follow-up 8 — **"Student can't get in?"** card on the monitor page
+    (`coding-access-actions.ts`, `students/student-access-card.tsx`): the
+    lecturer types the ID a student used and sees why it fails (typo with
+    similar IDs from the class, not enrolled, dropped, other class, inactive,
+    no phone on file). `checkStudentAccess` = `results.enter` + owner; a
+    student with no tie to this class reads as "not found" unless the user
+    holds `enrollments.manage`. "Add to this class"
+    (`addStudentToCodingClass`) creates/restores the enrollment and needs
+    `enrollments.manage` + owner — NOT granted to LECTURER by default; an
+    admin can grant it per user. Audited ENROLLMENT_CREATED/_RESTORED.
 
 Update this section whenever a phase is completed.

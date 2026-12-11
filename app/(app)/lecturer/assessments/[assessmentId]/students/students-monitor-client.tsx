@@ -27,12 +27,13 @@ import { toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
 import { TableSearchInput } from "@/components/ui/table-search-input";
 import { REOPEN_DEADLINE_MESSAGE, getActionErrorMessage } from "@/lib/action-error";
-import { isPastDeadline } from "@/lib/coding";
-import { MAX_DEVICES_LIMIT } from "@/lib/coding";
+import { MAX_DEVICES_LIMIT, isPastDeadline } from "@/lib/coding";
 import { useVisibleInterval } from "@/lib/use-visible-interval";
 import { cn } from "@/lib/utils";
 import { CodingReviewDialog } from "../coding-review-dialog";
 import { removeCodingDevice, reopenCodingSubmission, resetCodingDevice, setCodingMaxDevices, unlockPasteLock } from "../coding-review-actions";
+
+import { StudentAccessCard } from "./student-access-card";
 
 export interface MonitorRow {
   enrollmentId: string;
@@ -268,6 +269,8 @@ export function StudentsMonitorClient({
           </div>
         </div>
       </section>
+
+      <StudentAccessCard assessmentId={assessmentId} className={className} />
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="w-full sm:max-w-xs">

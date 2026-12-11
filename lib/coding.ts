@@ -296,3 +296,27 @@ export function resolvePreviewLink(
   }
   return null;
 }
+
+// Student IDs at most two single-character slips away from `input` (wrong,
+// missing, extra or swapped digits), closest first.
+export function similarIds(input: string, ids: string[], limit = 3): string[] {
+  const a = input.trim().toLowerCase();
+  if (a.length < 3) return [];
+  const distance = (b: string) => {
+    let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+    for (let i = 1; i <= a.length; i++) {
+      const row = [i];
+      for (let j = 1; j <= b.length; j++) {
+        row[j] = Math.min(prev[j] + 1, row[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      }
+      prev = row;
+    }
+    return prev[b.length];
+  };
+  return ids
+    .map((id) => ({ id, d: distance(id.trim().toLowerCase()) }))
+    .filter((x) => x.d > 0 && x.d <= 2)
+    .sort((x, y) => x.d - y.d || x.id.localeCompare(y.id))
+    .slice(0, limit)
+    .map((x) => x.id);
+}

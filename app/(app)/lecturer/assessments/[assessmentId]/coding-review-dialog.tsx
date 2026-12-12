@@ -1,7 +1,23 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { CheckCircle2, Clock, Code2, Crosshair, Laptop, Loader2, RotateCcw, ShieldAlert, Unlock, X, Lock } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Code2,
+  Crosshair,
+  Laptop,
+  Loader2,
+  Lock,
+  Maximize2,
+  Minimize2,
+  RotateCcw,
+  ShieldAlert,
+  Unlock,
+  X,
+} from "lucide-react";
 import { useVisibleInterval } from "@/lib/use-visible-interval";
 import { toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
@@ -34,11 +50,27 @@ export function CodingReviewDialog({
   enrollmentId,
   onClose,
   onReopened,
+  markSlot,
+  onPrev,
+  onNext,
+  position,
+  fullPreview = false,
+  onFullPreviewChange,
 }: {
   assessmentId: string;
   enrollmentId: string;
   onClose: () => void;
   onReopened?: () => void;
+  /** Mark entry for this student, rendered in the bottom bar so the lecturer
+   * can grade without closing the review. */
+  markSlot?: ReactNode;
+  onPrev?: () => void;
+  onNext?: () => void;
+  /** e.g. "3 of 25" */
+  position?: string;
+  /** Browser preview fills the whole review (files/editor hidden). */
+  fullPreview?: boolean;
+  onFullPreviewChange?: (full: boolean) => void;
 }) {
   const [data, setData] = useState<CodingReview | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -76,11 +108,16 @@ export function CodingReviewDialog({
     };
   }, [assessmentId, enrollmentId]);
 
+  // Esc leaves the full-size browser first, then closes the review.
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (fullPreview && onFullPreviewChange) onFullPreviewChange(false);
+      else onClose();
+    };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [onClose, fullPreview, onFullPreviewChange]);
 
   useVisibleInterval(() => {
     const prev = dataRef.current;
@@ -167,6 +204,8 @@ export function CodingReviewDialog({
   const isLive =
     !!data && data.status === "IN_PROGRESS" && !!data.lastSeenAt && polledAt - new Date(data.lastSeenAt).getTime() < 150_000;
   const file = data?.files.find((f) => f.name === active);
+  const canPreview = !!meta && meta.run !== "none";
+  const showFull = fullPreview && canPreview;
 
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-[#1e1e1e] text-[#cccccc]">
@@ -260,6 +299,18 @@ export function CodingReviewDialog({
             {reopening ? <Loader2 className="size-3.5 animate-spin" /> : <RotateCcw className="size-3.5" />} Open again
           </Button>
         )}
+        {canPreview && data && data.files.length > 0 && onFullPreviewChange && (
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => onFullPreviewChange(!fullPreview)}
+            title={fullPreview ? "Show the code again" : "Make the browser fill the screen"}
+            className={cn("text-slate-200 hover:bg-white/10", fullPreview && "bg-sky-500/20 text-sky-200")}
+          >
+            {fullPreview ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}
+            {fullPreview ? "Show code" : "Full browser"}
+          </Button>
+        )}
         <button type="button" onClick={onClose} className="rounded p-1.5 text-slate-300 hover:bg-white/10" title="Close (Esc)">
           <X className="size-5" />
         </button>
@@ -278,7 +329,12 @@ export function CodingReviewDialog({
         </div>
       ) : (
         <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-          <aside className="flex shrink-0 flex-col border-b border-black/40 bg-[#252526] md:w-56 md:border-r md:border-b-0">
+          <aside
+            className={cn(
+              "flex shrink-0 flex-col border-b border-black/40 bg-[#252526] md:w-56 md:border-r md:border-b-0",
+              showFull && "hidden md:hidden"
+            )}
+          >
             <div className="px-3 py-2 text-[11px] font-semibold tracking-wide text-slate-400 uppercase">
               Files ({data.files.length})
             </div>
@@ -312,10 +368,10 @@ export function CodingReviewDialog({
               <br />
               Last saved {when(data.lastSavedAt)}
               <br />
-              Enter the mark in the grid after closing.
+              {markSlot ? "Enter the mark in the bar below." : "Enter the mark in the grid after closing."}
             </div>
           </aside>
-          <div className="min-h-[40vh] min-w-0 flex-1">
+          <div className={cn("min-h-[40vh] min-w-0 flex-1", showFull && "hidden md:hidden")}>
             {file && isImageFile(file.name) ? (
               <ImageViewer name={file.name} dataUrl={file.content} />
             ) : file && (
@@ -329,11 +385,47 @@ export function CodingReviewDialog({
             )}
           </div>
           {meta && meta.run !== "none" && (
-            <div className="h-[45vh] shrink-0 border-t border-black/40 md:h-auto md:w-[42%] md:border-t-0 md:border-l">
+            <div
+              className={cn(
+                "shrink-0 border-black/40",
+                showFull ? "min-h-0 flex-1" : "h-[45vh] border-t md:h-auto md:w-[42%] md:border-t-0 md:border-l"
+              )}
+            >
               <LivePreview files={data.files} mode={meta.run} />
             </div>
           )}
         </div>
+      )}
+
+      {(markSlot || onPrev || onNext) && (
+        <footer className="flex shrink-0 flex-wrap items-center gap-3 border-t border-black/40 bg-[#252526] px-3 py-2">
+          {(onPrev || onNext) && (
+            <div className="flex items-center gap-1">
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={onPrev}
+                disabled={!onPrev}
+                title="Previous student"
+                className="text-slate-200 hover:bg-white/10"
+              >
+                <ChevronLeft className="size-4" /> Prev
+              </Button>
+              {position && <span className="px-1 text-xs text-slate-400 tabular-nums">{position}</span>}
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={onNext}
+                disabled={!onNext}
+                title="Next student"
+                className="text-slate-200 hover:bg-white/10"
+              >
+                Next <ChevronRight className="size-4" />
+              </Button>
+            </div>
+          )}
+          <div className="ml-auto">{markSlot}</div>
+        </footer>
       )}
     </div>
   );

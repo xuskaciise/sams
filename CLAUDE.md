@@ -10321,4 +10321,14 @@ New feature — CODING assessments with an in-browser VS Code-style editor
     (reason `PHONE`) plus a browser check (UA, iPad-as-Mac, coarse pointer
     + small screen) that replaces the page with a "Laptop required" screen.
 
+  - Follow-up 14 — **grade inside Review**: the lecturer's full-screen
+    Review (`coding-review-dialog.tsx`) gets a **Full browser** toggle
+    (hides files + editor so the live preview fills the screen; Esc leaves
+    it first, then closes) and, when opened from the marks grid, a bottom
+    bar with the student's **mark box** (same state, autosave and
+    save path as the grid row — `saveResult` / late-add, published rows
+    read-only "use Correct") plus **Prev / Next** through the coding
+    students ("3 of 25"; Enter = save & next; leaving a student saves their
+    box). The full-browser choice stays on while moving between students.
+
 Update this section whenever a phase is completed.

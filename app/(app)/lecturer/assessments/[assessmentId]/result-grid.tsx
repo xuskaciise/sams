@@ -154,6 +154,7 @@ export function ResultGrid({
 
   const [publishingResultId, setPublishingResultId] = useState<string | null>(null);
   const [reviewing, setReviewing] = useState<string | null>(null);
+  const [reviewFullPreview, setReviewFullPreview] = useState(false);
 
   const markRefs = useRef<Array<HTMLInputElement | null>>([]);
   // Latest rows/markText for saves fired from timers (autosave), which
@@ -408,6 +409,34 @@ export function ResultGrid({
     } finally {
       setPublishingResultId(null);
     }
+  }
+
+  // Coding students in grid order, so the review's Prev/Next walks the class
+  // without closing it. Leaving a student saves their mark box first.
+  const codingRows = rows.filter((r) => r.coding);
+  const reviewPos = reviewing ? codingRows.findIndex((r) => r.enrollmentId === reviewing) : -1;
+  const reviewPrev = reviewPos > 0 ? codingRows[reviewPos - 1] : null;
+  const reviewNext = reviewPos >= 0 && reviewPos < codingRows.length - 1 ? codingRows[reviewPos + 1] : null;
+  const reviewIndex = reviewing ? rows.findIndex((r) => r.enrollmentId === reviewing) : -1;
+  const reviewRow = reviewIndex >= 0 ? rows[reviewIndex] : null;
+  const rvId = reviewRow?.enrollmentId ?? "";
+  const rvIsLateDraft = canLateAdd && reviewRow?.resultStatus === "DRAFT";
+  const rvIsLateNew = canLateAdd && !!reviewRow && reviewRow.resultId === null;
+  const rvRowEditable = !readOnly || rvIsLateDraft || rvIsLateNew;
+  const rvMarkDisabled = !rvRowEditable || reviewRow?.attendanceStatus !== "PRESENT";
+  const rvIsSaving = !!saving[rvId];
+  const rvSaved = !!justSaved[rvId];
+  const rvError = errors[rvId];
+  const rvHasSaved =
+    !!reviewRow && reviewRow.resultId !== null && (reviewRow.mark !== null || reviewRow.attendanceStatus !== "PRESENT");
+  const rvTone = scoreTone(reviewRow?.mark ?? null, maximumMarks, reviewRow?.attendanceStatus ?? "PRESENT");
+  function goToReview(enrollmentId: string) {
+    if (reviewIndex >= 0) saveRow(reviewIndex);
+    setReviewing(enrollmentId);
+  }
+  function closeReview() {
+    if (reviewIndex >= 0) saveRow(reviewIndex);
+    setReviewing(null);
   }
 
   const normalizedSearch = search.trim().toLowerCase();
@@ -684,10 +713,92 @@ export function ResultGrid({
 
       {reviewing && (
         <CodingReviewDialog
+          key={reviewing}
           assessmentId={assessmentId}
           enrollmentId={reviewing}
-          onClose={() => setReviewing(null)}
+          onClose={closeReview}
           onReopened={() => router.refresh()}
+          onPrev={reviewPrev ? () => goToReview(reviewPrev.enrollmentId) : undefined}
+          onNext={reviewNext ? () => goToReview(reviewNext.enrollmentId) : undefined}
+          position={reviewPos >= 0 ? `${reviewPos + 1} of ${codingRows.length}` : undefined}
+          fullPreview={reviewFullPreview}
+          onFullPreviewChange={setReviewFullPreview}
+          markSlot={
+            reviewRow && (
+              <div className="flex items-center gap-2.5">
+                {rvError && (
+                  <span className="flex items-center gap-1 text-xs text-red-300">
+                    <AlertCircle className="size-3.5" /> {rvError}
+                  </span>
+                )}
+                {!rvRowEditable && (
+                  <span className="text-xs text-slate-400">Published — use Correct in the grid to change it.</span>
+                )}
+                {reviewRow.attendanceStatus !== "PRESENT" && (
+                  <span className="rounded-md bg-white/10 px-2 py-1 text-xs text-slate-300">
+                    {reviewRow.attendanceStatus === "ABSENT" ? "Absent" : "Exempt"}
+                  </span>
+                )}
+                <span className="text-xs font-semibold tracking-wide text-slate-400 uppercase">Mark</span>
+                <div
+                  className={cn(
+                    "flex h-10 w-32 items-center rounded-lg border bg-[#1e1e1e] pr-2.5 transition-all focus-within:border-sky-400",
+                    rvError ? "border-red-400" : rvSaved ? "border-emerald-400" : "border-white/15",
+                    rvMarkDisabled && "opacity-60"
+                  )}
+                >
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    autoFocus={!rvMarkDisabled}
+                    aria-label={`Mark for ${reviewRow.studentName}`}
+                    placeholder={rvMarkDisabled ? "—" : "0"}
+                    disabled={rvMarkDisabled}
+                    value={markText[reviewRow.enrollmentId] ?? ""}
+                    onChange={(e) => {
+                      const text = e.target.value;
+                      setMarkText((prev) => ({ ...prev, [reviewRow.enrollmentId]: text }));
+                      if (rvError) setErrors((prev) => ({ ...prev, [reviewRow.enrollmentId]: "" }));
+                      scheduleAutosave(reviewIndex, reviewRow.enrollmentId, text);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        saveRow(reviewIndex).then(() => reviewNext && goToReview(reviewNext.enrollmentId));
+                      }
+                    }}
+                    onFocus={(e) => e.currentTarget.select()}
+                    onBlur={() => saveRow(reviewIndex)}
+                    className="h-full min-w-0 flex-1 bg-transparent px-2.5 text-right text-base font-semibold text-white tabular-nums outline-none placeholder:font-normal placeholder:text-slate-500 disabled:cursor-not-allowed"
+                  />
+                  <span className="text-xs whitespace-nowrap text-slate-400">/ {maximumMarks}</span>
+                </div>
+                <span className="flex size-7 shrink-0 items-center justify-center" aria-live="polite">
+                  {rvIsSaving ? (
+                    <Loader2 className="size-4 animate-spin text-sky-300" aria-label="Saving" />
+                  ) : rvError ? (
+                    <AlertCircle className="size-5 text-red-400" />
+                  ) : rvHasSaved ? (
+                    <span
+                      title={rvTone.label}
+                      className={cn(
+                        "flex size-7 items-center justify-center rounded-full text-white",
+                        rvTone.tick,
+                        rvSaved && "sams-rvSaved-tick"
+                      )}
+                    >
+                      <Check className="size-4" strokeWidth={3} aria-label={rvTone.label} />
+                    </span>
+                  ) : (
+                    <span className="size-7 rounded-full border-2 border-dashed border-white/20" title="Not entered yet" />
+                  )}
+                </span>
+                {reviewNext && rvRowEditable && (
+                  <span className="hidden text-[11px] text-slate-500 lg:inline">Enter = save &amp; next</span>
+                )}
+              </div>
+            )
+          }
         />
       )}
 

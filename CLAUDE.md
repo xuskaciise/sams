@@ -10290,5 +10290,14 @@ New feature — CODING assessments with an in-browser VS Code-style editor
     `CodingSubmission`s through `enrollment.studentId`, any course) and a
     "keep going" line; first-timers get a "your first coding assignment"
     message. `ResolveOutcome` gained `studentId`.
+  - Follow-up 12 — **images inside the example-code editor**: the
+    lecturer's example editor (`sample-output-editor.tsx`) has an Explorer
+    sidebar (lg+) with the code files and an `assets/` folder: upload images
+    there (they're the SAME `assetFiles` as "Images for students", via
+    `onAssetsChange` → form `setValue`, so students get them too), open one
+    in the image viewer, copy its path / an `<img>` tag / a CSS `url()`,
+    remove it. Shared browser helpers in `lib/read-images.ts`
+    (`readImageFiles`, `addToAssets` — renames duplicates, caps at
+    `MAX_TASK_ASSETS`).
 
 Update this section whenever a phase is completed.

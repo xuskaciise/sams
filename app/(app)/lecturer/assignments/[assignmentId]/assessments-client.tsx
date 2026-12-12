@@ -40,15 +40,13 @@ import { Checkbox } from "@/components/ui/checkbox";
 import {
   CODING_LANGUAGES,
   LANGUAGE_META,
-  MAX_IMAGE_BYTES,
   MAX_TASK_ASSETS,
-  isImageFile,
   isPastDeadline,
-  safeUploadName,
   type CodingFile,
   type CodingLanguageValue,
 } from "@/lib/coding";
 import { SampleOutputEditor } from "@/components/coding/sample-output-editor";
+import { addToAssets, readImageFiles } from "@/lib/read-images";
 import { MAX_LOGO_BYTES } from "@/lib/events";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
@@ -166,35 +164,17 @@ export function AssessmentsClient({
   const assetFiles = form.watch("assetFiles");
   const [assetError, setAssetError] = useState<string | null>(null);
 
-  function addAssets(list: FileList | null) {
+  async function addAssets(list: FileList | null) {
     if (!list) return;
     setAssetError(null);
-    const picked = Array.from(list);
-    const tooBig = picked.filter((f) => f.size > MAX_IMAGE_BYTES).map((f) => f.name);
-    if (tooBig.length) setAssetError(`Too big (max 500KB each): ${tooBig.join(", ")}`);
-    const ok = picked.filter((f) => f.size <= MAX_IMAGE_BYTES && isImageFile(safeUploadName(f.name)));
-    Promise.all(
-      ok.map(
-        (file) =>
-          new Promise<CodingFile>((resolve) => {
-            const reader = new FileReader();
-            reader.onload = () => resolve({ name: safeUploadName(file.name), content: String(reader.result) });
-            reader.readAsDataURL(file);
-          })
-      )
-    ).then((loaded) => {
-      const current = form.getValues("assetFiles");
-      const names = new Set(current.map((f) => f.name.toLowerCase()));
-      const next = [...current];
-      for (const img of loaded) {
-        let name = `assets/${img.name}`;
-        for (let i = 2; names.has(name.toLowerCase()); i++) name = `assets/${img.name.replace(/(\.[^.]+)$/, `-${i}$1`)}`;
-        names.add(name.toLowerCase());
-        next.push({ name, content: img.content });
-      }
-      if (next.length > MAX_TASK_ASSETS) setAssetError(`At most ${MAX_TASK_ASSETS} images.`);
-      form.setValue("assetFiles", next.slice(0, MAX_TASK_ASSETS), { shouldDirty: true });
-    });
+    const { images, rejected } = await readImageFiles(list);
+    const { assets, capped } = addToAssets(form.getValues("assetFiles"), images);
+    const problems = [
+      rejected.length ? `Not added (image types only, max 500KB each): ${rejected.join(", ")}` : "",
+      capped ? `At most ${MAX_TASK_ASSETS} images.` : "",
+    ].filter(Boolean);
+    if (problems.length) setAssetError(problems.join(" "));
+    form.setValue("assetFiles", assets, { shouldDirty: true });
   }
   const [imageError, setImageError] = useState<string | null>(null);
 
@@ -636,7 +616,7 @@ export function AssessmentsClient({
                             multiple
                             className="hidden"
                             onChange={(e) => {
-                              addAssets(e.target.files);
+                              void addAssets(e.target.files);
                               e.target.value = "";
                             }}
                           />
@@ -725,6 +705,7 @@ export function AssessmentsClient({
                       language={codingLanguage}
                       files={sampleFiles}
                       assets={assetFiles}
+                      onAssetsChange={(next) => form.setValue("assetFiles", next, { shouldDirty: true })}
                       onSave={(files) => form.setValue("sampleFiles", files, { shouldDirty: true })}
                     />
                   </div>

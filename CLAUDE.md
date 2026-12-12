@@ -10299,5 +10299,23 @@ New feature — CODING assessments with an in-browser VS Code-style editor
     remove it. Shared browser helpers in `lib/read-images.ts`
     (`readImageFiles`, `addToAssets` — renames duplicates, caps at
     `MAX_TASK_ASSETS`).
+  - Follow-up 13 — **same computer across assignments + no phones**:
+    a student's FIRST open of a new coding assignment must come from a
+    computer they used on their most recent other coding assignment
+    (`lastAssignmentDevices` in `lib/coding-server.ts` — the last-saved
+    other `CodingSubmission` with devices, via `enrollment.studentId`);
+    otherwise `bindCodingDevice` returns `NOT_USUAL_DEVICE` (nothing is
+    created) and the student is told which computer ("Chrome · Windows").
+    Students with no earlier coding assignment can start anywhere; once a
+    workspace exists the per-task rules apply as before. Lecturer override:
+    the "Student can't get in?" card shows the required computer for a
+    not-started student and an **Allow a new computer** button
+    (`allowNewComputer`, `results.enter` + owner, CAN_OPEN only, before the
+    deadline — creates the empty workspace with NO computer so the next one
+    claims it; audited `CODING_NEW_COMPUTER_ALLOWED`; after a student has
+    started, Reset on the monitor is the tool). **Phones/tablets are
+    refused**: `isPhoneUserAgent` on the server in `openMyWorkspace`
+    (reason `PHONE`) plus a browser check (UA, iPad-as-Mac, coarse pointer
+    + small screen) that replaces the page with a "Laptop required" screen.
 
 Update this section whenever a phase is completed.

@@ -4,6 +4,7 @@ import {
   buildConsolePreview,
   buildStandaloneOutput,
   buildFileTree,
+  isPhoneUserAgent,
   folderNameError,
   inlineImageRefs,
   mergeSavedFiles,
@@ -273,5 +274,16 @@ describe("folders and images", () => {
   it("makes safe upload names", () => {
     expect(safeUploadName("My Logo (1).PNG")).toBe("my-logo-1.png");
     expect(safeUploadName("photo.JPEG")).toBe("photo.jpg");
+  });
+});
+
+describe("isPhoneUserAgent", () => {
+  it("flags phones and tablets, not computers", () => {
+    expect(isPhoneUserAgent("Mozilla/5.0 (Linux; Android 14; SM-A145F) Chrome/120 Mobile Safari/537.36")).toBe(true);
+    expect(isPhoneUserAgent("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)")).toBe(true);
+    expect(isPhoneUserAgent("Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X)")).toBe(true);
+    expect(isPhoneUserAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120 Safari/537.36")).toBe(false);
+    expect(isPhoneUserAgent("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605")).toBe(false);
+    expect(isPhoneUserAgent(null)).toBe(false);
   });
 });

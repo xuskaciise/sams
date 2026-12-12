@@ -24,6 +24,7 @@ import {
   FileCode2,
   Files,
   Loader2,
+  Laptop,
   Lock,
   Terminal,
   PanelRightClose,
@@ -49,6 +50,7 @@ import {
   isFolderEntry,
   isImageFile,
   isPastDeadline,
+  isPhoneUserAgent,
   safeUploadName,
   type CodingFile,
 } from "@/lib/coding";
@@ -110,7 +112,24 @@ const REASON_TEXT: Record<string, string> = {
     "This student ID is already open on another computer. Continue on that computer, or ask your lecturer to unlock it.",
   DEVICE_IN_USE:
     "This computer was already used to open another student's assignment. Each student must work on their own computer.",
+  NOT_USUAL_DEVICE:
+    "You must use the same computer you used for your last coding assignment. Open this link on that computer, or ask your lecturer to allow a new one.",
+  PHONE: "Coding assignments can't be done on a phone. Please use a laptop or computer.",
 };
+
+// Phones/tablets: UA check plus touch + small screen (catches "desktop
+// mode" on a phone and iPads that report a Mac).
+function detectPhone(): boolean {
+  const ua = navigator.userAgent;
+  if (isPhoneUserAgent(ua)) return true;
+  if (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) return true;
+  const coarse = window.matchMedia?.("(pointer: coarse)").matches && !window.matchMedia?.("(pointer: fine)").matches;
+  return !!coarse && Math.min(window.screen.width, window.screen.height) < 820;
+}
+const noopSubscribe = () => () => {};
+function useIsPhone() {
+  return useSyncExternalStore(noopSubscribe, detectPhone, () => false);
+}
 
 // The browser's copy of this computer's device key (the server also keeps
 // it in an httpOnly cookie).
@@ -140,12 +159,17 @@ export function CodingWorkspaceClient({
 }) {
   const [identity, setIdentity] = useState<{ studentNo: string; last4: string; deviceId: string } | null>(null);
   const [workspace, setWorkspace] = useState<CodingWorkspace | null>(null);
+  const isPhone = useIsPhone();
+  const [serverSaysPhone, setServerSaysPhone] = useState(false);
+
+  if (isPhone || serverSaysPhone) return <PhoneBlocked info={info} />;
 
   if (!workspace || !identity) {
     return (
       <Gate
         token={token}
         info={info}
+        onPhone={() => setServerSaysPhone(true)}
         onOpen={(id, ws) => {
           setIdentity(id);
           setWorkspace(ws);
@@ -168,10 +192,12 @@ export function CodingWorkspaceClient({
 function Gate({
   token,
   info,
+  onPhone,
   onOpen,
 }: {
   token: string;
   info: CodingTaskPublicInfo;
+  onPhone: () => void;
   onOpen: (
     id: { studentNo: string; last4: string; deviceId: string },
     ws: CodingWorkspace,
@@ -221,11 +247,14 @@ function Gate({
           },
           res.workspace,
         );
+      else if (res.reason === "PHONE") onPhone();
       else
         setError(
           res.reason === "LOCKED"
             ? `Too many tries. Try again in ${res.retryInMinutes ?? 15} minute(s).`
-            : (REASON_TEXT[res.reason] ?? "Something went wrong."),
+            : res.reason === "NOT_USUAL_DEVICE" && res.usualDevice
+              ? `You must use the same computer you used for your last coding assignment (${res.usualDevice}). Open this link on that computer, or ask your lecturer to allow a new one.`
+              : (REASON_TEXT[res.reason] ?? "Something went wrong."),
         );
     } catch {
       setError("Something went wrong. Please try again.");
@@ -1479,6 +1508,49 @@ function LockedOutScreen({ studentName }: { studentName: string }) {
           <Button variant="outline" onClick={() => window.location.reload()} className="mt-2 h-11 w-full rounded-xl">
             Check again
           </Button>
+        </div>
+      </div>
+    </main>
+  );
+}
+
+/* ─────────────────────── Phone / tablet block ─────────────────────── */
+
+function PhoneBlocked({ info }: { info: CodingTaskPublicInfo }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <main className="flex min-h-dvh items-center justify-center bg-gradient-to-b from-slate-50 to-amber-50 px-5 py-10 text-slate-900">
+      <div className="sams-gate-in w-full max-w-sm overflow-hidden rounded-3xl border border-amber-200 bg-white text-center shadow-[0_30px_80px_-24px_rgba(217,119,6,0.35)]">
+        <div className="bg-gradient-to-br from-amber-400 to-orange-500 px-6 pt-8 pb-6 text-white">
+          <div className="mx-auto flex size-16 items-center justify-center rounded-2xl bg-white/20 ring-4 ring-white/30">
+            <Laptop className="size-9" />
+          </div>
+          <h1 className="mt-4 text-xl font-bold">Laptop required</h1>
+          <p className="mt-1 text-sm text-amber-50">Phones and tablets are not allowed</p>
+        </div>
+        <div className="flex flex-col gap-4 px-6 py-6">
+          <p className="flex items-start gap-2 rounded-xl bg-amber-50 p-3 text-left text-sm text-amber-900">
+            <ShieldAlert className="mt-0.5 size-4 shrink-0" />
+            <span>
+              <strong>{info.assessmentTitle}</strong> must be done on a laptop or computer. Bring your laptop and open
+              this same link there.
+            </span>
+          </p>
+          <Button
+            variant="outline"
+            onClick={() => {
+              void navigator.clipboard?.writeText(window.location.href).then(() => {
+                setCopied(true);
+                setTimeout(() => setCopied(false), 2000);
+              });
+            }}
+          >
+            {copied ? <CheckCircle2 className="size-4 text-emerald-600" /> : <Files className="size-4" />}
+            {copied ? "Link copied" : "Copy the link"}
+          </Button>
+          <p className="text-xs text-slate-500">
+            {info.courseName} · due {formatDeadline(info.deadline)}
+          </p>
         </div>
       </div>
     </main>

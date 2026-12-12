@@ -116,6 +116,14 @@ export const PASTE_LOCK_LIMIT = 4;
 // Most computers a lecturer can allow one student to use for a task.
 export const MAX_DEVICES_LIMIT = 5;
 
+// Phones and tablets can't do coding assignments (a laptop/computer is
+// required). Server-side check on the User-Agent; the page also checks
+// touch + screen size in the browser.
+export function isPhoneUserAgent(ua: string | null | undefined): boolean {
+  if (!ua) return false;
+  return /Android|iPhone|iPad|iPod|Mobile|Windows Phone|webOS|BlackBerry|Opera Mini|IEMobile|Silk|Kindle/i.test(ua);
+}
+
 // Short "Chrome · Windows" label for a computer's browser.
 export function browserLabel(ua: string | null | undefined): string {
   if (!ua) return "Unknown browser";

@@ -3,7 +3,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { formatClassLabel } from "@/lib/class-label";
 import { phoneLast4 } from "@/lib/result-links";
-import { LANGUAGE_META, buildStandaloneOutput, isPastDeadline, readFiles, withAssets, type CodingFile, type CodingLanguageValue } from "@/lib/coding";
+import { LANGUAGE_META, browserLabel, buildStandaloneOutput, isPastDeadline, readFiles, withAssets, type CodingFile, type CodingLanguageValue } from "@/lib/coding";
 
 // Server-side half of CODING assessments: the public /code/[token] page and
 // its sessionless Server Actions. Every call re-resolves the student from
@@ -27,7 +27,29 @@ export function deviceHash(key: string): string {
   return createHash("sha256").update(key).digest("hex");
 }
 
-export type BindOutcome = "OK" | "OPEN_ELSEWHERE" | "DEVICE_IN_USE";
+export type BindOutcome = "OK" | "OPEN_ELSEWHERE" | "DEVICE_IN_USE" | "NOT_USUAL_DEVICE";
+
+// The computer(s) the student used on their most recent OTHER coding
+// assignment (the one they saved last). A new assignment must be started on
+// one of these — the lecturer can allow a new computer from the monitor's
+// "Student can't get in?" card (allowNewComputer).
+export async function lastAssignmentDevices(studentId: string, excludeTaskId: string) {
+  const prev = await prisma.codingSubmission.findFirst({
+    where: { codingTaskId: { not: excludeTaskId }, enrollment: { studentId }, devices: { some: {} } },
+    orderBy: { lastSavedAt: "desc" },
+    include: {
+      devices: { select: { deviceHash: true, userAgent: true, lastSeenAt: true }, orderBy: { lastSeenAt: "desc" } },
+      codingTask: { select: { assessment: { select: { title: true } } } },
+    },
+  });
+  if (!prev || prev.devices.length === 0) return null;
+  return {
+    hashes: prev.devices.map((d) => d.deviceHash),
+    label: browserLabel(prev.devices[0].userAgent),
+    lastSeenAt: prev.devices[0].lastSeenAt,
+    assessmentTitle: prev.codingTask.assessment.title,
+  };
+}
 
 function isUniqueViolation(e: unknown) {
   return e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002";
@@ -40,7 +62,9 @@ function isUniqueViolation(e: unknown) {
 //    for this task;
 //  - OPEN_ELSEWHERE: the student already uses as many computers as allowed
 //    (maxDevices, 1 by default) and this is another one — the try is
-//    counted for the lecturer.
+//    counted for the lecturer;
+//  - NOT_USUAL_DEVICE: first open of this task, but not on the computer the
+//    student used for their last coding assignment.
 export async function bindCodingDevice(
   resolved: Extract<ResolveOutcome, { ok: true }>,
   hash: string,
@@ -67,6 +91,8 @@ export async function bindCodingDevice(
   try {
     if (!own) {
       if (isPastDeadline(task.deadline)) return "OK"; // nothing to open/claim
+      const usual = await lastAssignmentDevices(resolved.studentId, task.id);
+      if (usual && !usual.hashes.includes(hash)) return "NOT_USUAL_DEVICE";
       await prisma.codingSubmission.create({
         data: {
           codingTaskId: task.id,

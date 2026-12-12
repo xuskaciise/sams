@@ -2,13 +2,13 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, CheckCircle2, IdCard, Loader2, Search, UserPlus } from "lucide-react";
+import { AlertTriangle, CheckCircle2, IdCard, Laptop, Loader2, Search, UserPlus } from "lucide-react";
 import { toast } from "@/lib/toast";
 import { getActionErrorMessage } from "@/lib/action-error";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import { addStudentToCodingClass, checkStudentAccess, type AccessCheck } from "../coding-access-actions";
+import { addStudentToCodingClass, allowNewComputer, checkStudentAccess, type AccessCheck } from "../coding-access-actions";
 
 function explain(c: AccessCheck, className: string): string {
   switch (c.status) {
@@ -39,7 +39,7 @@ export function StudentAccessCard({ assessmentId, className }: { assessmentId: s
   const router = useRouter();
   const [studentNo, setStudentNo] = useState("");
   const [result, setResult] = useState<AccessCheck | null>(null);
-  const [busy, setBusy] = useState<"check" | "add" | null>(null);
+  const [busy, setBusy] = useState<"check" | "add" | "allow" | null>(null);
 
   async function check(id: string) {
     if (!id.trim()) return;
@@ -71,6 +71,34 @@ export function StudentAccessCard({ assessmentId, className }: { assessmentId: s
       router.refresh();
     } catch (e) {
       toast.error(getActionErrorMessage(e, "Couldn't add this student."));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function allow(c: AccessCheck) {
+    if (
+      !window.confirm(
+        `Let ${c.studentName} (${c.studentNo}) start this assignment on a new computer?\n\nThe next computer that opens it becomes theirs for this assignment.`
+      )
+    )
+      return;
+    setBusy("allow");
+    try {
+      const r = await allowNewComputer(assessmentId, c.studentNo);
+      if (r.ok) toast.success(`${r.studentName} can now start on any computer — the first one they open it on becomes theirs.`);
+      else
+        toast.error(
+          r.reason === "DEADLINE"
+            ? "The deadline has passed."
+            : r.reason === "ALREADY_STARTED"
+              ? "They already started — use Reset on their row below to move them to another computer."
+              : "This student can't open the assignment. Check the ID again."
+        );
+      setResult(await checkStudentAccess(assessmentId, c.studentNo));
+      router.refresh();
+    } catch (e) {
+      toast.error(getActionErrorMessage(e, "Couldn't allow a new computer."));
     } finally {
       setBusy(null);
     }
@@ -130,6 +158,17 @@ export function StudentAccessCard({ assessmentId, className }: { assessmentId: s
             </p>
             <p className="mt-0.5">{explain(result, className)}</p>
             {needsAdmin && <p className="mt-0.5">Ask the admin to add them under Students → Enrollments.</p>}
+            {good && result.usualDevice && (
+              <p className="mt-1.5 flex items-start gap-1.5 rounded-lg bg-white/70 px-2.5 py-1.5 text-xs text-emerald-950">
+                <Laptop className="mt-0.5 size-3.5 shrink-0" />
+                <span>
+                  They must start on the computer from their last coding assignment ({result.usualDevice.assessmentTitle}):{" "}
+                  <strong>{result.usualDevice.label}</strong>, last used{" "}
+                  {new Date(result.usualDevice.lastSeenAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}.
+                  Another computer is refused until you allow it.
+                </span>
+              </p>
+            )}
             {result.similar.length > 0 && (
               <div className="mt-2 flex flex-wrap gap-2">
                 {result.similar.map((s) => (
@@ -140,6 +179,11 @@ export function StudentAccessCard({ assessmentId, className }: { assessmentId: s
               </div>
             )}
           </div>
+          {good && result.usualDevice && (
+            <Button variant="outline" onClick={() => void allow(result)} disabled={busy !== null} className="shrink-0 bg-white">
+              {busy === "allow" ? <Loader2 className="size-4 animate-spin" /> : <Laptop className="size-4" />} Allow a new computer
+            </Button>
+          )}
           {result.canFix && (
             <Button onClick={() => void add(result)} disabled={busy !== null} className="shrink-0">
               {busy === "add" ? <Loader2 className="size-4 animate-spin" /> : <UserPlus className="size-4" />} Add to this class

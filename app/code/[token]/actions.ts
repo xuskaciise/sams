@@ -4,11 +4,12 @@ import { cookies, headers } from "next/headers";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { createAttemptLimiter } from "@/lib/attempt-limiter";
-import { PASTE_LOCK_LIMIT, isPastDeadline, mergeSavedFiles, readFiles, sanitizeFiles } from "@/lib/coding";
+import { PASTE_LOCK_LIMIT, isPastDeadline, isPhoneUserAgent, mergeSavedFiles, readFiles, sanitizeFiles } from "@/lib/coding";
 import {
   DEVICE_KEY_PATTERN,
   bindCodingDevice,
   deviceHash,
+  lastAssignmentDevices,
   newDeviceKey,
   openCodingWorkspace,
   resolveCodingStudent,
@@ -77,9 +78,20 @@ export type OpenResult =
   | { ok: true; workspace: CodingWorkspace; deviceId: string }
   | {
       ok: false;
-      reason: "INVALID" | "LOCKED" | "NOT_FOUND" | "UNAVAILABLE" | "NO_MATCH" | "OPEN_ELSEWHERE" | "DEVICE_IN_USE";
+      reason:
+        | "INVALID"
+        | "LOCKED"
+        | "NOT_FOUND"
+        | "UNAVAILABLE"
+        | "NO_MATCH"
+        | "OPEN_ELSEWHERE"
+        | "DEVICE_IN_USE"
+        | "NOT_USUAL_DEVICE"
+        | "PHONE";
       retryInMinutes?: number;
       deviceId?: string;
+      // NOT_USUAL_DEVICE: the computer they must use ("Chrome · Windows").
+      usualDevice?: string;
     };
 
 export async function openMyWorkspace(input: {
@@ -91,6 +103,8 @@ export async function openMyWorkspace(input: {
   const parsed = identitySchema.safeParse(input);
   if (!parsed.success) return { ok: false, reason: "INVALID" };
   const { token, studentNo, last4 } = parsed.data;
+  // A laptop/computer is required — never open on a phone or tablet.
+  if (isPhoneUserAgent(await userAgent())) return { ok: false, reason: "PHONE" };
 
   const ip = await clientIp();
   const studentKey = `${token}:${studentNo.toLowerCase()}`;
@@ -110,6 +124,10 @@ export async function openMyWorkspace(input: {
 
   const key = (await deviceKey(parsed.data.deviceId, true))!;
   const bind = await bindCodingDevice(resolved, deviceHash(key), await userAgent());
+  if (bind === "NOT_USUAL_DEVICE") {
+    const usual = await lastAssignmentDevices(resolved.studentId, resolved.task.id);
+    return { ok: false, reason: bind, deviceId: key, usualDevice: usual?.label };
+  }
   if (bind !== "OK") return { ok: false, reason: bind, deviceId: key };
   return { ok: true, workspace: await openCodingWorkspace(resolved), deviceId: key };
 }

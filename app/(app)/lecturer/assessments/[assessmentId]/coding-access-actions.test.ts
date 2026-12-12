@@ -6,6 +6,7 @@ vi.mock("@/lib/db", () => ({
     codingTask: { findUnique: vi.fn() },
     student: { findFirst: vi.fn() },
     studentCourseEnrollment: { findMany: vi.fn(), create: vi.fn(), update: vi.fn() },
+    codingSubmission: { findUnique: vi.fn(), findFirst: vi.fn(), create: vi.fn() },
   },
 }));
 vi.mock("@/lib/audit", () => ({ audit: vi.fn() }));
@@ -14,7 +15,7 @@ vi.mock("@/lib/auth", () => ({ requirePermission: vi.fn(), requireAssessmentOwne
 import { prisma } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { getUserAccess, requireAssessmentOwner, requirePermission } from "@/lib/auth";
-import { addStudentToCodingClass, checkStudentAccess } from "./coding-access-actions";
+import { addStudentToCodingClass, allowNewComputer, checkStudentAccess } from "./coding-access-actions";
 
 const cls = (id: string) => ({ id, name: id.toUpperCase(), currentSemesterNumber: null });
 
@@ -32,6 +33,9 @@ function setup({
   requirePhone?: boolean;
 }) {
   vi.mocked(prisma.codingTask.findUnique).mockResolvedValue({
+    id: "t1",
+    language: "HTML_CSS",
+    deadline: new Date(Date.now() + 3600_000),
     requirePhone,
     assessment: { assignment: { courseId: "c1", classId: "cl1", semesterId: "s1", semester: { isClosed } } },
   } as never);
@@ -134,5 +138,42 @@ describe("addStudentToCodingClass", () => {
     setup({ manage: true, enrollments: [{ status: "ACTIVE", classId: "cl2" }] });
     expect(await addStudentToCodingClass("a1", "138281")).toEqual({ ok: false, reason: "NOT_FIXABLE" });
     expect(prisma.studentCourseEnrollment.create).not.toHaveBeenCalled();
+  });
+});
+
+describe("same computer as the last coding assignment", () => {
+  const lastAssignment = {
+    devices: [{ deviceHash: "h1", userAgent: "Mozilla/5.0 (Windows NT 10.0) Chrome/120", lastSeenAt: new Date("2026-12-01T10:00:00Z") }],
+    codingTask: { assessment: { title: "Lab 2" } },
+  };
+
+  it("tells the lecturer which computer a not-yet-started student must use", async () => {
+    setup({ enrollments: [{ status: "ACTIVE", classId: "cl1" }] });
+    vi.mocked(prisma.codingSubmission.findUnique).mockResolvedValue(null);
+    vi.mocked(prisma.codingSubmission.findFirst).mockResolvedValue(lastAssignment as never);
+    const r = await checkStudentAccess("a1", "138281");
+    expect(r.started).toBe(false);
+    expect(r.usualDevice).toMatchObject({ label: "Chrome · Windows", assessmentTitle: "Lab 2" });
+    expect(prisma.codingSubmission.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { codingTaskId: { not: "t1" }, enrollment: { studentId: "st1" }, devices: { some: {} } },
+      })
+    );
+  });
+
+  it("allowNewComputer creates the empty workspace with no computer, and audits", async () => {
+    setup({ enrollments: [{ status: "ACTIVE", classId: "cl1" }] });
+    const r = await allowNewComputer("a1", "138281");
+    expect(r).toEqual({ ok: true, studentName: "Amina" });
+    const data = vi.mocked(prisma.codingSubmission.create).mock.calls[0][0].data as Record<string, unknown>;
+    expect(data).toMatchObject({ codingTaskId: "t1", enrollmentId: "e0" });
+    expect(data).not.toHaveProperty("devices");
+    expect(audit).toHaveBeenCalledWith(expect.objectContaining({ action: "CODING_NEW_COMPUTER_ALLOWED" }));
+  });
+
+  it("allowNewComputer refuses someone who can't open it", async () => {
+    setup({ enrollments: [] });
+    expect(await allowNewComputer("a1", "138281")).toEqual({ ok: false, reason: "NOT_FIXABLE" });
+    expect(prisma.codingSubmission.create).not.toHaveBeenCalled();
   });
 });

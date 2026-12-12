@@ -6,7 +6,8 @@ import { prisma } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { getUserAccess, requireAssessmentOwner, requirePermission } from "@/lib/auth";
 import { formatClassLabel } from "@/lib/class-label";
-import { similarIds } from "@/lib/coding";
+import { LANGUAGE_META, isPastDeadline, similarIds } from "@/lib/coding";
+import { lastAssignmentDevices } from "@/lib/coding-server";
 import { phoneLast4 } from "@/lib/result-links";
 import { getActiveEnrollments } from "./queries";
 
@@ -32,6 +33,11 @@ export interface AccessCheck {
   canFix: boolean;
   // Students of this class with an almost identical ID — likely typos.
   similar: { studentNo: string; studentName: string }[];
+  // CAN_OPEN but not started yet: the computer they must start on (the one
+  // from their last coding assignment), or null when any computer works.
+  usualDevice: { label: string; lastSeenAt: string; assessmentTitle: string } | null;
+  // Already has a workspace for this assignment (opened at least once).
+  started: boolean;
 }
 
 async function loadContext(assessmentId: string, rawStudentNo: string) {
@@ -95,7 +101,22 @@ export async function checkStudentAccess(assessmentId: string, studentNo: string
     similar = similarIds(ctx.studentNo, [...byNo.keys()]).map((no) => ({ studentNo: no, studentName: byNo.get(no)! }));
   }
   const other = enrollments.find((e) => e.status === "ACTIVE");
+  let usualDevice: AccessCheck["usualDevice"] = null;
+  let started = false;
+  if (status === "CAN_OPEN" && student) {
+    const mine = enrollments.find((e) => e.status === "ACTIVE" && e.classId === assignment.classId)!;
+    started = !!(await prisma.codingSubmission.findUnique({
+      where: { codingTaskId_enrollmentId: { codingTaskId: ctx.task.id, enrollmentId: mine.id } },
+      select: { id: true },
+    }));
+    if (!started) {
+      const usual = await lastAssignmentDevices(student.id, ctx.task.id);
+      if (usual) usualDevice = { label: usual.label, lastSeenAt: usual.lastSeenAt.toISOString(), assessmentTitle: usual.assessmentTitle };
+    }
+  }
   return {
+    usualDevice,
+    started,
     studentNo: visible ? student.studentNo : ctx.studentNo,
     status,
     studentName: visible ? student.fullName : null,
@@ -150,5 +171,44 @@ export async function addStudentToCodingClass(assessmentId: string, studentNo: s
   revalidatePath(`/lecturer/assessments/${assessmentId}`);
   revalidatePath(`/lecturer/assessments/${assessmentId}/students`);
   revalidatePath("/admin/students");
+  return { ok: true, studentName: student.fullName };
+}
+
+export type AllowComputerResult =
+  | { ok: true; studentName: string }
+  | { ok: false; reason: "NOT_FIXABLE" | "ALREADY_STARTED" | "DEADLINE" };
+
+// Lets a student start this assignment on a NEW computer (normally they
+// must use the one from their last coding assignment): creates their empty
+// workspace with no computer yet, so the next computer that opens it
+// claims it. Once started, use Reset on the monitor instead.
+export async function allowNewComputer(assessmentId: string, studentNo: string): Promise<AllowComputerResult> {
+  const user = await requirePermission("results.enter");
+  await requireAssessmentOwner(assessmentId);
+  const ctx = await loadContext(assessmentId, studentNo);
+  const { task, assignment, student, enrollments } = ctx;
+  if (!student || statusOf(ctx) !== "CAN_OPEN") return { ok: false, reason: "NOT_FIXABLE" };
+  if (isPastDeadline(task.deadline)) return { ok: false, reason: "DEADLINE" };
+  const mine = enrollments.find((e) => e.status === "ACTIVE" && e.classId === assignment.classId)!;
+  try {
+    await prisma.codingSubmission.create({
+      data: {
+        codingTaskId: task.id,
+        enrollmentId: mine.id,
+        files: LANGUAGE_META[task.language].starter.map((f) => ({ ...f })),
+      },
+    });
+  } catch (e) {
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") return { ok: false, reason: "ALREADY_STARTED" };
+    throw e;
+  }
+  await audit({
+    userId: user.id,
+    action: "CODING_NEW_COMPUTER_ALLOWED",
+    entity: "CodingTask",
+    entityId: task.id,
+    newValue: { studentNo: student.studentNo, enrollmentId: mine.id, assessmentId },
+  });
+  revalidatePath(`/lecturer/assessments/${assessmentId}/students`);
   return { ok: true, studentName: student.fullName };
 }

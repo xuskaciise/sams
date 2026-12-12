@@ -13,7 +13,7 @@ vi.mock("@/lib/db", () => ({
     codingTask: { findUnique: vi.fn() },
     student: { findFirst: vi.fn() },
     studentCourseEnrollment: { findFirst: vi.fn() },
-    codingSubmission: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn(), updateMany: vi.fn(), count: vi.fn() },
+    codingSubmission: { findUnique: vi.fn(), findFirst: vi.fn(), create: vi.fn(), update: vi.fn(), updateMany: vi.fn(), count: vi.fn() },
     codingSubmissionDevice: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn() },
   },
 }));
@@ -119,6 +119,42 @@ describe("public coding actions", () => {
       expect(prisma.studentCourseEnrollment.findFirst).toHaveBeenCalledWith({
         where: { studentId: "stu-1", courseId: "c1", classId: "cl1", semesterId: "s1", status: "ACTIVE" },
       });
+    });
+
+    it("a new assignment must be started on the computer used for the last one", async () => {
+      vi.mocked(prisma.codingSubmissionDevice.findUnique).mockResolvedValue(null); // a computer this task hasn't seen
+      vi.mocked(prisma.codingSubmission.findUnique).mockResolvedValue(null); // not started yet
+      vi.mocked(prisma.codingSubmission.findFirst).mockResolvedValue({
+        devices: [{ deviceHash: deviceHash(OTHER_DEVICE), userAgent: "Mozilla/5.0 (Windows NT 10.0) Chrome/120", lastSeenAt: new Date() }],
+        codingTask: { assessment: { title: "Lab 1" } },
+      } as never);
+      const res = await openMyWorkspace({ token: "tok12345", studentNo: "CMS001", deviceId: MY_DEVICE });
+      expect(res).toMatchObject({ ok: false, reason: "NOT_USUAL_DEVICE", usualDevice: "Chrome · Windows" });
+      expect(prisma.codingSubmission.create).not.toHaveBeenCalled();
+
+      // …and the same computer is let in.
+      vi.mocked(prisma.codingSubmission.findFirst).mockResolvedValue({
+        devices: [{ deviceHash: deviceHash(MY_DEVICE), userAgent: null, lastSeenAt: new Date() }],
+        codingTask: { assessment: { title: "Lab 1" } },
+      } as never);
+      vi.mocked(prisma.codingSubmission.findUnique)
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(submission() as never);
+      const ok = await openMyWorkspace({ token: "tok12345", studentNo: "CMS001", deviceId: MY_DEVICE });
+      expect(ok.ok).toBe(true);
+      expect(prisma.codingSubmission.create).toHaveBeenCalled();
+    });
+
+    it("refuses phones and tablets", async () => {
+      vi.mocked(headers).mockResolvedValue(
+        new Map([
+          ["x-forwarded-for", "10.9.9.9"],
+          ["user-agent", "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Mobile/15E148"],
+        ]) as never
+      );
+      const res = await openMyWorkspace({ token: "tok12345", studentNo: "CMS001" });
+      expect(res).toEqual({ ok: false, reason: "PHONE" });
+      expect(prisma.codingSubmission.create).not.toHaveBeenCalled();
     });
 
     it("tells the student how many OTHER coding assignments they already submitted", async () => {

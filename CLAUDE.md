@@ -10330,5 +10330,12 @@ New feature — CODING assessments with an in-browser VS Code-style editor
     read-only "use Correct") plus **Prev / Next** through the coding
     students ("3 of 25"; Enter = save & next; leaving a student saves their
     box). The full-browser choice stays on while moving between students.
+    The bar is now ALWAYS there, also from the "Students in editor"
+    monitor: without a grid, Review uses its own `review-mark-box.tsx`
+    (same `saveResult` / `addLateResult` rules, autosave, Enter = save &
+    next; `getCodingReview` now returns `assessmentStatus`, `maximumMarks`
+    and the student's `result`), and the monitor's Prev/Next walks the
+    students currently shown. "Full browser" is a blue button in the
+    Review header on both pages.
 
 Update this section whenever a phase is completed.

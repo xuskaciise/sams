@@ -6,6 +6,7 @@ vi.mock("@/lib/db", () => ({
     codingTask: { findUnique: vi.fn() },
     studentCourseEnrollment: { findFirst: vi.fn() },
     codingSubmission: { findUnique: vi.fn(), update: vi.fn() },
+    assessmentResult: { findUnique: vi.fn() },
     codingSubmissionDevice: { deleteMany: vi.fn(), delete: vi.fn() },
     $transaction: vi.fn(async (ops: unknown[]) => ops),
   },
@@ -35,7 +36,7 @@ describe("coding review", () => {
       language: "CPP",
       deadline: new Date(Date.now() + 3_600_000),
       instructionTitle: "Calculator",
-      assessment: { assignment: { courseId: "c1", classId: "cl1", semesterId: "s1" } },
+      assessment: { status: "DRAFT", maximumMarks: 20, assignment: { courseId: "c1", classId: "cl1", semesterId: "s1" } },
     } as never);
     vi.mocked(prisma.studentCourseEnrollment.findFirst).mockResolvedValue({
       id: "enr-1",
@@ -72,7 +73,23 @@ describe("coding review", () => {
       lastSavedAt: new Date("2026-12-01T09:00:00Z"),
       submittedAt: new Date("2026-12-01T09:00:00Z"),
     } as never);
+    vi.mocked(prisma.assessmentResult.findUnique).mockResolvedValue({
+      id: "res-1",
+      status: "DRAFT",
+      mark: 15,
+      attendanceStatus: "PRESENT",
+      updatedAt: new Date("2026-12-01T10:00:00Z"),
+    } as never);
     const r = await getCodingReview("a1", "enr-1");
+    expect(r.maximumMarks).toBe(20);
+    expect(r.assessmentStatus).toBe("DRAFT");
+    expect(r.result).toEqual({
+      resultId: "res-1",
+      status: "DRAFT",
+      mark: 15,
+      attendanceStatus: "PRESENT",
+      updatedAt: "2026-12-01T10:00:00.000Z",
+    });
     expect(r).toMatchObject({
       status: "SUBMITTED",
       pasteAttempts: 3,

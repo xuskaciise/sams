@@ -32,6 +32,16 @@ export interface CodingReview {
   startedAt: string | null;
   lastSavedAt: string | null;
   submittedAt: string | null;
+  // For the mark box inside Review.
+  assessmentStatus: "DRAFT" | "PUBLISHED" | "CLOSED";
+  maximumMarks: number;
+  result: {
+    resultId: string;
+    status: "DRAFT" | "PUBLISHED";
+    mark: number | null;
+    attendanceStatus: "PRESENT" | "ABSENT" | "EXEMPT";
+    updatedAt: string;
+  } | null;
 }
 
 // Same gate as entering marks: results.enter + effective owner of the
@@ -56,13 +66,18 @@ async function scopedTask(assessmentId: string, enrollmentId: string) {
 
 export async function getCodingReview(assessmentId: string, enrollmentId: string): Promise<CodingReview> {
   const { task, enrollment } = await scopedTask(assessmentId, enrollmentId);
-  const submission = await prisma.codingSubmission.findUnique({
-    where: { codingTaskId_enrollmentId: { codingTaskId: task.id, enrollmentId } },
-    include: {
-      _count: { select: { devices: true } },
-      devices: { select: { lastSeenAt: true }, orderBy: { lastSeenAt: "desc" }, take: 1 },
-    },
-  });
+  const [submission, result] = await Promise.all([
+    prisma.codingSubmission.findUnique({
+      where: { codingTaskId_enrollmentId: { codingTaskId: task.id, enrollmentId } },
+      include: {
+        _count: { select: { devices: true } },
+        devices: { select: { lastSeenAt: true }, orderBy: { lastSeenAt: "desc" }, take: 1 },
+      },
+    }),
+    prisma.assessmentResult.findUnique({
+      where: { assessmentId_enrollmentId: { assessmentId, enrollmentId } },
+    }),
+  ]);
   return {
     studentName: enrollment.student.fullName,
     studentNo: enrollment.student.studentNo,
@@ -83,6 +98,17 @@ export async function getCodingReview(assessmentId: string, enrollmentId: string
     startedAt: submission?.startedAt.toISOString() ?? null,
     lastSavedAt: submission?.lastSavedAt.toISOString() ?? null,
     submittedAt: submission?.submittedAt?.toISOString() ?? null,
+    assessmentStatus: task.assessment.status,
+    maximumMarks: Number(task.assessment.maximumMarks),
+    result: result
+      ? {
+          resultId: result.id,
+          status: result.status,
+          mark: result.mark === null ? null : Number(result.mark),
+          attendanceStatus: result.attendanceStatus,
+          updatedAt: result.updatedAt.toISOString(),
+        }
+      : null,
   };
 }
 

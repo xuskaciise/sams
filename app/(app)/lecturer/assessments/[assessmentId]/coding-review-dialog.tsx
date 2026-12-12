@@ -36,6 +36,7 @@ import {
   unlockPasteLock,
   type CodingReview,
 } from "./coding-review-actions";
+import { ReviewMarkBox } from "./review-mark-box";
 
 function when(iso: string | null) {
   return iso
@@ -54,8 +55,9 @@ export function CodingReviewDialog({
   onPrev,
   onNext,
   position,
-  fullPreview = false,
-  onFullPreviewChange,
+  fullPreview: fullPreviewProp,
+  onFullPreviewChange: onFullPreviewChangeProp,
+  onMarkSaved,
 }: {
   assessmentId: string;
   enrollmentId: string;
@@ -71,7 +73,14 @@ export function CodingReviewDialog({
   /** Browser preview fills the whole review (files/editor hidden). */
   fullPreview?: boolean;
   onFullPreviewChange?: (full: boolean) => void;
+  /** Called after the built-in mark box (used when no markSlot) saves. */
+  onMarkSaved?: () => void;
 }) {
+  // Full-size browser: controlled by the parent when it wants the choice to
+  // survive Prev/Next, otherwise kept here.
+  const [ownFull, setOwnFull] = useState(false);
+  const fullPreview = fullPreviewProp ?? ownFull;
+  const onFullPreviewChange = onFullPreviewChangeProp ?? setOwnFull;
   const [data, setData] = useState<CodingReview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [active, setActive] = useState("");
@@ -112,7 +121,7 @@ export function CodingReviewDialog({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
-      if (fullPreview && onFullPreviewChange) onFullPreviewChange(false);
+      if (fullPreview) onFullPreviewChange(false);
       else onClose();
     };
     window.addEventListener("keydown", onKey);
@@ -299,13 +308,15 @@ export function CodingReviewDialog({
             {reopening ? <Loader2 className="size-3.5 animate-spin" /> : <RotateCcw className="size-3.5" />} Open again
           </Button>
         )}
-        {canPreview && data && data.files.length > 0 && onFullPreviewChange && (
+        {canPreview && data && data.files.length > 0 && (
           <Button
             size="sm"
-            variant="ghost"
             onClick={() => onFullPreviewChange(!fullPreview)}
-            title={fullPreview ? "Show the code again" : "Make the browser fill the screen"}
-            className={cn("text-slate-200 hover:bg-white/10", fullPreview && "bg-sky-500/20 text-sky-200")}
+            title={fullPreview ? "Show the code again (Esc)" : "Make the browser fill the screen"}
+            className={cn(
+              "text-white",
+              fullPreview ? "bg-slate-600 hover:bg-slate-500" : "bg-sky-600 hover:bg-sky-500"
+            )}
           >
             {fullPreview ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}
             {fullPreview ? "Show code" : "Full browser"}
@@ -368,7 +379,7 @@ export function CodingReviewDialog({
               <br />
               Last saved {when(data.lastSavedAt)}
               <br />
-              {markSlot ? "Enter the mark in the bar below." : "Enter the mark in the grid after closing."}
+              Enter the mark in the bar below.
             </div>
           </aside>
           <div className={cn("min-h-[40vh] min-w-0 flex-1", showFull && "hidden md:hidden")}>
@@ -397,7 +408,7 @@ export function CodingReviewDialog({
         </div>
       )}
 
-      {(markSlot || onPrev || onNext) && (
+      {data && (
         <footer className="flex shrink-0 flex-wrap items-center gap-3 border-t border-black/40 bg-[#252526] px-3 py-2">
           {(onPrev || onNext) && (
             <div className="flex items-center gap-1">
@@ -424,7 +435,18 @@ export function CodingReviewDialog({
               </Button>
             </div>
           )}
-          <div className="ml-auto">{markSlot}</div>
+          <div className="ml-auto">
+            {markSlot ?? (
+              <ReviewMarkBox
+                key={enrollmentId}
+                assessmentId={assessmentId}
+                enrollmentId={enrollmentId}
+                review={data}
+                onSaved={onMarkSaved}
+                onEnter={onNext}
+              />
+            )}
+          </div>
         </footer>
       )}
     </div>

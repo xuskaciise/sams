@@ -139,6 +139,9 @@ export function StudentsMonitorClient({
       .filter((r) => !q || r.studentName.toLowerCase().includes(q) || r.studentNo.toLowerCase().includes(q))
       .sort((a, b) => Number(b.online) - Number(a.online) || a.studentName.localeCompare(b.studentName));
   }, [rows, filter, query]);
+  // Review walks the students currently shown (same filter/search).
+  const reviewPos = reviewing ? visible.findIndex((r) => r.enrollmentId === reviewing) : -1;
+  const [reviewFull, setReviewFull] = useState(false);
 
   async function run(key: string, fn: () => Promise<unknown>, success: string) {
     setBusy(key);
@@ -489,10 +492,21 @@ export function StudentsMonitorClient({
 
       {reviewing && (
         <CodingReviewDialog
+          key={reviewing}
           assessmentId={assessmentId}
           enrollmentId={reviewing}
           onClose={() => setReviewing(null)}
           onReopened={() => startRefresh(() => router.refresh())}
+          onMarkSaved={() => startRefresh(() => router.refresh())}
+          onPrev={reviewPos > 0 ? () => setReviewing(visible[reviewPos - 1].enrollmentId) : undefined}
+          onNext={
+            reviewPos >= 0 && reviewPos < visible.length - 1
+              ? () => setReviewing(visible[reviewPos + 1].enrollmentId)
+              : undefined
+          }
+          position={reviewPos >= 0 ? `${reviewPos + 1} of ${visible.length}` : undefined}
+          fullPreview={reviewFull}
+          onFullPreviewChange={setReviewFull}
         />
       )}
     </div>

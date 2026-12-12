@@ -8,6 +8,8 @@ import { isValidLogoDataUrl } from "@/lib/events";
 import { CAMPUS_TIME_ZONE } from "@/lib/timetable-now";
 import { zonedLocalToUtc } from "@/lib/events";
 import { newCodingToken } from "@/lib/coding-server";
+import { LANGUAGE_META, sanitizeFiles, type CodingFile } from "@/lib/coding";
+import { Prisma } from "@prisma/client";
 import { assessmentSchema, type AssessmentInput } from "./schema";
 
 // The coding-task part of the input, validated server-side: image must be
@@ -19,10 +21,19 @@ function codingFields(data: AssessmentInput) {
   }
   const deadline = zonedLocalToUtc(data.deadline, CAMPUS_TIME_ZONE);
   if (!deadline) throw new Error("INVALID_DEADLINE");
+  const sample = data.sampleFiles.filter((f) => f.content.trim() !== "");
+  let sampleFiles: CodingFile[] | typeof Prisma.DbNull = Prisma.DbNull;
+  if (sample.length > 0) {
+    if (LANGUAGE_META[data.language].run === "none") throw new Error("INVALID_SAMPLE");
+    const clean = sanitizeFiles(sample, data.language);
+    if (!clean) throw new Error("INVALID_SAMPLE");
+    sampleFiles = clean;
+  }
   return {
     instructionTitle: data.instructionTitle,
     instructions: data.instructions,
     imageDataUrl: data.imageDataUrl || null,
+    sampleFiles,
     language: data.language,
     deadline,
     requirePhone: data.requirePhone,
@@ -47,6 +58,7 @@ function auditView(data: AssessmentInput) {
     deadline: data.deadline,
     requirePhone: data.requirePhone,
     hasImage: !!data.imageDataUrl,
+    hasSample: data.sampleFiles.some((f) => f.content.trim() !== ""),
   };
 }
 

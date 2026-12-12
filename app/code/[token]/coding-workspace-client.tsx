@@ -20,6 +20,7 @@ import {
   CloudOff,
   Code2,
   Eye,
+  ExternalLink,
   FileCode2,
   FilePlus2,
   Files,
@@ -790,6 +791,32 @@ function Workspace({
           <p className="whitespace-pre-wrap text-slate-300">
             {initial.instructions}
           </p>
+          {initial.hasSampleOutput && (
+            <div className="mt-4 overflow-hidden rounded-lg border border-white/10 bg-[#252526]">
+              <div className="flex items-center justify-between gap-2 border-b border-white/10 px-3 py-1.5 text-xs">
+                <span className="flex items-center gap-1.5 font-medium text-slate-200">
+                  <Eye className="size-3.5 text-sky-400" /> Expected output
+                </span>
+                <a
+                  href={`/code/${token}/output`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center gap-1 rounded px-1.5 py-0.5 text-sky-400 hover:bg-white/10 hover:text-sky-300"
+                >
+                  Open <ExternalLink className="size-3" />
+                </a>
+              </div>
+              {/* Rendered at double size and scaled down so the page keeps its desktop layout. */}
+              <div className="relative h-56 overflow-hidden bg-white">
+                <iframe
+                  title="Expected output"
+                  src={`/code/${token}/output`}
+                  sandbox="allow-scripts"
+                  className="absolute top-0 left-0 h-[200%] w-[200%] origin-top-left scale-50 border-0"
+                />
+              </div>
+            </div>
+          )}
           {initial.imageDataUrl && (
             // eslint-disable-next-line @next/next/no-img-element
             <img

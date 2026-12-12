@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   LANGUAGE_META,
   buildConsolePreview,
+  buildStandaloneOutput,
   buildWebPreview,
   fileNameError,
   isPastDeadline,
@@ -159,5 +160,21 @@ describe("browserLabel", () => {
     expect(browserLabel("Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 Chrome/131.0 Safari/537.36 Edg/131.0")).toBe("Edge · Windows");
     expect(browserLabel("Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0")).toBe("Firefox · Linux");
     expect(browserLabel(null)).toBe("Unknown browser");
+  });
+});
+
+describe("buildStandaloneOutput (example output in its own tab)", () => {
+  it("inlines local CSS/JS and has no parent-window bridge", () => {
+    const html = buildStandaloneOutput(
+      [
+        { name: "index.html", content: '<link rel="stylesheet" href="style.css"><script src="script.js"></script><p>x</p>' },
+        { name: "style.css", content: "p{color:red}" },
+        { name: "script.js", content: "var a = '</script>';" },
+      ],
+      "HTML_CSS_JS"
+    );
+    expect(html).toContain("<style>\np{color:red}\n</style>");
+    expect(html).toContain("<\\/script>");
+    expect(html).not.toContain("__samsConsole");
   });
 });

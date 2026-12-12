@@ -3,7 +3,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { formatClassLabel } from "@/lib/class-label";
 import { phoneLast4 } from "@/lib/result-links";
-import { LANGUAGE_META, isPastDeadline, readFiles, type CodingFile, type CodingLanguageValue } from "@/lib/coding";
+import { LANGUAGE_META, buildStandaloneOutput, isPastDeadline, readFiles, type CodingFile, type CodingLanguageValue } from "@/lib/coding";
 
 // Server-side half of CODING assessments: the public /code/[token] page and
 // its sessionless Server Actions. Every call re-resolves the student from
@@ -121,6 +121,23 @@ async function loadTask(token: string) {
 
 type LoadedTask = NonNullable<Awaited<ReturnType<typeof loadTask>>>;
 
+// The lecturer's example files, only for languages that can run in the
+// browser (anything else is ignored even if stored).
+function sampleFilesFor(task: { sampleFiles: unknown; language: CodingLanguageValue }): CodingFile[] {
+  if (LANGUAGE_META[task.language].run === "none") return [];
+  return readFiles(task.sampleFiles);
+}
+
+// The example-output page for /code/[token]/output — null when the link is
+// unknown, the task is unavailable, or there is no example.
+export async function getSampleOutputHtml(token: string): Promise<string | null> {
+  const task = await loadTask(token);
+  if (!task || taskUnavailable(task)) return null;
+  const files = sampleFilesFor(task);
+  if (files.length === 0) return null;
+  return buildStandaloneOutput(files, task.language);
+}
+
 // The task is usable only while its assessment exists and isn't CLOSED.
 function taskUnavailable(task: LoadedTask): boolean {
   return task.assessment.deletedAt !== null || task.assessment.status === "CLOSED" || task.assessment.kind !== "CODING";
@@ -163,6 +180,8 @@ export interface CodingWorkspace {
   instructionTitle: string;
   instructions: string;
   imageDataUrl: string | null;
+  // The lecturer added example code — its output is at /code/[token]/output.
+  hasSampleOutput: boolean;
   language: CodingLanguageValue;
   deadline: string;
   files: CodingFile[];
@@ -233,6 +252,7 @@ export async function openCodingWorkspace(
     instructionTitle: task.instructionTitle,
     instructions: task.instructions,
     imageDataUrl: task.imageDataUrl,
+    hasSampleOutput: sampleFilesFor(task).length > 0,
     language: task.language,
     deadline: task.deadline.toISOString(),
     files: submission ? readFiles(submission.files) : [],

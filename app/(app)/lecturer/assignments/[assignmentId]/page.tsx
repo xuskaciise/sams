@@ -5,6 +5,7 @@ import { AssessmentsClient } from "./assessments-client";
 import { formatClassLabel } from "@/lib/class-label";
 import { utcToZonedLocal } from "@/lib/events";
 import { CAMPUS_TIME_ZONE } from "@/lib/timetable-now";
+import { readFiles } from "@/lib/coding";
 
 // A week from today, 23:59 campus time — the coding form's starting value.
 function defaultCodingDeadline() {
@@ -70,6 +71,7 @@ export default async function AssignmentAssessmentsPage({
               instructionTitle: codingTask.instructionTitle,
               instructions: codingTask.instructions,
               imageDataUrl: codingTask.imageDataUrl ?? "",
+              sampleFiles: readFiles(codingTask.sampleFiles),
               language: codingTask.language,
               deadlineLocal: utcToZonedLocal(codingTask.deadline, CAMPUS_TIME_ZONE),
               deadline: codingTask.deadline.toISOString(),

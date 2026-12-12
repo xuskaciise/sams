@@ -3,11 +3,22 @@
 import { useEffect, useRef, useState } from "react";
 import Editor, { loader, type OnMount } from "@monaco-editor/react";
 import { Loader2 } from "lucide-react";
+import { emmetCSS, emmetHTML } from "emmet-monaco-es";
 import { closingTagFor, monacoLanguageFor } from "@/lib/coding";
 
 // Monaco is served from our own server (public/monaco, copied there by
 // scripts/copy-monaco.mjs) — far faster than the public CDN on campus.
 loader.config({ paths: { vs: "/monaco/vs" } });
+
+// Emmet like VS Code: "div*3.box", "ul>li*5", "lorem", "lorem12" + Tab/Enter.
+// Registered once per page (Monaco is a single global instance).
+let emmetRegistered = false;
+function registerEmmet(monaco: Parameters<OnMount>[1]) {
+  if (emmetRegistered) return;
+  emmetRegistered = true;
+  emmetHTML(monaco, ["html"]);
+  emmetCSS(monaco, ["css"]);
+}
 
 let preload: Promise<unknown> | null = null;
 // Starts downloading the editor early (e.g. while the student types their
@@ -132,6 +143,7 @@ export function CodeEditor({
   }, [blockClipboard]);
 
   const handleMount: OnMount = (editor, monaco) => {
+    registerEmmet(monaco);
     setMounted({ editor, monaco });
     editor.onDidChangeCursorPosition((e) => onCursorRef.current?.(e.position.lineNumber, e.position.column));
 

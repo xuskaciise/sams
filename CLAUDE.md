@@ -10243,5 +10243,23 @@ New feature — CODING assessments with an in-browser VS Code-style editor
     (`addStudentToCodingClass`) creates/restores the enrollment and needs
     `enrollments.manage` + owner — NOT granted to LECTURER by default; an
     admin can grant it per user. Audited ENROLLMENT_CREATED/_RESTORED.
+  - Follow-up 9 — **Emmet + example output**: the student editor gets
+    Emmet like VS Code (`emmet-monaco-es`, registered once per page in
+    `components/coding/code-editor.tsx` for html + css): `div*3.box`,
+    `ul>li*5`, `lorem`, `lorem12` + Tab/Enter. Lecturers can add **example
+    code** under the picture ("Open code editor" →
+    `components/coding/sample-output-editor.tsx`, paste allowed, live
+    preview) — stored as `CodingTask.sampleFiles` (migration
+    `20261212000000_coding_sample_output`; only for languages that run in
+    the browser, re-validated with `sanitizeFiles`, `INVALID_SAMPLE`
+    otherwise; blank files dropped; audit records `hasSample` only).
+    Students see an "Expected output" box above the picture in the Task
+    panel and can open it in its own tab at `/code/[token]/output` (public
+    route handler, 404 when there's no example / the task is unavailable;
+    served with `Content-Security-Policy: sandbox allow-scripts` so the
+    example runs in an opaque origin; `buildStandaloneOutput` in
+    `lib/coding.ts` inlines CSS/JS and prints console output on the page
+    for JavaScript tasks). Students can view the example's source in that
+    tab — it's a reference output, not hidden.
 
 Update this section whenever a phase is completed.

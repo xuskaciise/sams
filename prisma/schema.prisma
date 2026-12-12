@@ -1107,6 +1107,9 @@ model CodingTask {
   instructionTitle String         @map("instruction_title")
   instructions     String         @db.Text
   imageDataUrl     String?        @map("image_data_url") @db.Text
+  // Optional lecturer-written example ({name, content}[]) whose rendered
+  // output students see above the picture ("Expected output").
+  sampleFiles      Json?          @map("sample_files")
   language         CodingLanguage
   deadline         DateTime
   token            String         @unique

@@ -18,6 +18,8 @@ export const assessmentSchema = z
     instructionTitle: z.string().trim().max(200),
     instructions: z.string().trim().max(20000),
     imageDataUrl: z.string(),
+    // Optional example code whose output students see; [] = none.
+    sampleFiles: z.array(z.object({ name: z.string(), content: z.string() })),
     language: z.enum(CODING_LANGUAGES),
     deadline: z.string(),
     requirePhone: z.boolean(),

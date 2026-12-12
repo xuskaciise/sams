@@ -250,6 +250,42 @@ export function buildConsolePreview(files: CodingFile[]): string {
   return `<!doctype html><html><head>${CONSOLE_BRIDGE}</head><body style="font-family:sans-serif;color:#64748b;padding:16px">Program output is in the console below.${scripts}</body></html>`;
 }
 
+// A complete page for the lecturer's example output, opened on its own
+// (a link / its own tab, not inside the live preview): no parent-window
+// bridge, local CSS/JS inlined like the preview, and for console tasks
+// the console output is printed on the page itself.
+export function buildStandaloneOutput(files: CodingFile[], language: CodingLanguageValue): string {
+  if (LANGUAGE_META[language].run === "console") {
+    const js = files
+      .filter((f) => f.name.endsWith(".js"))
+      .sort((a, b) => (a.name === "main.js" ? 1 : b.name === "main.js" ? -1 : a.name.localeCompare(b.name)));
+    const scripts = js
+      .map((f) => `<script>\n${f.content.replace(/<\/script/gi, "<\\/script")}\n</script>`)
+      .join("\n");
+    return `<!doctype html><html><head><meta charset="utf-8"><title>Expected output</title>
+<style>body{margin:0;background:#1e1e1e;color:#d4d4d4;font:14px/1.5 Menlo,Consolas,monospace}h1{font:600 13px sans-serif;color:#9ca3af;margin:0;padding:12px 16px;border-bottom:1px solid #333}pre{margin:0;padding:12px 16px;white-space:pre-wrap}.error{color:#f87171}.warn{color:#fbbf24}</style>
+<script>(function(){function out(cls,args){var el=document.getElementById('out');if(!el)return;var line=document.createElement('div');if(cls)line.className=cls;
+line.textContent=Array.from(args).map(function(a){if(a instanceof Error)return a.message;if(typeof a==='object'){try{return JSON.stringify(a)}catch(e){return String(a)}}return String(a)}).join(' ');el.appendChild(line)}
+['log','info','warn','error'].forEach(function(l){var o=console[l];console[l]=function(){out(l==='log'||l==='info'?'':l,arguments);o.apply(console,arguments)}});
+window.addEventListener('error',function(e){out('error',[e.message])});})();</script>
+</head><body><h1>Console output</h1><pre id="out"></pre>${scripts}</body></html>`;
+  }
+  const html = files.find((f) => f.name === "index.html") ?? files.find((f) => f.name.endsWith(".html"));
+  if (!html) return "<!doctype html><body>No example page.</body>";
+  let doc = html.content;
+  for (const f of files) {
+    const name = escapeRe(f.name);
+    if (f.name.endsWith(".css")) {
+      const re = new RegExp(`<link[^>]*href=["']\\.?/?${name}["'][^>]*>`, "gi");
+      doc = doc.replace(re, () => `<style>\n${f.content}\n</style>`);
+    } else if (f.name.endsWith(".js")) {
+      const re = new RegExp(`<script([^>]*)src=["']\\.?/?${name}["']([^>]*)>\\s*</script>`, "gi");
+      doc = doc.replace(re, () => `<script>\n${f.content.replace(/<\/script/gi, "<\\/script")}\n</script>`);
+    }
+  }
+  return doc;
+}
+
 export function isPastDeadline(deadline: Date | string, now: Date = new Date()): boolean {
   return new Date(deadline).getTime() <= now.getTime();
 }

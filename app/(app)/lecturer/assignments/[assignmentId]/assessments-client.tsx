@@ -35,7 +35,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
-import { CODING_LANGUAGES, LANGUAGE_META, isPastDeadline, type CodingLanguageValue } from "@/lib/coding";
+import { CODING_LANGUAGES, LANGUAGE_META, isPastDeadline, type CodingFile, type CodingLanguageValue } from "@/lib/coding";
+import { SampleOutputEditor } from "@/components/coding/sample-output-editor";
 import { MAX_LOGO_BYTES } from "@/lib/events";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
@@ -60,6 +61,7 @@ type AssessmentRow = Omit<Assessment, "maximumMarks"> & {
     instructionTitle: string;
     instructions: string;
     imageDataUrl: string;
+    sampleFiles: CodingFile[];
     language: CodingLanguageValue;
     deadlineLocal: string;
     deadline: string;
@@ -100,6 +102,7 @@ const EMPTY_FORM: AssessmentInput = {
   instructionTitle: "",
   instructions: "",
   imageDataUrl: "",
+  sampleFiles: [],
   language: "HTML_CSS_JS",
   deadline: "",
   requirePhone: false,
@@ -142,6 +145,10 @@ export function AssessmentsClient({
 
   const kind = form.watch("kind");
   const imageDataUrl = form.watch("imageDataUrl");
+  const sampleFiles = form.watch("sampleFiles");
+  const codingLanguage = form.watch("language");
+  const [sampleOpen, setSampleOpen] = useState(false);
+  const hasSample = sampleFiles.some((f) => f.content.trim() !== "");
   const [imageError, setImageError] = useState<string | null>(null);
 
   function openCreate() {
@@ -178,6 +185,7 @@ export function AssessmentsClient({
             instructionTitle: c.instructionTitle,
             instructions: c.instructions,
             imageDataUrl: c.imageDataUrl,
+            sampleFiles: c.sampleFiles,
             language: c.language,
             deadline: c.deadlineLocal,
             requirePhone: c.requirePhone,
@@ -564,6 +572,40 @@ export function AssessmentsClient({
                       </label>
                     )}
                     {imageError && <p className="text-xs text-destructive">{imageError}</p>}
+                  </div>
+                  <div className="flex flex-col gap-2">
+                    <span className="text-sm font-medium">Example output (optional)</span>
+                    {LANGUAGE_META[codingLanguage].run === "none" ? (
+                      <p className="text-xs text-muted-foreground">
+                        Not available for {LANGUAGE_META[codingLanguage].label} — it can&apos;t run in the browser.
+                      </p>
+                    ) : (
+                      <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-card px-4 py-3">
+                        <Code2 className="size-5 text-primary" />
+                        <div className="min-w-0 flex-1 text-sm">
+                          {hasSample ? (
+                            <>
+                              <span className="font-medium">Example added</span>
+                              <span className="text-muted-foreground"> · {sampleFiles.filter((f) => f.content.trim()).map((f) => f.name).join(", ")}</span>
+                            </>
+                          ) : (
+                            <span className="text-muted-foreground">
+                              Paste your finished code — students see its output (and can open it in a new tab).
+                            </span>
+                          )}
+                        </div>
+                        <Button type="button" size="sm" variant="outline" onClick={() => setSampleOpen(true)}>
+                          <Code2 className="size-3.5" /> {hasSample ? "Edit code" : "Open code editor"}
+                        </Button>
+                      </div>
+                    )}
+                    <SampleOutputEditor
+                      open={sampleOpen}
+                      onOpenChange={setSampleOpen}
+                      language={codingLanguage}
+                      files={sampleFiles}
+                      onSave={(files) => form.setValue("sampleFiles", files, { shouldDirty: true })}
+                    />
                   </div>
                   <div className="grid gap-4 sm:grid-cols-2">
                     <FormField

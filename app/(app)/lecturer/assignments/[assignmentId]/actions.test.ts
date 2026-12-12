@@ -30,6 +30,7 @@ const input = {
   instructionTitle: "",
   instructions: "",
   imageDataUrl: "",
+  sampleFiles: [],
   language: "HTML_CSS_JS" as const,
   deadline: "",
   requirePhone: false,
@@ -161,6 +162,30 @@ describe("coding assessments", () => {
     expect(audit).toHaveBeenCalledWith(
       expect.objectContaining({ action: "CODING_ASSESSMENT_CREATED", newValue: expect.objectContaining({ hasImage: false }) })
     );
+  });
+
+  it("stores the lecturer's example code (blank files dropped) and audits only that one exists", async () => {
+    await createAssessment("assign-1", {
+      ...coding,
+      sampleFiles: [
+        { name: "index.html", content: "<h1>Done</h1>" },
+        { name: "style.css", content: "   " },
+      ],
+    });
+    const data = vi.mocked(prisma.assessment.create).mock.calls[0][0].data as { codingTask: { create: Record<string, unknown> } };
+    expect(data.codingTask.create.sampleFiles).toEqual([{ name: "index.html", content: "<h1>Done</h1>" }]);
+    expect(audit).toHaveBeenCalledWith(
+      expect.objectContaining({ newValue: expect.objectContaining({ hasSample: true }) })
+    );
+  });
+
+  it("rejects example code with a bad file type, or for a language that can't run", async () => {
+    await expect(
+      createAssessment("assign-1", { ...coding, sampleFiles: [{ name: "main.py", content: "print(1)" }] })
+    ).rejects.toThrow("INVALID_SAMPLE");
+    await expect(
+      createAssessment("assign-1", { ...coding, language: "PYTHON", sampleFiles: [{ name: "main.py", content: "print(1)" }] })
+    ).rejects.toThrow("INVALID_SAMPLE");
   });
 
   it("requires instructions and rejects GROUP mode for coding", async () => {

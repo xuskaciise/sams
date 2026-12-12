@@ -10281,11 +10281,14 @@ New feature — CODING assessments with an in-browser VS Code-style editor
     save right after upload, then `""`; the server re-fills it from the
     stored submission (`mergeSavedFiles`), dropping unknown empty images
     and lecturer assets. `serverActions.bodySizeLimit` raised to 5mb.
-  - Follow-up 11 — **welcome toast**: entering the editor shows a
-    "Congratulations, {first name}! 🎉" toast at the bottom
-    (`components/coding/welcome-toast.tsx`, confetti + progress bar, closes
-    itself after 7s, `sams-welcome*` CSS in `globals.css`, reduced-motion
-    safe) with how many OTHER coding assignments the student has already
+  - Follow-up 11 — **welcome celebration**: entering the editor shows a
+    CENTRE-SCREEN "Congratulations! {first name} 🎉" card
+    (`components/coding/welcome-toast.tsx` — confetti + emoji bursting out
+    of the centre across the screen, rotating light rays, shockwave rings,
+    bouncing trophy; closes itself after 5.5s, or on click / "Let's code";
+    `sams-celebrate*` / `sams-burst` CSS in `globals.css`, reduced-motion
+    safe; confetti positions are deterministic, not random, so SSR and the
+    browser agree) with how many OTHER coding assignments the student has already
     submitted (`CodingWorkspace.submittedBefore` — a count of SUBMITTED
     `CodingSubmission`s through `enrollment.studentId`, any course) and a
     "keep going" line; first-timers get a "your first coding assignment"

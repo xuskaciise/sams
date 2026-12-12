@@ -72,6 +72,7 @@ export default async function AssignmentAssessmentsPage({
               instructions: codingTask.instructions,
               imageDataUrl: codingTask.imageDataUrl ?? "",
               sampleFiles: readFiles(codingTask.sampleFiles),
+              assetFiles: readFiles(codingTask.assetFiles),
               language: codingTask.language,
               deadlineLocal: utcToZonedLocal(codingTask.deadline, CAMPUS_TIME_ZONE),
               deadline: codingTask.deadline.toISOString(),

@@ -3,6 +3,13 @@ import {
   LANGUAGE_META,
   buildConsolePreview,
   buildStandaloneOutput,
+  buildFileTree,
+  folderNameError,
+  inlineImageRefs,
+  mergeSavedFiles,
+  safeUploadName,
+  sanitizeAssets,
+  withAssets,
   buildWebPreview,
   fileNameError,
   isPastDeadline,
@@ -176,5 +183,95 @@ describe("buildStandaloneOutput (example output in its own tab)", () => {
     expect(html).toContain("<style>\np{color:red}\n</style>");
     expect(html).toContain("<\\/script>");
     expect(html).not.toContain("__samsConsole");
+  });
+});
+
+const PNG = "data:image/png;base64,iVBORw0KGgo=";
+
+describe("folders and images", () => {
+  it("accepts paths in folders, empty folders and images for web languages", () => {
+    const files = sanitizeFiles(
+      [
+        { name: "index.html", content: "<p>x</p>" },
+        { name: "css/main.css", content: "p{}" },
+        { name: "assets/", content: "" },
+        { name: "img/logo.png", content: PNG },
+      ],
+      "HTML_CSS"
+    );
+    expect(files?.map((f) => f.name)).toEqual(["index.html", "css/main.css", "assets/", "img/logo.png"]);
+  });
+
+  it("rejects images for non-web languages, bad image data, too-deep folders and only-folders", () => {
+    expect(sanitizeFiles([{ name: "main.py", content: "" }, { name: "a.png", content: PNG }], "PYTHON")).toBeNull();
+    expect(sanitizeFiles([{ name: "index.html", content: "" }, { name: "a.png", content: "hello" }], "HTML_CSS")).toBeNull();
+    expect(sanitizeFiles([{ name: "a/b/c/d/x.css", content: "" }], "HTML_CSS")).toBeNull();
+    expect(sanitizeFiles([{ name: "assets/", content: "" }], "HTML_CSS")).toBeNull();
+    expect(sanitizeFiles([{ name: "../x.html", content: "" }], "HTML_CSS")).toBeNull();
+  });
+
+  it("validates new file and folder names", () => {
+    expect(fileNameError("css/site.css", "HTML_CSS", ["index.html"])).toBeNull();
+    expect(fileNameError("logo.png", "HTML_CSS", [])).toBeNull();
+    expect(fileNameError("logo.png", "PYTHON", [])).not.toBeNull();
+    expect(folderNameError("assets", ["assets/logo.png"])).not.toBeNull();
+    expect(folderNameError("images", ["assets/logo.png"])).toBeNull();
+    expect(folderNameError("a b", [])).not.toBeNull();
+  });
+
+  it("builds a sorted tree with folders first", () => {
+    const tree = buildFileTree([
+      { name: "index.html", content: "" },
+      { name: "assets/b.png", content: PNG },
+      { name: "assets/icons/a.svg", content: PNG },
+      { name: "empty/", content: "" },
+    ]);
+    expect(tree.folders.map((f) => f.path)).toEqual(["assets", "empty"]);
+    expect(tree.folders[0].folders[0].path).toBe("assets/icons");
+    expect(tree.folders[0].files.map((f) => f.name)).toEqual(["assets/b.png"]);
+    expect(tree.files.map((f) => f.name)).toEqual(["index.html"]);
+  });
+
+  it("inlines image references in HTML and CSS (incl. ./ and ../)", () => {
+    const files = [{ name: "assets/logo.png", content: PNG }];
+    expect(inlineImageRefs('<img src="assets/logo.png">', files)).toBe(`<img src="${PNG}">`);
+    expect(inlineImageRefs("a{background:url(../assets/logo.png)}", files)).toBe(`a{background:url(${PNG})}`);
+    expect(inlineImageRefs("<img src='./assets/logo.png'>", files)).toBe(`<img src='${PNG}'>`);
+    expect(inlineImageRefs('<img src="other/assets/logo.png">', files)).toBe('<img src="other/assets/logo.png">');
+    expect(
+      buildWebPreview([{ name: "index.html", content: '<img src="assets/logo.png">' }, ...files], "index.html")
+    ).toContain(PNG);
+  });
+
+  it("save merge: re-fills stored images, drops unknown empty images and the lecturer's assets", () => {
+    const merged = mergeSavedFiles(
+      [
+        { name: "index.html", content: "x" },
+        { name: "me.png", content: "" },
+        { name: "ghost.png", content: "" },
+        { name: "new.png", content: PNG },
+        { name: "assets/logo.png", content: "" },
+      ],
+      [{ name: "me.png", content: PNG }],
+      ["assets/logo.png"]
+    );
+    expect(merged).toEqual([
+      { name: "index.html", content: "x" },
+      { name: "me.png", content: PNG },
+      { name: "new.png", content: PNG },
+    ]);
+    expect(withAssets(merged, [{ name: "assets/logo.png", content: PNG }]).map((f) => f.name)).toContain("assets/logo.png");
+  });
+
+  it("lecturer assets must be images under assets/", () => {
+    expect(sanitizeAssets([{ name: "assets/a.png", content: PNG }])).toHaveLength(1);
+    expect(sanitizeAssets([{ name: "a.png", content: PNG }])).toBeNull();
+    expect(sanitizeAssets([{ name: "assets/a.html", content: PNG }])).toBeNull();
+    expect(sanitizeAssets([{ name: "assets/a.png", content: "nope" }])).toBeNull();
+  });
+
+  it("makes safe upload names", () => {
+    expect(safeUploadName("My Logo (1).PNG")).toBe("my-logo-1.png");
+    expect(safeUploadName("photo.JPEG")).toBe("photo.jpg");
   });
 });

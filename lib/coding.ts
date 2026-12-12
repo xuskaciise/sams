@@ -146,48 +146,228 @@ export function browserLabel(ua: string | null | undefined): string {
   return os ? `${browser} · ${os}` : browser;
 }
 
-export const MAX_FILES = 20;
+export const MAX_FILES = 40;
 export const MAX_FILE_CHARS = 100_000;
 export const MAX_TOTAL_CHARS = 300_000;
-const FILE_NAME_PATTERN = /^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,59}$/;
+// Images (web languages only) live in the same file list as data: URLs.
+export const IMAGE_EXTENSIONS = ["png", "jpg", "jpeg", "gif", "webp", "svg"];
+export const MAX_IMAGE_BYTES = 500 * 1024;
+export const MAX_IMAGE_TOTAL_CHARS = 2_500_000;
+// Folders: "assets/logo.png" — at most this many folder levels.
+export const MAX_FOLDER_DEPTH = 3;
+const SEGMENT_PATTERN = /^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,59}$/;
+const IMAGE_DATA_URL_PATTERN = /^data:image\/(png|jpeg|jpg|webp|svg\+xml|gif);base64,[A-Za-z0-9+/=]+$/;
 
-// Validates a single new file name for this language; returns an error
-// message or null.
+export function isImageFile(name: string): boolean {
+  return IMAGE_EXTENSIONS.includes(name.split(".").pop()?.toLowerCase() ?? "");
+}
+
+// An empty folder is stored as its own entry: name ends with "/", no content.
+export function isFolderEntry(name: string): boolean {
+  return name.endsWith("/");
+}
+
+// "css/site/main.css" -> "css/site"; "index.html" -> "".
+export function folderOf(path: string): string {
+  const p = path.endsWith("/") ? path.slice(0, -1) : path;
+  const i = p.lastIndexOf("/");
+  return i === -1 ? "" : p.slice(0, i);
+}
+
+export function baseName(path: string): string {
+  const p = path.endsWith("/") ? path.slice(0, -1) : path;
+  return p.slice(p.lastIndexOf("/") + 1);
+}
+
+// File types a student may create/upload for this language.
+export function allowedExtensions(language: CodingLanguageValue): string[] {
+  const meta = LANGUAGE_META[language];
+  return meta.run === "web" ? [...meta.extensions, ...IMAGE_EXTENSIONS] : meta.extensions;
+}
+
+function validPath(path: string, isFolder: boolean): boolean {
+  const p = isFolder ? path.slice(0, -1) : path;
+  const parts = p.split("/");
+  if (parts.length > MAX_FOLDER_DEPTH + (isFolder ? 0 : 1)) return false;
+  if (!parts.every((seg) => SEGMENT_PATTERN.test(seg))) return false;
+  return isFolder || parts[parts.length - 1].includes(".");
+}
+
+export function isValidImageDataUrl(value: string): boolean {
+  if (!IMAGE_DATA_URL_PATTERN.test(value)) return false;
+  const base64 = value.slice(value.indexOf(",") + 1);
+  return Math.floor((base64.length * 3) / 4) <= MAX_IMAGE_BYTES;
+}
+
+function sameName(a: string, b: string): boolean {
+  return a.toLowerCase() === b.toLowerCase();
+}
+
+// Validates a single new file path (e.g. "page.html" or "css/main.css") for
+// this language; returns an error message or null.
 export function fileNameError(name: string, language: CodingLanguageValue, existing: string[]): string | null {
   const trimmed = name.trim();
-  if (!FILE_NAME_PATTERN.test(trimmed) || !trimmed.includes(".")) {
+  if (!validPath(trimmed, false)) {
     return "Use a name like page.html — letters, numbers, - _ . only.";
   }
   const ext = trimmed.split(".").pop()!.toLowerCase();
-  const allowed = LANGUAGE_META[language].extensions;
+  const allowed = allowedExtensions(language);
   if (!allowed.includes(ext)) return `Allowed file types: ${allowed.map((e) => "." + e).join(", ")}`;
-  if (existing.some((n) => n.toLowerCase() === trimmed.toLowerCase())) return "A file with that name already exists.";
-  if (existing.length >= MAX_FILES) return `At most ${MAX_FILES} files.`;
+  if (existing.some((n) => sameName(n, trimmed) || sameName(n, trimmed + "/"))) return "A file with that name already exists.";
+  if (existing.length >= MAX_FILES) return `At most ${MAX_FILES} files and folders.`;
   return null;
+}
+
+// Validates a new folder path ("assets" or "assets/icons", no trailing /).
+export function folderNameError(path: string, existing: string[]): string | null {
+  const trimmed = path.trim().replace(/\/+$/, "");
+  if (!trimmed || !validPath(trimmed + "/", true)) {
+    return `Use letters, numbers, - _ . only (at most ${MAX_FOLDER_DEPTH} folders deep).`;
+  }
+  const folders = new Set(existing.flatMap((n) => folderChain(n)));
+  if (folders.has(trimmed.toLowerCase()) || existing.some((n) => sameName(n, trimmed))) {
+    return "A folder or file with that name already exists.";
+  }
+  if (existing.length >= MAX_FILES) return `At most ${MAX_FILES} files and folders.`;
+  return null;
+}
+
+// Every folder a path lives in, lower-cased: "a/b/c.css" -> ["a", "a/b"].
+function folderChain(path: string): string[] {
+  const folder = isFolderEntry(path) ? path.slice(0, -1) : folderOf(path);
+  if (!folder) return [];
+  const parts = folder.toLowerCase().split("/");
+  return parts.map((_, i) => parts.slice(0, i + 1).join("/"));
 }
 
 // Server-side check of a whole submitted file set. Returns the cleaned list
 // or null when it breaks a rule (never trust the client's own checks).
 export function sanitizeFiles(input: unknown, language: CodingLanguageValue): CodingFile[] | null {
   if (!Array.isArray(input) || input.length === 0 || input.length > MAX_FILES) return null;
+  const allowed = allowedExtensions(language);
   const seen = new Set<string>();
   const out: CodingFile[] = [];
   let total = 0;
+  let imageTotal = 0;
   for (const raw of input) {
     if (!raw || typeof raw !== "object") return null;
     const { name, content } = raw as Record<string, unknown>;
     if (typeof name !== "string" || typeof content !== "string") return null;
-    if (!FILE_NAME_PATTERN.test(name) || !name.includes(".")) return null;
-    const ext = name.split(".").pop()!.toLowerCase();
-    if (!LANGUAGE_META[language].extensions.includes(ext)) return null;
     if (seen.has(name.toLowerCase())) return null;
-    if (content.length > MAX_FILE_CHARS) return null;
+    if (isFolderEntry(name)) {
+      if (!validPath(name, true) || content !== "") return null;
+    } else {
+      if (!validPath(name, false)) return null;
+      const ext = name.split(".").pop()!.toLowerCase();
+      if (!allowed.includes(ext)) return null;
+      if (isImageFile(name)) {
+        if (!isValidImageDataUrl(content)) return null;
+        imageTotal += content.length;
+        if (imageTotal > MAX_IMAGE_TOTAL_CHARS) return null;
+      } else {
+        if (content.length > MAX_FILE_CHARS) return null;
+        total += content.length;
+        if (total > MAX_TOTAL_CHARS) return null;
+      }
+    }
+    seen.add(name.toLowerCase());
+    out.push({ name, content });
+  }
+  if (!out.some((f) => !isFolderEntry(f.name))) return null;
+  return out;
+}
+
+// What the server stores on save: the student's files minus the lecturer's
+// read-only assets (added back on every open), with already-saved images
+// re-filled — the browser sends an image's content only once (when it is
+// uploaded) and "" after that, so autosave stays small.
+export function mergeSavedFiles(client: CodingFile[], stored: CodingFile[], assetNames: string[]): CodingFile[] {
+  const assets = new Set(assetNames.map((n) => n.toLowerCase()));
+  const storedByName = new Map(stored.map((f) => [f.name, f.content]));
+  const out: CodingFile[] = [];
+  for (const f of client) {
+    if (assets.has(f.name.toLowerCase())) continue;
+    if (!isFolderEntry(f.name) && isImageFile(f.name) && f.content === "") {
+      const kept = storedByName.get(f.name);
+      if (kept) out.push({ name: f.name, content: kept });
+      continue;
+    }
+    out.push(f);
+  }
+  return out;
+}
+
+// The lecturer's images appended to a student's file list (they always come
+// back, even if a save dropped them).
+export function withAssets(files: CodingFile[], assets: CodingFile[]): CodingFile[] {
+  const have = new Set(files.map((f) => f.name.toLowerCase()));
+  return [...files, ...assets.filter((a) => !have.has(a.name.toLowerCase()))];
+}
+
+// Lecturer's images for students: "assets/<name>", image types only.
+export const MAX_TASK_ASSETS = 15;
+export function sanitizeAssets(input: unknown): CodingFile[] | null {
+  if (!Array.isArray(input) || input.length > MAX_TASK_ASSETS) return null;
+  const seen = new Set<string>();
+  let total = 0;
+  const out: CodingFile[] = [];
+  for (const raw of input) {
+    if (!raw || typeof raw !== "object") return null;
+    const { name, content } = raw as Record<string, unknown>;
+    if (typeof name !== "string" || typeof content !== "string") return null;
+    if (!name.startsWith("assets/") || !validPath(name, false) || !isImageFile(name)) return null;
+    if (!isValidImageDataUrl(content) || seen.has(name.toLowerCase())) return null;
     total += content.length;
-    if (total > MAX_TOTAL_CHARS) return null;
+    if (total > MAX_IMAGE_TOTAL_CHARS) return null;
     seen.add(name.toLowerCase());
     out.push({ name, content });
   }
   return out;
+}
+
+// Explorer tree built from the flat list (folders first, then files, A-Z).
+export interface FileTreeFolder {
+  path: string; // "" for the root, else "assets" / "assets/icons"
+  name: string;
+  folders: FileTreeFolder[];
+  files: CodingFile[];
+}
+
+export function buildFileTree(files: CodingFile[]): FileTreeFolder {
+  const root: FileTreeFolder = { path: "", name: "", folders: [], files: [] };
+  const byPath = new Map<string, FileTreeFolder>([["", root]]);
+  function folder(path: string): FileTreeFolder {
+    const found = byPath.get(path);
+    if (found) return found;
+    const parent = folder(folderOf(path + "/"));
+    const node: FileTreeFolder = { path, name: baseName(path), folders: [], files: [] };
+    parent.folders.push(node);
+    byPath.set(path, node);
+    return node;
+  }
+  for (const f of files) {
+    if (isFolderEntry(f.name)) folder(f.name.slice(0, -1));
+    else folder(folderOf(f.name)).files.push(f);
+  }
+  const sort = (node: FileTreeFolder) => {
+    node.folders.sort((a, b) => a.name.localeCompare(b.name));
+    node.files.sort((a, b) => baseName(a.name).localeCompare(baseName(b.name)));
+    node.folders.forEach(sort);
+  };
+  sort(root);
+  return root;
+}
+
+// "My Logo (1).PNG" -> "my-logo-1.png" — a safe file name for an upload.
+export function safeUploadName(original: string): string {
+  const dot = original.lastIndexOf(".");
+  const ext = (dot > 0 ? original.slice(dot + 1) : "png").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const stem = (dot > 0 ? original.slice(0, dot) : original)
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 50);
+  return `${stem || "image"}.${ext === "jpeg" ? "jpg" : ext}`;
 }
 
 export function readFiles(value: unknown): CodingFile[] {
@@ -220,6 +400,19 @@ const CONSOLE_BRIDGE = `<script>(function(){
 // page with every local <link rel=stylesheet href=x.css> and
 // <script src=x.js> replaced by the file's content (there is no real
 // server, so relative URLs couldn't load otherwise).
+// Replaces references to project images ("assets/logo.png", "./img/a.png",
+// "../assets/bg.jpg" in CSS, url(...)) with the image's data: URL — the
+// preview has no server to load them from.
+export function inlineImageRefs(doc: string, files: CodingFile[]): string {
+  let out = doc;
+  for (const f of files) {
+    if (isFolderEntry(f.name) || !isImageFile(f.name) || !f.content) continue;
+    const re = new RegExp(`(^|["'(\\s=,])((?:\\.\\.?/)*)${escapeRe(f.name)}(?=["')\\s?#,]|$)`, "g");
+    out = out.replace(re, (_m, before: string) => before + f.content);
+  }
+  return out;
+}
+
 export function buildWebPreview(files: CodingFile[], page: string): string {
   const html = files.find((f) => f.name === page) ?? files.find((f) => f.name.endsWith(".html"));
   if (!html) return `<!doctype html><body style="font-family:sans-serif;color:#64748b;padding:24px">No .html file yet — create index.html to see a preview.</body>`;
@@ -234,6 +427,7 @@ export function buildWebPreview(files: CodingFile[], page: string): string {
       doc = doc.replace(re, () => `<script data-file="${f.name}">\n${f.content.replace(/<\/script/gi, "<\\/script")}\n</script>`);
     }
   }
+  doc = inlineImageRefs(doc, files);
   if (/<head[^>]*>/i.test(doc)) return doc.replace(/<head[^>]*>/i, (m) => m + CONSOLE_BRIDGE);
   return CONSOLE_BRIDGE + doc;
 }
@@ -283,7 +477,7 @@ window.addEventListener('error',function(e){out('error',[e.message])});})();</sc
       doc = doc.replace(re, () => `<script>\n${f.content.replace(/<\/script/gi, "<\\/script")}\n</script>`);
     }
   }
-  return doc;
+  return inlineImageRefs(doc, files);
 }
 
 export function isPastDeadline(deadline: Date | string, now: Date = new Date()): boolean {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Code2, FileCode2, Save, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -18,12 +18,15 @@ export function SampleOutputEditor({
   onOpenChange,
   language,
   files,
+  assets = [],
   onSave,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   language: CodingLanguageValue;
   files: CodingFile[];
+  // The lecturer's images (assets/…), so the example can use them.
+  assets?: CodingFile[];
   onSave: (files: CodingFile[]) => void;
 }) {
   return (
@@ -36,6 +39,7 @@ export function SampleOutputEditor({
           <EditorBody
             language={language}
             initial={files}
+            assets={assets}
             onCancel={() => onOpenChange(false)}
             onSave={(f) => {
               onSave(f);
@@ -53,11 +57,13 @@ let sessionCounter = 0;
 function EditorBody({
   language,
   initial,
+  assets,
   onCancel,
   onSave,
 }: {
   language: CodingLanguageValue;
   initial: CodingFile[];
+  assets: CodingFile[];
   onCancel: () => void;
   onSave: (files: CodingFile[]) => void;
 }) {
@@ -86,6 +92,7 @@ function EditorBody({
     }, 400);
   }
 
+  const previewWithAssets = useMemo(() => [...previewFiles, ...assets], [previewFiles, assets]);
   const activeFile = files.find((f) => f.name === active) ?? files[0];
   const mode = meta.run === "console" ? "console" : "web";
 
@@ -151,7 +158,7 @@ function EditorBody({
           </div>
         </div>
         <div className="min-h-0 bg-white">
-          <LivePreview files={previewFiles} mode={mode} />
+          <LivePreview files={previewWithAssets} mode={mode} />
         </div>
       </div>
     </div>

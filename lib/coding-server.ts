@@ -3,7 +3,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { formatClassLabel } from "@/lib/class-label";
 import { phoneLast4 } from "@/lib/result-links";
-import { LANGUAGE_META, buildStandaloneOutput, isPastDeadline, readFiles, type CodingFile, type CodingLanguageValue } from "@/lib/coding";
+import { LANGUAGE_META, buildStandaloneOutput, isPastDeadline, readFiles, withAssets, type CodingFile, type CodingLanguageValue } from "@/lib/coding";
 
 // Server-side half of CODING assessments: the public /code/[token] page and
 // its sessionless Server Actions. Every call re-resolves the student from
@@ -128,6 +128,13 @@ function sampleFilesFor(task: { sampleFiles: unknown; language: CodingLanguageVa
   return readFiles(task.sampleFiles);
 }
 
+// The lecturer's images for students (the "assets" folder) — web
+// languages only.
+export function taskAssetsFor(task: { assetFiles: unknown; language: CodingLanguageValue }): CodingFile[] {
+  if (LANGUAGE_META[task.language].run !== "web") return [];
+  return readFiles(task.assetFiles);
+}
+
 // The example-output page for /code/[token]/output — null when the link is
 // unknown, the task is unavailable, or there is no example.
 export async function getSampleOutputHtml(token: string): Promise<string | null> {
@@ -135,7 +142,7 @@ export async function getSampleOutputHtml(token: string): Promise<string | null>
   if (!task || taskUnavailable(task)) return null;
   const files = sampleFilesFor(task);
   if (files.length === 0) return null;
-  return buildStandaloneOutput(files, task.language);
+  return buildStandaloneOutput(withAssets(files, taskAssetsFor(task)), task.language);
 }
 
 // The task is usable only while its assessment exists and isn't CLOSED.
@@ -185,6 +192,8 @@ export interface CodingWorkspace {
   language: CodingLanguageValue;
   deadline: string;
   files: CodingFile[];
+  // The lecturer's images (read-only, can't be deleted by the student).
+  assetNames: string[];
   status: "IN_PROGRESS" | "SUBMITTED";
   locked: boolean; // submitted or past the deadline
   // Locked out for too many paste tries (until the lecturer unlocks).
@@ -255,7 +264,8 @@ export async function openCodingWorkspace(
     hasSampleOutput: sampleFilesFor(task).length > 0,
     language: task.language,
     deadline: task.deadline.toISOString(),
-    files: submission ? readFiles(submission.files) : [],
+    files: submission ? withAssets(readFiles(submission.files), taskAssetsFor(task)) : [],
+    assetNames: taskAssetsFor(task).map((f) => f.name),
     status,
     locked: status === "SUBMITTED" || isPastDeadline(task.deadline),
     lockedOut: !!submission?.lockedAt,

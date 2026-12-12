@@ -1110,6 +1110,9 @@ model CodingTask {
   // Optional lecturer-written example ({name, content}[]) whose rendered
   // output students see above the picture ("Expected output").
   sampleFiles      Json?          @map("sample_files")
+  // Images the lecturer gives students ({name: "assets/x.png", content:
+  // data URL}[]) — shown read-only in every student's "assets" folder.
+  assetFiles       Json?          @map("asset_files")
   language         CodingLanguage
   deadline         DateTime
   token            String         @unique

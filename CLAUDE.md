@@ -10261,5 +10261,25 @@ New feature — CODING assessments with an in-browser VS Code-style editor
     `lib/coding.ts` inlines CSS/JS and prints console output on the page
     for JavaScript tasks). Students can view the example's source in that
     tab — it's a reference output, not hidden.
+  - Follow-up 10 — **folders + images (VS Code-like Explorer)**: files are
+    now PATHS (`css/main.css`, up to `MAX_FOLDER_DEPTH` 3 folders; an empty
+    folder is stored as its own `"name/"` entry with "" content) and web
+    languages also accept images (png/jpg/gif/webp/svg as data: URLs,
+    ≤ 500KB each, ≤ 2.5MB per workspace; `MAX_FILES` is now 40). New
+    `components/coding/file-explorer.tsx` (tree, collapse, new file / new
+    folder / upload image per folder, delete folder) and
+    `components/coding/image-viewer.tsx` (opened image in the editor area,
+    also in the lecturer Review). Previews inline image references
+    (`src="assets/x.png"`, `url(../assets/x.png)`) via `inlineImageRefs`.
+    **Lecturer images**: "Images for students" in the coding form →
+    `CodingTask.assetFiles` (migration `20261212010000_coding_task_assets`,
+    `sanitizeAssets`: images under `assets/` only, ≤ 15, `INVALID_ASSETS`)
+    — every student gets them read-only (lock icon, undeletable) in an
+    `assets/` folder; they're merged in on open/review (`withAssets` +
+    `taskAssetsFor`) and NEVER stored in the student's submission.
+    **Autosave stays small**: the browser sends an image's data only on the
+    save right after upload, then `""`; the server re-fills it from the
+    stored submission (`mergeSavedFiles`), dropping unknown empty images
+    and lecturer assets. `serverActions.bodySizeLimit` raised to 5mb.
 
 Update this section whenever a phase is completed.

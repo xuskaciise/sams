@@ -8,9 +8,10 @@ import { Button } from "@/components/ui/button";
 import { CodeEditor } from "@/components/coding/code-editor";
 import { LivePreview } from "@/components/coding/live-preview";
 import { FileIcon } from "@/components/coding/file-icon";
+import { ImageViewer } from "@/components/coding/image-viewer";
 import { LANGUAGE_META } from "@/lib/coding";
 import { REOPEN_DEADLINE_MESSAGE, getActionErrorMessage } from "@/lib/action-error";
-import { isPastDeadline } from "@/lib/coding";
+import { isImageFile, isPastDeadline } from "@/lib/coding";
 import { cn } from "@/lib/utils";
 import {
   getCodingReview,
@@ -300,7 +301,9 @@ export function CodingReviewDialog({
                   {changed.has(f.name) && (
                     <span className="shrink-0 rounded bg-amber-400/20 px-1 text-[9px] font-bold text-amber-300 uppercase">edit</span>
                   )}
-                  <span className="text-[10px] text-slate-500">{f.content.split("\n").length}L</span>
+                  <span className="text-[10px] text-slate-500">
+                    {isImageFile(f.name) ? "img" : `${f.content.split("\n").length}L`}
+                  </span>
                 </button>
               ))}
             </div>
@@ -313,7 +316,9 @@ export function CodingReviewDialog({
             </div>
           </aside>
           <div className="min-h-[40vh] min-w-0 flex-1">
-            {file && (
+            {file && isImageFile(file.name) ? (
+              <ImageViewer name={file.name} dataUrl={file.content} />
+            ) : file && (
               <CodeEditor
                 path={`file:///review/${loadId}/${file.name}`}
                 value={file.content}

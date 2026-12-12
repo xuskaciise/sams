@@ -22,7 +22,6 @@ import {
   Eye,
   ExternalLink,
   FileCode2,
-  FilePlus2,
   Files,
   Loader2,
   Lock,
@@ -31,7 +30,6 @@ import {
   PanelRightOpen,
   Send,
   ShieldAlert,
-  Trash2,
   X,
 } from "lucide-react";
 import { toast } from "@/lib/toast";
@@ -39,11 +37,18 @@ import { Button } from "@/components/ui/button";
 import { CodeEditor, preloadMonaco } from "@/components/coding/code-editor";
 import { LivePreview } from "@/components/coding/live-preview";
 import { FileIcon } from "@/components/coding/file-icon";
+import { FileExplorer } from "@/components/coding/file-explorer";
+import { ImageViewer } from "@/components/coding/image-viewer";
 import {
   LANGUAGE_META,
+  MAX_IMAGE_BYTES,
   PASTE_LOCK_LIMIT,
+  baseName,
   fileNameError,
+  isFolderEntry,
+  isImageFile,
   isPastDeadline,
+  safeUploadName,
   type CodingFile,
 } from "@/lib/coding";
 import type {
@@ -383,6 +388,11 @@ function CountdownStrip({ deadline, due }: { deadline: number; due: string }) {
   );
 }
 
+// A code file (not an image, not an empty-folder entry).
+function isTextFile(name: string) {
+  return !isFolderEntry(name) && !isImageFile(name);
+}
+
 /* ─────────────────────────── Workspace ─────────────────────────── */
 
 type SaveState = "saved" | "dirty" | "saving" | "error";
@@ -408,9 +418,19 @@ function Workspace({
   // fresh Monaco model instead of the old content.
   const [fileGen, setFileGen] = useState<Record<string, number>>({});
   const [openTabs, setOpenTabs] = useState<string[]>(() =>
-    initial.files.slice(0, 3).map((f) => f.name),
+    initial.files.filter((f) => isTextFile(f.name)).slice(0, 3).map((f) => f.name),
   );
-  const [active, setActive] = useState<string>(initial.files[0]?.name ?? "");
+  const [active, setActive] = useState<string>(
+    initial.files.find((f) => isTextFile(f.name))?.name ?? "",
+  );
+  // The lecturer's images (read-only) and the student's images the server
+  // already has — those are sent as "" on save so autosave stays small.
+  const [protectedNames] = useState(
+    () => new Set(initial.assetNames.map((n) => n.toLowerCase())),
+  );
+  const persistedImages = useRef(
+    new Set(initial.files.filter((f) => isImageFile(f.name)).map((f) => f.name)),
+  );
   const [sideView, setSideView] = useState<"files" | "task">("task");
   const [showPreview, setShowPreview] = useState(meta.run !== "none");
   const [mobilePane, setMobilePane] = useState<"code" | "preview" | "side">(
@@ -427,8 +447,6 @@ function Workspace({
   const [pasteAttempts, setPasteAttempts] = useState(initial.pasteAttempts);
   const [lockedOut, setLockedOut] = useState(initial.lockedOut);
   const [pasteWarning, setPasteWarning] = useState<number | null>(null);
-  const [newFileName, setNewFileName] = useState<string | null>(null);
-  const [newFileError, setNewFileError] = useState<string | null>(null);
   const [cursorStore] = useState(createCursorStore);
   // Where the student is (file + cursor line) — sent with saves and a light
   // ping so the lecturer can follow along live in Review.
@@ -496,17 +514,19 @@ function Workspace({
     }
     inFlight.current = true;
     setSaveState("saving");
+    const payload = payloadFiles();
     try {
       const res = await saveMyWork({
         token,
         studentNo: identity.studentNo,
         last4: identity.last4,
         deviceId: identity.deviceId,
-        files: filesRef.current,
+        files: payload.files,
         activeFile: activeRef.current || undefined,
         cursorLine: cursorLineRef.current,
       });
       if (res.ok) {
+        payload.newImages.forEach((n) => persistedImages.current.add(n));
         setLastSavedAt(res.savedAt);
         setSaveState(queued.current ? "dirty" : "saved");
       } else handleSaveError(res);
@@ -633,29 +653,126 @@ function Workspace({
     });
   }
 
-  function createFile() {
-    if (newFileName === null) return;
-    const err = fileNameError(
-      newFileName,
-      initial.language,
-      files.map((f) => f.name),
+  // What goes to the server: no lecturer assets, and images it already has
+  // as "" (it keeps their content).
+  function payloadFiles() {
+    const newImages: string[] = [];
+    const out = filesRef.current
+      .filter((f) => !protectedNames.has(f.name.toLowerCase()))
+      .map((f) => {
+        if (!isFolderEntry(f.name) && isImageFile(f.name)) {
+          if (persistedImages.current.has(f.name)) return { name: f.name, content: "" };
+          newImages.push(f.name);
+        }
+        return f;
+      });
+    return { files: out, newImages };
+  }
+
+  function createFile(path: string) {
+    if (isLocked) return;
+    commitFiles([...filesRef.current, { name: path, content: "" }]);
+    openFile(path);
+    scheduleSave();
+  }
+
+  function createFolder(path: string) {
+    if (isLocked) return;
+    commitFiles([...filesRef.current, { name: `${path}/`, content: "" }]);
+    scheduleSave();
+  }
+
+  async function uploadImages(parent: string, list: FileList) {
+    if (isLocked) return;
+    const picked = Array.from(list);
+    const tooBig = picked.filter((f) => f.size > MAX_IMAGE_BYTES);
+    if (tooBig.length)
+      toast.error(`Too big (max 500KB each): ${tooBig.map((f) => f.name).join(", ")}`);
+    const loaded = await Promise.all(
+      picked
+        .filter((f) => f.size <= MAX_IMAGE_BYTES)
+        .map(
+          (file) =>
+            new Promise<CodingFile | null>((resolve) => {
+              const reader = new FileReader();
+              reader.onload = () =>
+                resolve({ name: safeUploadName(file.name), content: String(reader.result) });
+              reader.onerror = () => resolve(null);
+              reader.readAsDataURL(file);
+            }),
+        ),
     );
-    if (err) return setNewFileError(err);
-    const name = newFileName.trim();
-    commitFiles([...filesRef.current, { name, content: "" }]);
-    setNewFileName(null);
-    setNewFileError(null);
-    openFile(name);
+    let next = filesRef.current;
+    const added: string[] = [];
+    for (const img of loaded) {
+      if (!img) continue;
+      const names = next.map((f) => f.name);
+      let path = parent ? `${parent}/${img.name}` : img.name;
+      for (let i = 2; names.some((n) => n.toLowerCase() === path.toLowerCase()); i++) {
+        const renamed = img.name.replace(/(\.[^.]+)$/, `-${i}$1`);
+        path = parent ? `${parent}/${renamed}` : renamed;
+      }
+      const err = fileNameError(path, initial.language, names);
+      if (err) {
+        toast.error(`${img.name}: ${err}`);
+        continue;
+      }
+      next = [...next, { name: path, content: img.content }];
+      added.push(path);
+    }
+    if (!added.length) return;
+    commitFiles(next);
+    openFile(added[0]);
+    toast.success(
+      added.length === 1 ? `Added ${added[0]}` : `Added ${added.length} images`,
+    );
+    void flushRef.current();
+  }
+
+  function removeEntries(names: string[]) {
+    const gone = new Set(names);
+    commitFiles(filesRef.current.filter((f) => !gone.has(f.name)));
+    setFileGen((g) => {
+      const n = { ...g };
+      for (const name of names) n[name] = (n[name] ?? 0) + 1;
+      return n;
+    });
+    for (const name of names) persistedImages.current.delete(name);
+    setOpenTabs((tabs) => {
+      const nextTabs = tabs.filter((t) => !gone.has(t));
+      if (gone.has(active)) setActive(nextTabs[nextTabs.length - 1] ?? "");
+      return nextTabs;
+    });
     scheduleSave();
   }
 
   function deleteFile(name: string) {
-    if (files.length <= 1) return toast.error("You need at least one file.");
+    if (protectedNames.has(name.toLowerCase())) return;
+    const textFiles = files.filter((f) => isTextFile(f.name));
+    if (isTextFile(name) && textFiles.length <= 1)
+      return toast.error("You need at least one code file.");
     if (!window.confirm(`Delete ${name}? This can't be undone.`)) return;
-    commitFiles(filesRef.current.filter((f) => f.name !== name));
-    setFileGen((g) => ({ ...g, [name]: (g[name] ?? 0) + 1 }));
-    closeTab(name);
-    scheduleSave();
+    removeEntries([name]);
+  }
+
+  function deleteFolder(path: string) {
+    const inside = filesRef.current
+      .filter((f) => f.name === `${path}/` || f.name.startsWith(`${path}/`))
+      .map((f) => f.name);
+    if (inside.some((n) => protectedNames.has(n.toLowerCase()))) return;
+    const remainingText = filesRef.current.filter(
+      (f) => isTextFile(f.name) && !inside.includes(f.name),
+    );
+    if (remainingText.length === 0)
+      return toast.error("You need at least one code file.");
+    const count = inside.filter((n) => !isFolderEntry(n)).length;
+    if (
+      !window.confirm(
+        `Delete the folder ${path}${count ? ` and the ${count} file${count === 1 ? "" : "s"} in it` : ""}? This can't be undone.`,
+      )
+    )
+      return;
+    removeEntries(inside);
   }
 
   const lastWarn = useRef(0);
@@ -700,13 +817,14 @@ function Workspace({
 
   async function doSubmit() {
     setSubmitting(true);
+    const payload = payloadFiles();
     try {
       const res = await submitMyWork({
         token,
         studentNo: identity.studentNo,
         last4: identity.last4,
         deviceId: identity.deviceId,
-        files: filesRef.current,
+        files: payload.files,
         activeFile: activeRef.current || undefined,
         cursorLine: cursorLineRef.current,
       });
@@ -834,77 +952,19 @@ function Workspace({
           )}
         </div>
       ) : (
-        <div className="flex-1 overflow-auto py-1 text-[13px]">
-          <div className="flex items-center justify-between px-3 py-1 text-[11px] font-semibold text-slate-400 uppercase">
-            <span>Files</span>
-            {!isLocked && (
-              <button
-                type="button"
-                title="New file"
-                onClick={() => {
-                  setNewFileName("");
-                  setNewFileError(null);
-                }}
-                className="rounded p-1 hover:bg-white/10 hover:text-white"
-              >
-                <FilePlus2 className="size-4" />
-              </button>
-            )}
-          </div>
-          {newFileName !== null && (
-            <div className="px-2 pb-2">
-              <input
-                autoFocus
-                value={newFileName}
-                onChange={(e) => {
-                  setNewFileName(e.target.value);
-                  setNewFileError(null);
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") createFile();
-                  if (e.key === "Escape") setNewFileName(null);
-                }}
-                onBlur={() => !newFileName && setNewFileName(null)}
-                placeholder={`name.${meta.extensions[0]}`}
-                className="w-full rounded border border-sky-500 bg-[#3c3c3c] px-2 py-1 font-mono text-xs text-white outline-none"
-              />
-              {newFileError && (
-                <p className="mt-1 text-[11px] text-red-400">{newFileError}</p>
-              )}
-            </div>
-          )}
-          {files.map((f) => (
-            <div
-              key={f.name}
-              className={cn(
-                "group flex cursor-pointer items-center gap-2 px-3 py-1",
-                f.name === active
-                  ? "bg-[#37373d] text-white"
-                  : "hover:bg-[#2a2d2e]",
-              )}
-              onClick={() => openFile(f.name)}
-            >
-              <FileIcon name={f.name} />
-              <span className="flex-1 truncate">{f.name}</span>
-              {!isLocked && (
-                <button
-                  type="button"
-                  title={`Delete ${f.name}`}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    deleteFile(f.name);
-                  }}
-                  className="rounded p-0.5 opacity-0 group-hover:opacity-100 hover:bg-white/10"
-                >
-                  <Trash2 className="size-3.5" />
-                </button>
-              )}
-            </div>
-          ))}
-          <p className="px-3 pt-3 text-[11px] text-slate-500">
-            Allowed: {meta.extensions.map((e) => "." + e).join(" ")}
-          </p>
-        </div>
+        <FileExplorer
+          files={files}
+          language={initial.language}
+          active={active}
+          locked={isLocked}
+          protectedNames={protectedNames}
+          onOpen={openFile}
+          onCreateFile={createFile}
+          onCreateFolder={createFolder}
+          onUpload={(parent, list) => void uploadImages(parent, list)}
+          onDeleteFile={deleteFile}
+          onDeleteFolder={deleteFolder}
+        />
       )}
     </div>
   );
@@ -924,7 +984,7 @@ function Workspace({
             )}
           >
             <FileIcon name={name} />
-            {name}
+            <span title={name}>{baseName(name)}</span>
             <button
               type="button"
               onClick={(e) => {
@@ -939,7 +999,17 @@ function Workspace({
         ))}
       </div>
       <div className="relative min-h-0 flex-1">
-        {activeFile ? (
+        {activeFile && isImageFile(activeFile.name) ? (
+          <ImageViewer
+            name={activeFile.name}
+            dataUrl={activeFile.content}
+            note={
+              protectedNames.has(activeFile.name.toLowerCase())
+                ? "Provided by your lecturer — read-only."
+                : undefined
+            }
+          />
+        ) : activeFile ? (
           <CodeEditor
             path={`file:///w/${fileGen[activeFile.name] ?? 0}/${activeFile.name}`}
             value={activeFile.content}

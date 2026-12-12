@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { requirePermission, requireAssessmentOwner } from "@/lib/auth";
-import { MAX_DEVICES_LIMIT, isPastDeadline, readFiles, type CodingFile, type CodingLanguageValue } from "@/lib/coding";
+import { MAX_DEVICES_LIMIT, isFolderEntry, isPastDeadline, readFiles, withAssets, type CodingFile, type CodingLanguageValue } from "@/lib/coding";
+import { taskAssetsFor } from "@/lib/coding-server";
 
 export interface CodingReview {
   studentName: string;
@@ -69,7 +70,7 @@ export async function getCodingReview(assessmentId: string, enrollmentId: string
     instructionTitle: task.instructionTitle,
     deadline: task.deadline.toISOString(),
     status: submission?.status ?? "NOT_STARTED",
-    files: submission ? readFiles(submission.files) : [],
+    files: submission ? withAssets(readFiles(submission.files), taskAssetsFor(task)).filter((f) => !isFolderEntry(f.name)) : [],
     pasteAttempts: submission?.pasteAttempts ?? 0,
     lockedOut: !!submission?.lockedAt,
     deviceBound: (submission?._count.devices ?? 0) > 0,

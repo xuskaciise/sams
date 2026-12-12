@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { formatClassLabel } from "@/lib/class-label";
-import { LANGUAGE_META, browserLabel, readFiles } from "@/lib/coding";
+import { LANGUAGE_META, browserLabel, isFolderEntry, readFiles } from "@/lib/coding";
 import { getActiveEnrollments, getAssessmentWithContext } from "../queries";
 import { StudentsMonitorClient, type MonitorRow } from "./students-monitor-client";
 
@@ -66,7 +66,7 @@ export default async function CodingStudentsMonitorPage({
       startedAt: sub?.startedAt.toISOString() ?? null,
       lastSavedAt: sub?.lastSavedAt.toISOString() ?? null,
       submittedAt: sub?.submittedAt?.toISOString() ?? null,
-      fileCount: sub ? readFiles(sub.files).length : 0,
+      fileCount: sub ? readFiles(sub.files).filter((f) => !isFolderEntry(f.name)).length : 0,
       pasteAttempts: sub?.pasteAttempts ?? 0,
       otherDeviceAttempts: sub?.otherDeviceAttempts ?? 0,
       lockedOut: !!sub?.lockedAt,

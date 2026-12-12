@@ -1,7 +1,9 @@
-import { FileCode2 } from "lucide-react";
+import { FileCode2, ImageIcon } from "lucide-react";
+import { isImageFile } from "@/lib/coding";
 import { cn } from "@/lib/utils";
 
 export function FileIcon({ name }: { name: string }) {
+  if (isImageFile(name)) return <ImageIcon className="size-4 shrink-0 text-fuchsia-300" />;
   const ext = name.split(".").pop()?.toLowerCase();
   const color: Record<string, string> = {
     html: "text-orange-400",

@@ -8,7 +8,7 @@ import { isValidLogoDataUrl } from "@/lib/events";
 import { CAMPUS_TIME_ZONE } from "@/lib/timetable-now";
 import { zonedLocalToUtc } from "@/lib/events";
 import { newCodingToken } from "@/lib/coding-server";
-import { LANGUAGE_META, sanitizeFiles, type CodingFile } from "@/lib/coding";
+import { LANGUAGE_META, sanitizeAssets, sanitizeFiles, type CodingFile } from "@/lib/coding";
 import { Prisma } from "@prisma/client";
 import { assessmentSchema, type AssessmentInput } from "./schema";
 
@@ -29,11 +29,19 @@ function codingFields(data: AssessmentInput) {
     if (!clean) throw new Error("INVALID_SAMPLE");
     sampleFiles = clean;
   }
+  let assetFiles: CodingFile[] | typeof Prisma.DbNull = Prisma.DbNull;
+  if (data.assetFiles.length > 0) {
+    if (LANGUAGE_META[data.language].run !== "web") throw new Error("INVALID_ASSETS");
+    const clean = sanitizeAssets(data.assetFiles);
+    if (!clean) throw new Error("INVALID_ASSETS");
+    assetFiles = clean;
+  }
   return {
     instructionTitle: data.instructionTitle,
     instructions: data.instructions,
     imageDataUrl: data.imageDataUrl || null,
     sampleFiles,
+    assetFiles,
     language: data.language,
     deadline,
     requirePhone: data.requirePhone,
@@ -59,6 +67,7 @@ function auditView(data: AssessmentInput) {
     requirePhone: data.requirePhone,
     hasImage: !!data.imageDataUrl,
     hasSample: data.sampleFiles.some((f) => f.content.trim() !== ""),
+    assetCount: data.assetFiles.length,
   };
 }
 

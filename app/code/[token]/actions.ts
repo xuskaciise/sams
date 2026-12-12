@@ -4,7 +4,7 @@ import { cookies, headers } from "next/headers";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { createAttemptLimiter } from "@/lib/attempt-limiter";
-import { PASTE_LOCK_LIMIT, isPastDeadline, sanitizeFiles } from "@/lib/coding";
+import { PASTE_LOCK_LIMIT, isPastDeadline, mergeSavedFiles, readFiles, sanitizeFiles } from "@/lib/coding";
 import {
   DEVICE_KEY_PATTERN,
   bindCodingDevice,
@@ -12,6 +12,7 @@ import {
   newDeviceKey,
   openCodingWorkspace,
   resolveCodingStudent,
+  taskAssetsFor,
   type CodingWorkspace,
 } from "@/lib/coding-server";
 
@@ -119,7 +120,7 @@ export type SaveResult =
 
 // Where the student is in the editor (for the lecturer's live Review).
 const presenceSchema = z.object({
-  activeFile: z.string().max(80).optional(),
+  activeFile: z.string().max(250).optional(),
   cursorLine: z.number().int().min(1).max(100000).optional(),
 });
 
@@ -131,7 +132,7 @@ function presenceData(p: z.infer<typeof presenceSchema>) {
 }
 
 const saveSchema = identitySchema.merge(presenceSchema).extend({
-  files: z.array(z.object({ name: z.string(), content: z.string() })).max(40),
+  files: z.array(z.object({ name: z.string(), content: z.string() })).max(60),
   // Ignored now — the server keeps the paste count (reportPasteAttempt).
   pasteAttempts: z.number().int().min(0).max(100000).optional(),
 });
@@ -167,7 +168,14 @@ export async function saveMyWork(input: z.infer<typeof saveSchema>): Promise<Sav
   const auth = await authorizeWrite(parsed.data);
   if ("error" in auth) return { ok: false, reason: auth.error! };
   const { resolved, existing } = auth;
-  const files = sanitizeFiles(parsed.data.files, resolved.task.language);
+  const files = sanitizeFiles(
+    mergeSavedFiles(
+      parsed.data.files,
+      readFiles(existing.files),
+      taskAssetsFor(resolved.task).map((f) => f.name)
+    ),
+    resolved.task.language
+  );
   if (!files) return { ok: false, reason: "INVALID" };
 
   const now = new Date();
@@ -188,7 +196,14 @@ export async function submitMyWork(input: z.infer<typeof saveSchema>): Promise<S
   const auth = await authorizeWrite(parsed.data);
   if ("error" in auth) return { ok: false, reason: auth.error! };
   const { resolved, existing } = auth;
-  const files = sanitizeFiles(parsed.data.files, resolved.task.language);
+  const files = sanitizeFiles(
+    mergeSavedFiles(
+      parsed.data.files,
+      readFiles(existing.files),
+      taskAssetsFor(resolved.task).map((f) => f.name)
+    ),
+    resolved.task.language
+  );
   if (!files) return { ok: false, reason: "INVALID" };
 
   const now = new Date();

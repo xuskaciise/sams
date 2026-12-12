@@ -31,6 +31,7 @@ const input = {
   instructions: "",
   imageDataUrl: "",
   sampleFiles: [],
+  assetFiles: [],
   language: "HTML_CSS_JS" as const,
   deadline: "",
   requirePhone: false,

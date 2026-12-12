@@ -32,6 +32,9 @@ export function getActionErrorMessage(
     if (error.message === "INVALID_IMAGE") {
       return "The picture must be a PNG, JPG, WEBP, GIF or SVG under 600KB.";
     }
+    if (error.message === "INVALID_ASSETS") {
+      return "Images must be PNG, JPG, WEBP, GIF or SVG, under 500KB each (at most 15, 2.5MB in total), for HTML languages only.";
+    }
     if (error.message === "INVALID_SAMPLE") {
       return "The example code isn't valid for this language (file names, types or size).";
     }

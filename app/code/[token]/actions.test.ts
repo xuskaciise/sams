@@ -270,6 +270,29 @@ describe("public coding actions", () => {
       expect(prisma.codingSubmissionDevice.update).toHaveBeenCalled(); // last-seen bumped
     });
 
+    it("keeps already-saved images (sent as empty) and never stores the lecturer's assets", async () => {
+      const PNG = "data:image/png;base64,iVBORw0KGgo=";
+      vi.mocked(prisma.codingTask.findUnique).mockResolvedValue(
+        task({ assetFiles: [{ name: "assets/logo.png", content: PNG }] }) as never
+      );
+      vi.mocked(prisma.codingSubmission.findUnique).mockResolvedValue(
+        submission({ files: [...files, { name: "img/me.png", content: PNG }] }) as never
+      );
+      const res = await saveMyWork({
+        token: "tok12345",
+        studentNo: "CMS001",
+        files: [
+          ...files,
+          { name: "img/", content: "" },
+          { name: "img/me.png", content: "" },
+          { name: "assets/logo.png", content: "" },
+        ],
+      });
+      expect(res.ok).toBe(true);
+      const data = vi.mocked(prisma.codingSubmission.update).mock.calls[0][0].data as { files: unknown };
+      expect(data.files).toEqual([...files, { name: "img/", content: "" }, { name: "img/me.png", content: PNG }]);
+    });
+
     it("rejects a save from another computer", async () => {
       cookieJar.set("sams_code_device", OTHER_DEVICE);
       vi.mocked(prisma.codingSubmission.findUnique).mockResolvedValue(submission() as never);

@@ -15,6 +15,8 @@ import {
   FileClock,
   ImagePlus,
   FileText,
+  Folder,
+  FolderPlus,
   Flag,
   FolderKanban,
   GraduationCap,
@@ -35,7 +37,17 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
-import { CODING_LANGUAGES, LANGUAGE_META, isPastDeadline, type CodingFile, type CodingLanguageValue } from "@/lib/coding";
+import {
+  CODING_LANGUAGES,
+  LANGUAGE_META,
+  MAX_IMAGE_BYTES,
+  MAX_TASK_ASSETS,
+  isImageFile,
+  isPastDeadline,
+  safeUploadName,
+  type CodingFile,
+  type CodingLanguageValue,
+} from "@/lib/coding";
 import { SampleOutputEditor } from "@/components/coding/sample-output-editor";
 import { MAX_LOGO_BYTES } from "@/lib/events";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -62,6 +74,7 @@ type AssessmentRow = Omit<Assessment, "maximumMarks"> & {
     instructions: string;
     imageDataUrl: string;
     sampleFiles: CodingFile[];
+    assetFiles: CodingFile[];
     language: CodingLanguageValue;
     deadlineLocal: string;
     deadline: string;
@@ -103,6 +116,7 @@ const EMPTY_FORM: AssessmentInput = {
   instructions: "",
   imageDataUrl: "",
   sampleFiles: [],
+  assetFiles: [],
   language: "HTML_CSS_JS",
   deadline: "",
   requirePhone: false,
@@ -149,6 +163,39 @@ export function AssessmentsClient({
   const codingLanguage = form.watch("language");
   const [sampleOpen, setSampleOpen] = useState(false);
   const hasSample = sampleFiles.some((f) => f.content.trim() !== "");
+  const assetFiles = form.watch("assetFiles");
+  const [assetError, setAssetError] = useState<string | null>(null);
+
+  function addAssets(list: FileList | null) {
+    if (!list) return;
+    setAssetError(null);
+    const picked = Array.from(list);
+    const tooBig = picked.filter((f) => f.size > MAX_IMAGE_BYTES).map((f) => f.name);
+    if (tooBig.length) setAssetError(`Too big (max 500KB each): ${tooBig.join(", ")}`);
+    const ok = picked.filter((f) => f.size <= MAX_IMAGE_BYTES && isImageFile(safeUploadName(f.name)));
+    Promise.all(
+      ok.map(
+        (file) =>
+          new Promise<CodingFile>((resolve) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve({ name: safeUploadName(file.name), content: String(reader.result) });
+            reader.readAsDataURL(file);
+          })
+      )
+    ).then((loaded) => {
+      const current = form.getValues("assetFiles");
+      const names = new Set(current.map((f) => f.name.toLowerCase()));
+      const next = [...current];
+      for (const img of loaded) {
+        let name = `assets/${img.name}`;
+        for (let i = 2; names.has(name.toLowerCase()); i++) name = `assets/${img.name.replace(/(\.[^.]+)$/, `-${i}$1`)}`;
+        names.add(name.toLowerCase());
+        next.push({ name, content: img.content });
+      }
+      if (next.length > MAX_TASK_ASSETS) setAssetError(`At most ${MAX_TASK_ASSETS} images.`);
+      form.setValue("assetFiles", next.slice(0, MAX_TASK_ASSETS), { shouldDirty: true });
+    });
+  }
   const [imageError, setImageError] = useState<string | null>(null);
 
   function openCreate() {
@@ -186,6 +233,7 @@ export function AssessmentsClient({
             instructions: c.instructions,
             imageDataUrl: c.imageDataUrl,
             sampleFiles: c.sampleFiles,
+            assetFiles: c.assetFiles,
             language: c.language,
             deadline: c.deadlineLocal,
             requirePhone: c.requirePhone,
@@ -573,6 +621,78 @@ export function AssessmentsClient({
                     )}
                     {imageError && <p className="text-xs text-destructive">{imageError}</p>}
                   </div>
+                  {LANGUAGE_META[codingLanguage].run === "web" && (
+                    <div className="flex flex-col gap-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-sm font-medium">
+                          Images for students{" "}
+                          <span className="font-normal text-muted-foreground">(optional)</span>
+                        </span>
+                        <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1 text-xs font-medium shadow-xs hover:border-primary/40 hover:text-primary">
+                          <FolderPlus className="size-3.5" /> Add images
+                          <input
+                            type="file"
+                            accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
+                            multiple
+                            className="hidden"
+                            onChange={(e) => {
+                              addAssets(e.target.files);
+                              e.target.value = "";
+                            }}
+                          />
+                        </label>
+                      </div>
+                      <div className="rounded-xl border border-border bg-card">
+                        <div className="flex items-center gap-2 border-b border-border px-3 py-2 text-xs text-muted-foreground">
+                          <Folder className="size-4 text-amber-500" />
+                          <span className="font-mono font-medium text-foreground">assets/</span>
+                          <span>· students get this folder (read-only) — use e.g. src=&quot;assets/logo.png&quot;</span>
+                        </div>
+                        {assetFiles.length === 0 ? (
+                          <p className="px-3 py-4 text-center text-xs text-muted-foreground">
+                            No images yet — add logos, photos or icons the students need.
+                          </p>
+                        ) : (
+                          <div className="grid grid-cols-2 gap-2 p-2 sm:grid-cols-3">
+                            {assetFiles.map((f) => (
+                              <div key={f.name} className="group relative overflow-hidden rounded-lg border border-border">
+                                <div className="flex h-20 items-center justify-center bg-[repeating-conic-gradient(#f1f5f9_0%_25%,#fff_0%_50%)] bg-[length:16px_16px]">
+                                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                                  <img src={f.content} alt={f.name} className="max-h-full max-w-full object-contain" />
+                                </div>
+                                <button
+                                  type="button"
+                                  title="Copy path"
+                                  onClick={() => {
+                                    void navigator.clipboard?.writeText(f.name);
+                                    toast.success(`Copied ${f.name}`);
+                                  }}
+                                  className="block w-full truncate px-2 py-1 text-left font-mono text-[11px] hover:bg-muted"
+                                >
+                                  {f.name.replace(/^assets\//, "")}
+                                </button>
+                                <button
+                                  type="button"
+                                  title="Remove"
+                                  onClick={() =>
+                                    form.setValue(
+                                      "assetFiles",
+                                      assetFiles.filter((a) => a.name !== f.name),
+                                      { shouldDirty: true }
+                                    )
+                                  }
+                                  className="absolute top-1 right-1 rounded-md bg-white/90 p-1 text-destructive opacity-0 shadow-sm transition-opacity group-hover:opacity-100"
+                                >
+                                  <Trash2 className="size-3.5" />
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                      {assetError && <p className="text-xs text-destructive">{assetError}</p>}
+                    </div>
+                  )}
                   <div className="flex flex-col gap-2">
                     <span className="text-sm font-medium">Example output (optional)</span>
                     {LANGUAGE_META[codingLanguage].run === "none" ? (
@@ -604,6 +724,7 @@ export function AssessmentsClient({
                       onOpenChange={setSampleOpen}
                       language={codingLanguage}
                       files={sampleFiles}
+                      assets={assetFiles}
                       onSave={(files) => form.setValue("sampleFiles", files, { shouldDirty: true })}
                     />
                   </div>

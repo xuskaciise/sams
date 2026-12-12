@@ -3,10 +3,10 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   output: "standalone",
   experimental: {
-    // Event logos are uploaded as inline data URLs (capped at 600KB of
-    // image, ~800KB once base64-encoded) — above the 1MB default once the
-    // rest of the form is included.
-    serverActions: { bodySizeLimit: "2mb" },
+    // Event logos, coding-assignment pictures and student images travel as
+    // inline data URLs (an image ≤ 600KB is ~800KB base64) — a coding form
+    // with several images needs more than the 1MB default.
+    serverActions: { bodySizeLimit: "5mb" },
   },
 };
 

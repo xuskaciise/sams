@@ -20,6 +20,8 @@ export const assessmentSchema = z
     imageDataUrl: z.string(),
     // Optional example code whose output students see; [] = none.
     sampleFiles: z.array(z.object({ name: z.string(), content: z.string() })),
+    // Images students get in a read-only "assets" folder; [] = none.
+    assetFiles: z.array(z.object({ name: z.string(), content: z.string() })),
     language: z.enum(CODING_LANGUAGES),
     deadline: z.string(),
     requirePhone: z.boolean(),

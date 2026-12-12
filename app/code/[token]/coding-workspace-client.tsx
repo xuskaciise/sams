@@ -39,6 +39,7 @@ import { LivePreview } from "@/components/coding/live-preview";
 import { FileIcon } from "@/components/coding/file-icon";
 import { FileExplorer } from "@/components/coding/file-explorer";
 import { ImageViewer } from "@/components/coding/image-viewer";
+import { WelcomeToast } from "@/components/coding/welcome-toast";
 import {
   LANGUAGE_META,
   MAX_IMAGE_BYTES,
@@ -1263,6 +1264,11 @@ function Workspace({
       </footer>
 
       {dragging && <div className="fixed inset-0 z-40 cursor-col-resize" />}
+
+      <WelcomeToast
+        firstName={initial.studentName.trim().split(/\s+/)[0] || initial.studentName}
+        submittedBefore={initial.submittedBefore}
+      />
 
       {pasteWarning !== null && (
         <PasteWarningModal attempts={pasteWarning} onClose={() => setPasteWarning(null)} />

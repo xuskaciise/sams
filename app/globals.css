@@ -232,3 +232,34 @@
 /* Lecturer watching a student live: the student's current line */
 .sams-live-line { background: rgba(115, 232, 156, 0.13); }
 .sams-live-gutter { background: #73e89c; width: 3px !important; margin-left: 3px; }
+
+/* Coding editor: "Congratulations" welcome toast (bottom of the screen) */
+.sams-welcome { animation: sams-welcome-in 0.7s cubic-bezier(0.18, 1.25, 0.4, 1) both; }
+.sams-welcome[data-leaving="true"] { animation: sams-welcome-out 0.45s ease-in both; }
+@keyframes sams-welcome-in {
+  from { opacity: 0; transform: translateY(40px) scale(0.92); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes sams-welcome-out {
+  to { opacity: 0; transform: translateY(30px) scale(0.96); }
+}
+.sams-welcome-bar { transform-origin: left; animation: sams-welcome-bar linear both; }
+@keyframes sams-welcome-bar { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+.sams-welcome-trophy { animation: sams-welcome-bounce 1.4s ease-in-out 0.5s 2; }
+@keyframes sams-welcome-bounce {
+  0%, 100% { transform: translateY(0) rotate(0); }
+  30% { transform: translateY(-8px) rotate(-10deg); }
+  60% { transform: translateY(0) rotate(8deg); }
+}
+.sams-confetti { position: absolute; top: -10px; width: 7px; height: 11px; border-radius: 2px; opacity: 0;
+  animation: sams-confetti 1.8s cubic-bezier(0.3, 0.6, 0.5, 1) both; }
+@keyframes sams-confetti {
+  0% { opacity: 1; transform: translate(0, 0) rotate(0); }
+  100% { opacity: 0; transform: translate(var(--dx), -120px) rotate(var(--rot)); }
+}
+.sams-shine { background-size: 200% auto; animation: sams-shine 3s linear infinite; }
+@keyframes sams-shine { to { background-position: 200% center; } }
+@media (prefers-reduced-motion: reduce) {
+  .sams-welcome, .sams-welcome[data-leaving="true"], .sams-welcome-trophy, .sams-shine { animation: none; }
+  .sams-confetti { display: none; }
+}

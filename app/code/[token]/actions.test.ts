@@ -13,7 +13,7 @@ vi.mock("@/lib/db", () => ({
     codingTask: { findUnique: vi.fn() },
     student: { findFirst: vi.fn() },
     studentCourseEnrollment: { findFirst: vi.fn() },
-    codingSubmission: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
+    codingSubmission: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn(), updateMany: vi.fn(), count: vi.fn() },
     codingSubmissionDevice: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn() },
   },
 }));
@@ -118,6 +118,16 @@ describe("public coding actions", () => {
       // only ACTIVE enrollments in this assessment's own course/class/semester
       expect(prisma.studentCourseEnrollment.findFirst).toHaveBeenCalledWith({
         where: { studentId: "stu-1", courseId: "c1", classId: "cl1", semesterId: "s1", status: "ACTIVE" },
+      });
+    });
+
+    it("tells the student how many OTHER coding assignments they already submitted", async () => {
+      vi.mocked(prisma.codingSubmission.findUnique).mockResolvedValue(submission() as never);
+      vi.mocked(prisma.codingSubmission.count).mockResolvedValue(3 as never);
+      const res = await openMyWorkspace({ token: "tok12345", studentNo: "CMS001", deviceId: MY_DEVICE });
+      expect(res.ok && res.workspace.submittedBefore).toBe(3);
+      expect(prisma.codingSubmission.count).toHaveBeenCalledWith({
+        where: { status: "SUBMITTED", codingTaskId: { not: "task-1" }, enrollment: { studentId: "stu-1" } },
       });
     });
 

@@ -192,6 +192,8 @@ export interface CodingWorkspace {
   language: CodingLanguageValue;
   deadline: string;
   files: CodingFile[];
+  // Other coding assignments this student has already submitted.
+  submittedBefore: number;
   // The lecturer's images (read-only, can't be deleted by the student).
   assetNames: string[];
   status: "IN_PROGRESS" | "SUBMITTED";
@@ -204,7 +206,7 @@ export interface CodingWorkspace {
 }
 
 export type ResolveOutcome =
-  | { ok: true; task: LoadedTask; enrollmentId: string; studentName: string; studentNo: string }
+  | { ok: true; task: LoadedTask; enrollmentId: string; studentId: string; studentName: string; studentNo: string }
   | { ok: false; reason: "NOT_FOUND" | "UNAVAILABLE" | "NO_MATCH" };
 
 // (token, student ID, last4) -> the student's ACTIVE enrollment in this
@@ -241,7 +243,14 @@ export async function resolveCodingStudent(
   });
   if (!enrollment) return { ok: false, reason: "NO_MATCH" };
 
-  return { ok: true, task, enrollmentId: enrollment.id, studentName: student.fullName, studentNo: student.studentNo };
+  return {
+    ok: true,
+    task,
+    enrollmentId: enrollment.id,
+    studentId: student.id,
+    studentName: student.fullName,
+    studentNo: student.studentNo,
+  };
 }
 
 // Reads the student's workspace (bindCodingDevice has already created it,
@@ -255,7 +264,13 @@ export async function openCodingWorkspace(
   });
 
   const status = submission?.status ?? "IN_PROGRESS";
+  // Coding assignments this student already handed in (any course) — for
+  // the welcome "Congratulations" toast.
+  const submittedBefore = await prisma.codingSubmission.count({
+    where: { status: "SUBMITTED", codingTaskId: { not: task.id }, enrollment: { studentId: resolved.studentId } },
+  });
   return {
+    submittedBefore,
     studentName: resolved.studentName,
     studentNo: resolved.studentNo,
     instructionTitle: task.instructionTitle,

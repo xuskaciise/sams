@@ -10281,5 +10281,14 @@ New feature — CODING assessments with an in-browser VS Code-style editor
     save right after upload, then `""`; the server re-fills it from the
     stored submission (`mergeSavedFiles`), dropping unknown empty images
     and lecturer assets. `serverActions.bodySizeLimit` raised to 5mb.
+  - Follow-up 11 — **welcome toast**: entering the editor shows a
+    "Congratulations, {first name}! 🎉" toast at the bottom
+    (`components/coding/welcome-toast.tsx`, confetti + progress bar, closes
+    itself after 7s, `sams-welcome*` CSS in `globals.css`, reduced-motion
+    safe) with how many OTHER coding assignments the student has already
+    submitted (`CodingWorkspace.submittedBefore` — a count of SUBMITTED
+    `CodingSubmission`s through `enrollment.studentId`, any course) and a
+    "keep going" line; first-timers get a "your first coding assignment"
+    message. `ResolveOutcome` gained `studentId`.
 
 Update this section whenever a phase is completed.

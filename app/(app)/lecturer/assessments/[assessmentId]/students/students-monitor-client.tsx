@@ -12,26 +12,23 @@ import {
   FileClock,
   Laptop,
   Loader2,
-  Minus,
   MonitorSmartphone,
-  Plus,
   RefreshCw,
   RotateCcw,
   ShieldAlert,
   UserX,
   Users,
   Lock,
-  X,
 } from "lucide-react";
 import { toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
 import { TableSearchInput } from "@/components/ui/table-search-input";
 import { REOPEN_DEADLINE_MESSAGE, getActionErrorMessage } from "@/lib/action-error";
-import { MAX_DEVICES_LIMIT, isPastDeadline } from "@/lib/coding";
+import { isPastDeadline } from "@/lib/coding";
 import { useVisibleInterval } from "@/lib/use-visible-interval";
 import { cn } from "@/lib/utils";
 import { CodingReviewDialog } from "../coding-review-dialog";
-import { removeCodingDevice, reopenCodingSubmission, resetCodingDevice, setCodingMaxDevices, unlockPasteLock } from "../coding-review-actions";
+import { reopenCodingSubmission, unlockPasteLock } from "../coding-review-actions";
 
 import { StudentAccessCard } from "./student-access-card";
 
@@ -47,9 +44,7 @@ export interface MonitorRow {
   submittedAt: string | null;
   fileCount: number;
   pasteAttempts: number;
-  otherDeviceAttempts: number;
   lockedOut: boolean;
-  maxDevices: number;
   devices: { id: string; label: string; firstSeenAt: string; lastSeenAt: string }[];
   mark: number | null;
   attendance: "PRESENT" | "ABSENT" | "EXEMPT" | null;
@@ -120,7 +115,7 @@ export function StudentsMonitorClient({
       working: rows.filter((r) => r.status === "IN_PROGRESS").length,
       submitted: rows.filter((r) => r.status === "SUBMITTED").length,
       not_started: rows.filter((r) => r.status === "NOT_STARTED").length,
-      flagged: rows.filter((r) => r.lockedOut || r.otherDeviceAttempts > 0 || r.pasteAttempts > 0).length,
+      flagged: rows.filter((r) => r.lockedOut || r.pasteAttempts > 0).length,
     }),
     [rows]
   );
@@ -133,7 +128,7 @@ export function StudentsMonitorClient({
         if (filter === "working") return r.status === "IN_PROGRESS";
         if (filter === "submitted") return r.status === "SUBMITTED";
         if (filter === "not_started") return r.status === "NOT_STARTED";
-        if (filter === "flagged") return r.lockedOut || r.otherDeviceAttempts > 0 || r.pasteAttempts > 0;
+        if (filter === "flagged") return r.lockedOut || r.pasteAttempts > 0;
         return true;
       })
       .filter((r) => !q || r.studentName.toLowerCase().includes(q) || r.studentNo.toLowerCase().includes(q))
@@ -156,16 +151,6 @@ export function StudentsMonitorClient({
     }
   }
 
-  function resetAll(r: MonitorRow) {
-    if (
-      !window.confirm(
-        `Reset ${r.studentName}'s computers?\n\nTheir work stays safe. The next computer that opens their ID (up to ${r.maxDevices}) will be allowed in.`
-      )
-    )
-      return;
-    void run(`reset:${r.enrollmentId}`, () => resetCodingDevice(assessmentId, r.enrollmentId), `${r.studentName} can now open their ID on a new computer.`);
-  }
-
   function openAgain(r: MonitorRow) {
     if (isPastDeadline(deadline)) {
       toast.error(REOPEN_DEADLINE_MESSAGE);
@@ -182,19 +167,6 @@ export function StudentsMonitorClient({
   function unlockPaste(r: MonitorRow) {
     if (!window.confirm(`Unlock ${r.studentName}'s editor?\n\nTheir paste count goes back to 0 and they get a fresh set of warnings.`)) return;
     void run(`paste:${r.enrollmentId}`, () => unlockPasteLock(assessmentId, r.enrollmentId), `${r.studentName}'s editor is unlocked.`);
-  }
-
-  function removeOne(r: MonitorRow, deviceId: string, label: string) {
-    if (!window.confirm(`Remove "${label}" from ${r.studentName}'s computers?`)) return;
-    void run(`dev:${deviceId}`, () => removeCodingDevice(assessmentId, r.enrollmentId, deviceId), "Computer removed.");
-  }
-
-  function setMax(r: MonitorRow, n: number) {
-    void run(
-      `max:${r.enrollmentId}`,
-      () => setCodingMaxDevices(assessmentId, r.enrollmentId, n),
-      `${r.studentName} may now use ${n} computer${n === 1 ? "" : "s"}.`
-    );
   }
 
   const deadlineDate = new Date(deadline);
@@ -348,18 +320,9 @@ export function StudentsMonitorClient({
                     <Lock className="size-3" /> Locked (paste) · Unlock
                   </button>
                 )}
-                {(r.pasteAttempts > 0 || r.otherDeviceAttempts > 0) && (
-                  <span className="flex flex-wrap gap-1">
-                    {r.pasteAttempts > 0 && (
-                      <span className="rounded bg-red-50 px-1.5 py-0.5 font-medium text-red-700" title="Blocked copy/paste tries">
-                        {r.pasteAttempts} paste tries
-                      </span>
-                    )}
-                    {r.otherDeviceAttempts > 0 && (
-                      <span className="rounded bg-amber-50 px-1.5 py-0.5 font-medium text-amber-800" title="Tries to open this ID on another computer (blocked)">
-                        {r.otherDeviceAttempts}× other computer
-                      </span>
-                    )}
+                {r.pasteAttempts > 0 && (
+                  <span className="w-fit rounded bg-red-50 px-1.5 py-0.5 font-medium text-red-700" title="Blocked copy/paste tries">
+                    {r.pasteAttempts} paste tries
                   </span>
                 )}
               </div>
@@ -370,70 +333,20 @@ export function StudentsMonitorClient({
                   <span className="text-xs text-muted-foreground">—</span>
                 ) : (
                   <>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="flex items-center gap-1 text-xs font-medium">
-                        <Laptop className="size-3.5 text-muted-foreground" />
-                        {r.devices.length} / {r.maxDevices} computer{r.maxDevices === 1 ? "" : "s"}
-                      </span>
-                      <div className="flex items-center rounded-lg border border-border">
-                        <button
-                          type="button"
-                          title="Allow one computer fewer"
-                          disabled={busy !== null || r.maxDevices <= 1}
-                          onClick={() => setMax(r, r.maxDevices - 1)}
-                          className="flex size-7 items-center justify-center rounded-l-lg text-muted-foreground hover:bg-muted disabled:opacity-30"
-                        >
-                          <Minus className="size-3.5" />
-                        </button>
-                        <span className="w-6 text-center text-xs font-semibold tabular-nums">
-                          {busy === `max:${r.enrollmentId}` ? <Loader2 className="mx-auto size-3 animate-spin" /> : r.maxDevices}
-                        </span>
-                        <button
-                          type="button"
-                          title="Allow one more computer"
-                          disabled={busy !== null || r.maxDevices >= MAX_DEVICES_LIMIT}
-                          onClick={() => setMax(r, r.maxDevices + 1)}
-                          className="flex size-7 items-center justify-center rounded-r-lg text-muted-foreground hover:bg-muted disabled:opacity-30"
-                        >
-                          <Plus className="size-3.5" />
-                        </button>
-                      </div>
-                      {r.devices.length > 0 && (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => resetAll(r)}
-                          disabled={busy !== null}
-                          className="h-7 border-amber-200 text-amber-800 hover:bg-amber-50"
-                        >
-                          {busy === `reset:${r.enrollmentId}` ? (
-                            <Loader2 className="size-3.5 animate-spin" />
-                          ) : (
-                            <RotateCcw className="size-3.5" />
-                          )}
-                          Reset
-                        </Button>
-                      )}
-                    </div>
+                    <span className="flex items-center gap-1 text-xs font-medium">
+                      <Laptop className="size-3.5 text-muted-foreground" />
+                      {r.devices.length} device{r.devices.length === 1 ? "" : "s"}
+                    </span>
                     {r.devices.length > 0 && (
                       <div className="flex flex-wrap gap-1.5">
                         {r.devices.map((d, i) => (
                           <span
                             key={d.id}
                             title={`First used ${new Date(d.firstSeenAt).toLocaleString()} · last seen ${new Date(d.lastSeenAt).toLocaleString()}`}
-                            className="group flex items-center gap-1 rounded-md border border-border bg-muted/40 py-0.5 pr-1 pl-2 text-[11px]"
+                            className="flex items-center gap-1 rounded-md border border-border bg-muted/40 px-2 py-0.5 text-[11px]"
                           >
                             <span className="font-medium">#{i + 1}</span> {d.label}
                             <span className="text-muted-foreground">· {ago(d.lastSeenAt, nowMs)}</span>
-                            <button
-                              type="button"
-                              title="Remove this computer"
-                              disabled={busy !== null}
-                              onClick={() => removeOne(r, d.id, d.label)}
-                              className="rounded p-0.5 text-muted-foreground hover:bg-red-100 hover:text-red-600"
-                            >
-                              {busy === `dev:${d.id}` ? <Loader2 className="size-3 animate-spin" /> : <X className="size-3" />}
-                            </button>
                           </span>
                         ))}
                       </div>

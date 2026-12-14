@@ -3,7 +3,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { formatClassLabel } from "@/lib/class-label";
 import { phoneLast4 } from "@/lib/result-links";
-import { LANGUAGE_META, browserLabel, buildStandaloneOutput, isPastDeadline, readFiles, withAssets, type CodingFile, type CodingLanguageValue } from "@/lib/coding";
+import { LANGUAGE_META, buildStandaloneOutput, isPastDeadline, readFiles, withAssets, type CodingFile, type CodingLanguageValue } from "@/lib/coding";
 
 // Server-side half of CODING assessments: the public /code/[token] page and
 // its sessionless Server Actions. Every call re-resolves the student from
@@ -27,101 +27,62 @@ export function deviceHash(key: string): string {
   return createHash("sha256").update(key).digest("hex");
 }
 
-export type BindOutcome = "OK" | "OPEN_ELSEWHERE" | "DEVICE_IN_USE" | "NOT_USUAL_DEVICE";
-
-// The computer(s) the student used on their most recent OTHER coding
-// assignment (the one they saved last). A new assignment must be started on
-// one of these — the lecturer can allow a new computer from the monitor's
-// "Student can't get in?" card (allowNewComputer).
-export async function lastAssignmentDevices(studentId: string, excludeTaskId: string) {
-  const prev = await prisma.codingSubmission.findFirst({
-    where: { codingTaskId: { not: excludeTaskId }, enrollment: { studentId }, devices: { some: {} } },
-    orderBy: { lastSavedAt: "desc" },
-    include: {
-      devices: { select: { deviceHash: true, userAgent: true, lastSeenAt: true }, orderBy: { lastSeenAt: "desc" } },
-      codingTask: { select: { assessment: { select: { title: true } } } },
-    },
-  });
-  if (!prev || prev.devices.length === 0) return null;
-  return {
-    hashes: prev.devices.map((d) => d.deviceHash),
-    label: browserLabel(prev.devices[0].userAgent),
-    lastSeenAt: prev.devices[0].lastSeenAt,
-    assessmentTitle: prev.codingTask.assessment.title,
-  };
-}
-
 function isUniqueViolation(e: unknown) {
   return e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002";
 }
 
-// Claims this student's workspace for this computer (creating it, with
-// starter files, before the deadline), and bumps the computer's last-seen
-// time:
-//  - DEVICE_IN_USE: this computer already belongs to a DIFFERENT student
-//    for this task;
-//  - OPEN_ELSEWHERE: the student already uses as many computers as allowed
-//    (maxDevices, 1 by default) and this is another one — the try is
-//    counted for the lecturer;
-//  - NOT_USUAL_DEVICE: first open of this task, but not on the computer the
-//    student used for their last coding assignment.
+// Records which computers/phones a student has used for this task (shown
+// in the lecturer's monitor, and "last seen" drives the LIVE badge) and
+// creates the student's workspace with starter files on first open (before
+// the deadline). It NEVER blocks: any device may open any student's work,
+// and one student may use any number of devices. A device already recorded
+// for another student is simply not recorded again (a device row is unique
+// per task).
 export async function bindCodingDevice(
   resolved: Extract<ResolveOutcome, { ok: true }>,
   hash: string,
   userAgent: string | null = null
-): Promise<BindOutcome> {
+): Promise<void> {
   const { task, enrollmentId } = resolved;
-  const now = new Date();
   const ua = userAgent?.slice(0, 300) ?? null;
+  const subKey = { codingTaskId_enrollmentId: { codingTaskId: task.id, enrollmentId } };
 
-  const known = await prisma.codingSubmissionDevice.findUnique({
-    where: { codingTaskId_deviceHash: { codingTaskId: task.id, deviceHash: hash } },
-    include: { submission: { select: { enrollmentId: true } } },
-  });
-  if (known && known.submission.enrollmentId !== enrollmentId) return "DEVICE_IN_USE";
-  if (known) {
-    await prisma.codingSubmissionDevice.update({ where: { id: known.id }, data: { lastSeenAt: now } });
-    return "OK";
-  }
-
-  const own = await prisma.codingSubmission.findUnique({
-    where: { codingTaskId_enrollmentId: { codingTaskId: task.id, enrollmentId } },
-    include: { _count: { select: { devices: true } } },
-  });
-  try {
-    if (!own) {
-      if (isPastDeadline(task.deadline)) return "OK"; // nothing to open/claim
-      const usual = await lastAssignmentDevices(resolved.studentId, task.id);
-      if (usual && !usual.hashes.includes(hash)) return "NOT_USUAL_DEVICE";
-      await prisma.codingSubmission.create({
+  let own = await prisma.codingSubmission.findUnique({ where: subKey, select: { id: true } });
+  if (!own) {
+    if (isPastDeadline(task.deadline)) return; // nothing to open
+    try {
+      own = await prisma.codingSubmission.create({
         data: {
           codingTaskId: task.id,
           enrollmentId,
           files: LANGUAGE_META[task.language].starter.map((f) => ({ ...f })),
-          devices: { create: { codingTaskId: task.id, deviceHash: hash, userAgent: ua } },
         },
+        select: { id: true },
       });
-      return "OK";
+    } catch (e) {
+      // Created a moment ago from another device.
+      if (!isUniqueViolation(e)) throw e;
+      own = await prisma.codingSubmission.findUnique({ where: subKey, select: { id: true } });
+      if (!own) return;
     }
-    if (own._count.devices >= own.maxDevices) {
-      await prisma.codingSubmission.update({
-        where: { id: own.id },
-        data: { otherDeviceAttempts: { increment: 1 } },
-      });
-      return "OPEN_ELSEWHERE";
+  }
+
+  const known = await prisma.codingSubmissionDevice.findUnique({
+    where: { codingTaskId_deviceHash: { codingTaskId: task.id, deviceHash: hash } },
+    select: { id: true, submissionId: true },
+  });
+  if (known) {
+    if (known.submissionId === own.id) {
+      await prisma.codingSubmissionDevice.update({ where: { id: known.id }, data: { lastSeenAt: new Date() } });
     }
+    return;
+  }
+  try {
     await prisma.codingSubmissionDevice.create({
       data: { submissionId: own.id, codingTaskId: task.id, deviceHash: hash, userAgent: ua },
     });
-    return "OK";
   } catch (e) {
-    // Lost a race: this computer was just claimed for another student, or
-    // this student's workspace was created a moment ago on another computer.
-    if (isUniqueViolation(e)) {
-      const target = JSON.stringify((e as Prisma.PrismaClientKnownRequestError).meta?.target ?? "");
-      return target.includes("device") ? "DEVICE_IN_USE" : "OPEN_ELSEWHERE";
-    }
-    throw e;
+    if (!isUniqueViolation(e)) throw e; // recorded a moment ago — fine
   }
 }
 

@@ -8,14 +8,12 @@ import {
   Clock,
   Code2,
   Crosshair,
-  Laptop,
   Loader2,
   Lock,
   Maximize2,
   Minimize2,
   RotateCcw,
   ShieldAlert,
-  Unlock,
   X,
 } from "lucide-react";
 import { useVisibleInterval } from "@/lib/use-visible-interval";
@@ -32,7 +30,6 @@ import { cn } from "@/lib/utils";
 import {
   getCodingReview,
   reopenCodingSubmission,
-  resetCodingDevice,
   unlockPasteLock,
   type CodingReview,
 } from "./coding-review-actions";
@@ -153,27 +150,6 @@ export function CodingReviewDialog({
       });
   }, 2000);
 
-  const [unlocking, setUnlocking] = useState(false);
-  async function unlockDevice() {
-    if (
-      !window.confirm(
-        "Reset this student's computers? Their work stays safe — the next computer that opens this student ID will be allowed in."
-      )
-    )
-      return;
-    setUnlocking(true);
-    try {
-      await resetCodingDevice(assessmentId, enrollmentId);
-      setData((d) => (d ? { ...d, deviceBound: false, otherDeviceAttempts: 0 } : d));
-      toast.success("Reset — the student can open their ID on a new computer now.");
-      onReopened?.();
-    } catch (e) {
-      toast.error(getActionErrorMessage(e, "Couldn't unlock."));
-    } finally {
-      setUnlocking(false);
-    }
-  }
-
   const [unlockingPaste, setUnlockingPaste] = useState(false);
   async function unlockPaste() {
     if (!window.confirm("Unlock this student's editor? Their paste count goes back to 0 and they get a fresh set of warnings.")) return;
@@ -272,14 +248,6 @@ export function CodingReviewDialog({
             <ShieldAlert className="size-3.5" /> {data.pasteAttempts} paste/copy tries
           </span>
         )}
-        {data && data.otherDeviceAttempts > 0 && (
-          <span
-            className="hidden items-center gap-1 rounded-md bg-amber-500/20 px-2.5 py-1 text-xs font-semibold text-amber-300 sm:flex"
-            title="Times this student ID was tried on a different computer (blocked)"
-          >
-            <Laptop className="size-3.5" /> {data.otherDeviceAttempts} tries from another computer
-          </span>
-        )}
         {data?.lockedOut && (
           <Button
             size="sm"
@@ -289,18 +257,6 @@ export function CodingReviewDialog({
             className="bg-red-600 text-white hover:bg-red-700"
           >
             {unlockingPaste ? <Loader2 className="size-3.5 animate-spin" /> : <Lock className="size-3.5" />} Locked — unlock editor
-          </Button>
-        )}
-        {data?.deviceBound && (
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={unlockDevice}
-            disabled={unlocking}
-            title={`Locked to ${data.deviceCount} of ${data.maxDevices} allowed computer(s)`}
-            className="text-slate-200 hover:bg-white/10"
-          >
-            {unlocking ? <Loader2 className="size-3.5 animate-spin" /> : <Unlock className="size-3.5" />} Reset computers
           </Button>
         )}
         {data?.status === "SUBMITTED" && (

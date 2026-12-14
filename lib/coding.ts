@@ -113,9 +113,6 @@ export function monacoLanguageFor(name: string): string {
 // try locks it; the lecturer can unlock, which resets the count).
 export const PASTE_LOCK_LIMIT = 4;
 
-// Most computers a lecturer can allow one student to use for a task.
-export const MAX_DEVICES_LIMIT = 5;
-
 // Short "Chrome · Windows" label for a computer's browser.
 export function browserLabel(ua: string | null | undefined): string {
   if (!ua) return "Unknown browser";

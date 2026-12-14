@@ -106,12 +106,6 @@ const REASON_TEXT: Record<string, string> = {
   UNAVAILABLE: "This assignment is no longer open.",
   LOCKED: "Too many tries. Please wait a few minutes and try again.",
   INVALID: "Please enter your student ID.",
-  OPEN_ELSEWHERE:
-    "This student ID is already open on another computer. Continue on that computer, or ask your lecturer to unlock it.",
-  DEVICE_IN_USE:
-    "This computer was already used to open another student's assignment. Each student must work on their own computer.",
-  NOT_USUAL_DEVICE:
-    "You must use the same computer you used for your last coding assignment. Open this link on that computer, or ask your lecturer to allow a new one.",
 };
 
 // The browser's copy of this computer's device key (the server also keeps
@@ -227,9 +221,7 @@ function Gate({
         setError(
           res.reason === "LOCKED"
             ? `Too many tries. Try again in ${res.retryInMinutes ?? 15} minute(s).`
-            : res.reason === "NOT_USUAL_DEVICE" && res.usualDevice
-              ? `You must use the same computer you used for your last coding assignment (${res.usualDevice}). Open this link on that computer, or ask your lecturer to allow a new one.`
-              : (REASON_TEXT[res.reason] ?? "Something went wrong."),
+            : (REASON_TEXT[res.reason] ?? "Something went wrong."),
         );
     } catch {
       setError("Something went wrong. Please try again.");
@@ -498,8 +490,7 @@ function Workspace({
     } else if (res.reason === "LOCKED_OUT") {
       setLockedOut(true);
     } else if (res.reason === "OTHER_DEVICE") {
-      setLocked(true);
-      toast.error("This work is open on another computer — changes made here can't be saved.");
+      toast.error("Couldn't save — please reload the page.");
     } else if (res.reason === "INVALID") {
       toast.error("Couldn't save: a file is too large or has an invalid name.");
     }
@@ -586,8 +577,7 @@ function Workspace({
         if (!r.ok && r.reason === "LOCKED_OUT") {
           setLockedOut(true);
         } else if (!r.ok && r.reason === "OTHER_DEVICE") {
-          setLocked(true);
-          toast.error("This work is now open on another computer — changes made here can't be saved.");
+          toast.error("Couldn't save — please reload the page.");
         }
       })
       .catch(() => {});

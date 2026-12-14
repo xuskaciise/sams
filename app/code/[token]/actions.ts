@@ -9,7 +9,6 @@ import {
   DEVICE_KEY_PATTERN,
   bindCodingDevice,
   deviceHash,
-  lastAssignmentDevices,
   newDeviceKey,
   openCodingWorkspace,
   resolveCodingStudent,
@@ -83,14 +82,9 @@ export type OpenResult =
         | "LOCKED"
         | "NOT_FOUND"
         | "UNAVAILABLE"
-        | "NO_MATCH"
-        | "OPEN_ELSEWHERE"
-        | "DEVICE_IN_USE"
-        | "NOT_USUAL_DEVICE";
+        | "NO_MATCH";
       retryInMinutes?: number;
       deviceId?: string;
-      // NOT_USUAL_DEVICE: the computer they must use ("Chrome · Windows").
-      usualDevice?: string;
     };
 
 export async function openMyWorkspace(input: {
@@ -120,12 +114,7 @@ export async function openMyWorkspace(input: {
   perStudent.reset(studentKey);
 
   const key = (await deviceKey(parsed.data.deviceId, true))!;
-  const bind = await bindCodingDevice(resolved, deviceHash(key), await userAgent());
-  if (bind === "NOT_USUAL_DEVICE") {
-    const usual = await lastAssignmentDevices(resolved.studentId, resolved.task.id);
-    return { ok: false, reason: bind, deviceId: key, usualDevice: usual?.label };
-  }
-  if (bind !== "OK") return { ok: false, reason: bind, deviceId: key };
+  await bindCodingDevice(resolved, deviceHash(key), await userAgent());
   return { ok: true, workspace: await openCodingWorkspace(resolved), deviceId: key };
 }
 
@@ -152,10 +141,9 @@ const saveSchema = identitySchema.merge(presenceSchema).extend({
   pasteAttempts: z.number().int().min(0).max(100000).optional(),
 });
 
-// Writes need the workspace to exist (opening creates it) and must come
-// from one of the student's allowed computers. Going through
-// bindCodingDevice also lets a computer the lecturer just allowed claim its
-// slot, and bumps "last seen" for the lecturer's monitor.
+// Writes need the workspace to exist (opening creates it). Any device may
+// write; bindCodingDevice just records it and bumps "last seen" for the
+// lecturer's monitor.
 async function authorizeWrite(input: z.infer<typeof identitySchema>) {
   const resolved = await resolveCodingStudent(input.token, input.studentNo, input.last4 || null);
   if (!resolved.ok) return { error: "DENIED" as const };
@@ -168,8 +156,7 @@ async function authorizeWrite(input: z.infer<typeof identitySchema>) {
   if (!existing) return { error: "DENIED" as const };
   if (existing.status === "SUBMITTED") return { error: "SUBMITTED" as const };
   if (existing.lockedAt) return { error: "LOCKED_OUT" as const };
-  const bind = await bindCodingDevice(resolved, deviceHash(key), await userAgent());
-  if (bind !== "OK") return { error: "OTHER_DEVICE" as const };
+  await bindCodingDevice(resolved, deviceHash(key), await userAgent());
   return { resolved, existing };
 }
 
@@ -247,8 +234,7 @@ export async function pingMyWorkspace(
   if (!resolved.ok) return { ok: false, reason: "DENIED" };
   const key = await deviceKey(parsed.data.deviceId, false);
   if (!key) return { ok: false, reason: "OTHER_DEVICE" };
-  const bind = await bindCodingDevice(resolved, deviceHash(key), await userAgent());
-  if (bind !== "OK") return { ok: false, reason: "OTHER_DEVICE" };
+  await bindCodingDevice(resolved, deviceHash(key), await userAgent());
   const current = await prisma.codingSubmission.findUnique({
     where: { codingTaskId_enrollmentId: { codingTaskId: resolved.task.id, enrollmentId: resolved.enrollmentId } },
     select: { lockedAt: true },
@@ -282,9 +268,7 @@ export async function reportPasteAttempt(input: z.infer<typeof identitySchema>):
   if (!resolved.ok) return { ok: false, reason: "DENIED" };
   const key = await deviceKey(parsed.data.deviceId, false);
   if (!key) return { ok: false, reason: "OTHER_DEVICE" };
-  if ((await bindCodingDevice(resolved, deviceHash(key), await userAgent())) !== "OK") {
-    return { ok: false, reason: "OTHER_DEVICE" };
-  }
+  await bindCodingDevice(resolved, deviceHash(key), await userAgent());
   const where = { codingTaskId_enrollmentId: { codingTaskId: resolved.task.id, enrollmentId: resolved.enrollmentId } };
   const existing = await prisma.codingSubmission.findUnique({ where });
   if (!existing) return { ok: false, reason: "DENIED" };

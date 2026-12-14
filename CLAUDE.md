@@ -10317,7 +10317,8 @@ New feature — CODING assessments with an in-browser VS Code-style editor
     deadline — creates the empty workspace with NO computer so the next one
     claims it; audited `CODING_NEW_COMPUTER_ALLOWED`; after a student has
     started, Reset on the monitor is the tool). (Phones/tablets were
-    refused here at first — that block was REMOVED in Follow-up 15.)
+    refused here at first — removed in Follow-up 15; this whole device rule
+    was removed in Follow-up 16.)
 
   - Follow-up 14 — **grade inside Review**: the lecturer's full-screen
     Review (`coding-review-dialog.tsx`) gets a **Full browser** toggle
@@ -10344,7 +10345,28 @@ New feature — CODING assessments with an in-browser VS Code-style editor
     "Task & files" and "Code & output" — and the second STACKS the editor
     on top with the live output (42% height, "Output" label) underneath,
     instead of switching between separate Code / Browser tabs; laptops keep
-    the side-by-side layout. A phone is just another device for the device
-    lock and the "same computer as your last assignment" rule.
+    the side-by-side layout.
+
+  - Follow-up 16 — **device lock REMOVED (any device, any student)**:
+    by the app owner's decision, a student ID opens on ANY device, any
+    number of devices, and one device may open several students' IDs.
+    `bindCodingDevice` (`lib/coding-server.ts`) never refuses anymore — it
+    only creates the workspace on first open and RECORDS the device
+    (shown as "N devices" on the monitor; its last-seen time still drives
+    the LIVE badge). A device already recorded for another student is not
+    re-recorded (the `(codingTaskId, deviceHash)` unique stays). Gone:
+    `OPEN_ELSEWHERE` / `DEVICE_IN_USE` / `NOT_USUAL_DEVICE`, the "same
+    computer as your last assignment" rule (`lastAssignmentDevices`),
+    `allowNewComputer`, `resetCodingDevice`, `removeCodingDevice`,
+    `setCodingMaxDevices`, `MAX_DEVICES_LIMIT`, the monitor's allowed-
+    computers stepper / Reset / remove buttons, Review's "Reset computers"
+    and "tries from another computer". `OTHER_DEVICE` now only means the
+    browser sent no device key at all ("please reload"). The
+    `maxDevices` / `otherDeviceAttempts` columns and old
+    `CODING_DEVICE_*` audit rows stay in the DB, unused (no migration).
+    Limit (stated, not hidden): with ID-only entry anyone with the link
+    who knows a classmate's ID can open and edit that classmate's work —
+    the per-task "also ask last 4 phone digits" switch is the only guard
+    left. Paste blocking / paste lock are unchanged.
 
 Update this section whenever a phase is completed.

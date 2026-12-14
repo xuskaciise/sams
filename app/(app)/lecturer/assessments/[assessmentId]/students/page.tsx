@@ -68,9 +68,7 @@ export default async function CodingStudentsMonitorPage({
       submittedAt: sub?.submittedAt?.toISOString() ?? null,
       fileCount: sub ? readFiles(sub.files).filter((f) => !isFolderEntry(f.name)).length : 0,
       pasteAttempts: sub?.pasteAttempts ?? 0,
-      otherDeviceAttempts: sub?.otherDeviceAttempts ?? 0,
       lockedOut: !!sub?.lockedAt,
-      maxDevices: sub?.maxDevices ?? 1,
       devices: (sub?.devices ?? []).map((d) => ({
         id: d.id,
         label: browserLabel(d.userAgent),

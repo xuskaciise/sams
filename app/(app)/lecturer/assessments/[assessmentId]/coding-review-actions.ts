@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { requirePermission, requireAssessmentOwner } from "@/lib/auth";
-import { MAX_DEVICES_LIMIT, isFolderEntry, isPastDeadline, readFiles, withAssets, type CodingFile, type CodingLanguageValue } from "@/lib/coding";
+import { isFolderEntry, isPastDeadline, readFiles, withAssets, type CodingFile, type CodingLanguageValue } from "@/lib/coding";
 import { taskAssetsFor } from "@/lib/coding-server";
 
 export interface CodingReview {
@@ -18,12 +18,6 @@ export interface CodingReview {
   pasteAttempts: number;
   // Locked after PASTE_LOCK_LIMIT paste tries, until the lecturer unlocks.
   lockedOut: boolean;
-  // Computers the work is locked to vs. allowed, and how often another
-  // computer tried this ID and was blocked.
-  deviceBound: boolean;
-  deviceCount: number;
-  maxDevices: number;
-  otherDeviceAttempts: number;
   // Live view: the student's open file + cursor line, and when one of their
   // computers last saved/pinged.
   activeFile: string | null;
@@ -88,10 +82,6 @@ export async function getCodingReview(assessmentId: string, enrollmentId: string
     files: submission ? withAssets(readFiles(submission.files), taskAssetsFor(task)).filter((f) => !isFolderEntry(f.name)) : [],
     pasteAttempts: submission?.pasteAttempts ?? 0,
     lockedOut: !!submission?.lockedAt,
-    deviceBound: (submission?._count.devices ?? 0) > 0,
-    deviceCount: submission?._count.devices ?? 0,
-    maxDevices: submission?.maxDevices ?? 1,
-    otherDeviceAttempts: submission?.otherDeviceAttempts ?? 0,
     activeFile: submission?.activeFile ?? null,
     cursorLine: submission?.cursorLine ?? null,
     lastSeenAt: submission?.devices?.[0]?.lastSeenAt.toISOString() ?? null,
@@ -153,27 +143,6 @@ async function scopedSubmission(assessmentId: string, enrollmentId: string) {
   return { ...ctx, submission };
 }
 
-// Frees the student's work from EVERY computer it's locked to (e.g. their
-// laptop broke) — the next computer(s) that open this ID claim it, up to
-// the allowed number. Audited.
-export async function resetCodingDevice(assessmentId: string, enrollmentId: string) {
-  const { user, enrollment, submission } = await scopedSubmission(assessmentId, enrollmentId);
-  if (!submission || submission.devices.length === 0) throw new Error("NOT_LOCKED");
-  await prisma.$transaction([
-    prisma.codingSubmissionDevice.deleteMany({ where: { submissionId: submission.id } }),
-    prisma.codingSubmission.update({ where: { id: submission.id }, data: { otherDeviceAttempts: 0 } }),
-  ]);
-  await audit({
-    userId: user.id,
-    action: "CODING_DEVICE_UNLOCKED",
-    entity: "CodingSubmission",
-    entityId: submission.id,
-    oldValue: { devices: submission.devices.length, otherDeviceAttempts: submission.otherDeviceAttempts },
-    newValue: { devices: 0, studentNo: enrollment.student.studentNo },
-  });
-  revalidateCoding(assessmentId);
-}
-
 // Unlocks a student whose editor was locked for trying to paste
 // PASTE_LOCK_LIMIT times: clears the lock and resets the paste count, so they
 // get a fresh set of warnings. Their work is untouched. Audited.
@@ -195,40 +164,3 @@ export async function unlockPasteLock(assessmentId: string, enrollmentId: string
   revalidateCoding(assessmentId);
 }
 
-// Removes ONE computer from the student's list (frees that slot).
-export async function removeCodingDevice(assessmentId: string, enrollmentId: string, deviceId: string) {
-  const { user, enrollment, submission } = await scopedSubmission(assessmentId, enrollmentId);
-  const device = submission?.devices.find((d) => d.id === deviceId);
-  if (!submission || !device) throw new Error("NOT_FOUND");
-  await prisma.codingSubmissionDevice.delete({ where: { id: device.id } });
-  await audit({
-    userId: user.id,
-    action: "CODING_DEVICE_REMOVED",
-    entity: "CodingSubmission",
-    entityId: submission.id,
-    oldValue: { deviceId: device.id, userAgent: device.userAgent },
-    newValue: { studentNo: enrollment.student.studentNo },
-  });
-  revalidateCoding(assessmentId);
-}
-
-// How many computers this student may use (1..5). Lowering it never
-// removes computers already in use — remove those separately if needed.
-export async function setCodingMaxDevices(assessmentId: string, enrollmentId: string, maxDevices: number) {
-  if (!Number.isInteger(maxDevices) || maxDevices < 1 || maxDevices > MAX_DEVICES_LIMIT) {
-    throw new Error("INVALID_MAX_DEVICES");
-  }
-  const { user, enrollment, submission } = await scopedSubmission(assessmentId, enrollmentId);
-  if (!submission) throw new Error("NOT_STARTED");
-  if (submission.maxDevices === maxDevices) return;
-  await prisma.codingSubmission.update({ where: { id: submission.id }, data: { maxDevices } });
-  await audit({
-    userId: user.id,
-    action: "CODING_MAX_DEVICES_CHANGED",
-    entity: "CodingSubmission",
-    entityId: submission.id,
-    oldValue: { maxDevices: submission.maxDevices },
-    newValue: { maxDevices, studentNo: enrollment.student.studentNo },
-  });
-  revalidateCoding(assessmentId);
-}

@@ -4,7 +4,7 @@ import { cookies, headers } from "next/headers";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { createAttemptLimiter } from "@/lib/attempt-limiter";
-import { PASTE_LOCK_LIMIT, isPastDeadline, isPhoneUserAgent, mergeSavedFiles, readFiles, sanitizeFiles } from "@/lib/coding";
+import { PASTE_LOCK_LIMIT, isPastDeadline, mergeSavedFiles, readFiles, sanitizeFiles } from "@/lib/coding";
 import {
   DEVICE_KEY_PATTERN,
   bindCodingDevice,
@@ -86,8 +86,7 @@ export type OpenResult =
         | "NO_MATCH"
         | "OPEN_ELSEWHERE"
         | "DEVICE_IN_USE"
-        | "NOT_USUAL_DEVICE"
-        | "PHONE";
+        | "NOT_USUAL_DEVICE";
       retryInMinutes?: number;
       deviceId?: string;
       // NOT_USUAL_DEVICE: the computer they must use ("Chrome · Windows").
@@ -103,8 +102,6 @@ export async function openMyWorkspace(input: {
   const parsed = identitySchema.safeParse(input);
   if (!parsed.success) return { ok: false, reason: "INVALID" };
   const { token, studentNo, last4 } = parsed.data;
-  // A laptop/computer is required — never open on a phone or tablet.
-  if (isPhoneUserAgent(await userAgent())) return { ok: false, reason: "PHONE" };
 
   const ip = await clientIp();
   const studentKey = `${token}:${studentNo.toLowerCase()}`;

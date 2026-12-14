@@ -145,16 +145,18 @@ describe("public coding actions", () => {
       expect(prisma.codingSubmission.create).toHaveBeenCalled();
     });
 
-    it("refuses phones and tablets", async () => {
+    it("opens on a phone too (phones are allowed)", async () => {
       vi.mocked(headers).mockResolvedValue(
         new Map([
           ["x-forwarded-for", "10.9.9.9"],
           ["user-agent", "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Mobile/15E148"],
         ]) as never
       );
-      const res = await openMyWorkspace({ token: "tok12345", studentNo: "CMS001" });
-      expect(res).toEqual({ ok: false, reason: "PHONE" });
-      expect(prisma.codingSubmission.create).not.toHaveBeenCalled();
+      vi.mocked(prisma.codingSubmission.findUnique)
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(submission() as never);
+      const res = await openMyWorkspace({ token: "tok12345", studentNo: "CMS001", deviceId: MY_DEVICE });
+      expect(res.ok).toBe(true);
     });
 
     it("tells the student how many OTHER coding assignments they already submitted", async () => {

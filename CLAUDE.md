@@ -10316,10 +10316,8 @@ New feature — CODING assessments with an in-browser VS Code-style editor
     (`allowNewComputer`, `results.enter` + owner, CAN_OPEN only, before the
     deadline — creates the empty workspace with NO computer so the next one
     claims it; audited `CODING_NEW_COMPUTER_ALLOWED`; after a student has
-    started, Reset on the monitor is the tool). **Phones/tablets are
-    refused**: `isPhoneUserAgent` on the server in `openMyWorkspace`
-    (reason `PHONE`) plus a browser check (UA, iPad-as-Mac, coarse pointer
-    + small screen) that replaces the page with a "Laptop required" screen.
+    started, Reset on the monitor is the tool). (Phones/tablets were
+    refused here at first — that block was REMOVED in Follow-up 15.)
 
   - Follow-up 14 — **grade inside Review**: the lecturer's full-screen
     Review (`coding-review-dialog.tsx`) gets a **Full browser** toggle
@@ -10337,5 +10335,16 @@ New feature — CODING assessments with an in-browser VS Code-style editor
     and the student's `result`), and the monitor's Prev/Next walks the
     students currently shown. "Full browser" is a blue button in the
     Review header on both pages.
+
+  - Follow-up 15 — **phones allowed, code on top / output below**: the
+    "Laptop required" block is gone (server `PHONE` reason in
+    `openMyWorkspace`, `isPhoneUserAgent`, and the browser
+    `useIsPhone`/`PhoneBlocked` check all removed), so a student can open,
+    save and submit from a phone. Below `md` the workspace has two tabs —
+    "Task & files" and "Code & output" — and the second STACKS the editor
+    on top with the live output (42% height, "Output" label) underneath,
+    instead of switching between separate Code / Browser tabs; laptops keep
+    the side-by-side layout. A phone is just another device for the device
+    lock and the "same computer as your last assignment" rule.
 
 Update this section whenever a phase is completed.

@@ -13,7 +13,8 @@ vi.mock("@/lib/db", () => ({
     codingTask: { findUnique: vi.fn() },
     student: { findFirst: vi.fn() },
     studentCourseEnrollment: { findFirst: vi.fn() },
-    codingSubmission: { findUnique: vi.fn(), findFirst: vi.fn(), create: vi.fn(), update: vi.fn(), updateMany: vi.fn(), count: vi.fn() },
+    codingSubmission: { findUnique: vi.fn(), findFirst: vi.fn(), create: vi.fn(), update: vi.fn(), updateMany: vi.fn(), findMany: vi.fn() },
+    courseResultLink: { findFirst: vi.fn() },
     codingSubmissionDevice: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn() },
   },
 }));
@@ -77,6 +78,7 @@ describe("public coding actions", () => {
     vi.resetAllMocks();
     cookieJar.clear();
     // A fresh IP per test so the in-memory limiters don't carry over.
+    vi.mocked(prisma.codingSubmission.findMany).mockResolvedValue([]);
     vi.mocked(headers).mockResolvedValue(new Map([["x-forwarded-for", `10.0.0.${++ipCounter}`]]) as never);
     vi.mocked(prisma.codingTask.findUnique).mockResolvedValue(task() as never);
     vi.mocked(prisma.student.findFirst).mockResolvedValue({
@@ -146,14 +148,38 @@ describe("public coding actions", () => {
       expect(res.ok).toBe(true);
     });
 
-    it("tells the student how many OTHER coding assignments they already submitted", async () => {
+    it("lists earlier coding work of this course with PUBLISHED marks only", async () => {
       vi.mocked(prisma.codingSubmission.findUnique).mockResolvedValue(submission() as never);
-      vi.mocked(prisma.codingSubmission.count).mockResolvedValue(3 as never);
+      vi.mocked(prisma.codingSubmission.findMany).mockResolvedValue([
+        { codingTask: { assessment: { title: "Lab 2", maximumMarks: 10, results: [{ mark: "8.5" }] } } },
+        { codingTask: { assessment: { title: "Lab 1", maximumMarks: 5, results: [] } } },
+      ] as never);
       const res = await openMyWorkspace({ token: "tok12345", studentNo: "CMS001", deviceId: MY_DEVICE });
-      expect(res.ok && res.workspace.submittedBefore).toBe(3);
-      expect(prisma.codingSubmission.count).toHaveBeenCalledWith({
-        where: { status: "SUBMITTED", codingTaskId: { not: "task-1" }, enrollment: { studentId: "stu-1" } },
+      expect(res.ok && res.workspace.marksHidden).toBe(false);
+      expect(res.ok && res.workspace.previousWork).toEqual([
+        { title: "Lab 2", mark: 8.5, maximum: 10 },
+        { title: "Lab 1", mark: null, maximum: 5 },
+      ]);
+      const args = vi.mocked(prisma.codingSubmission.findMany).mock.calls[0][0] as unknown as {
+        where: Record<string, unknown>;
+        select: { codingTask: { select: { assessment: { select: { results: { where: unknown } } } } } };
+      };
+      expect(args.where).toMatchObject({ enrollmentId: "enr-1", codingTaskId: { not: "task-1" } });
+      expect(args.select.codingTask.select.assessment.select.results.where).toEqual({
+        enrollmentId: "enr-1",
+        status: "PUBLISHED",
       });
+    });
+
+    it("hides the marks when the course's results link asks for phone digits but this task doesn't", async () => {
+      vi.mocked(prisma.codingSubmission.findUnique).mockResolvedValue(submission() as never);
+      vi.mocked(prisma.courseResultLink.findFirst).mockResolvedValue({ id: "link-1" } as never);
+      vi.mocked(prisma.codingSubmission.findMany).mockResolvedValue([
+        { codingTask: { assessment: { title: "Lab 2", maximumMarks: 10, results: [{ mark: "8.5" }] } } },
+      ] as never);
+      const res = await openMyWorkspace({ token: "tok12345", studentNo: "CMS001", deviceId: MY_DEVICE });
+      expect(res.ok && res.workspace.marksHidden).toBe(true);
+      expect(res.ok && res.workspace.previousWork).toEqual([{ title: "Lab 2", mark: null, maximum: 10 }]);
     });
 
     it("re-opens on the same computer (cookie or browser copy of the key) and bumps last-seen", async () => {

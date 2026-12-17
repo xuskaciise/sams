@@ -10386,4 +10386,15 @@ New feature — CODING assessments with an in-browser VS Code-style editor
     Per-IP budgets raised for labs sharing one IP: opens 60 → 400, saves
     2000 → 10000 per 15 min (wrong-ID limits unchanged).
 
+  - Follow-up 18 — **small welcome card** replaces the full-screen
+    celebration of Follow-up 11 (`welcome-toast.tsx`; its confetti CSS is
+    gone): bottom corner, non-blocking, 9s (pauses on hover), lists the
+    student's earlier coding assignments in THIS course (same enrollment)
+    with the mark each got — PUBLISHED marks only, else "No mark yet"
+    (`CodingWorkspace.previousWork`, replaces `submittedBefore`). Marks are
+    hidden (`marksHidden`) when the course's public results link requires
+    phone digits but this task opens with the ID alone. "Live server" is
+    now a small button on the output's own browser bar (the header one
+    shows only while the output is hidden).
+
 Update this section whenever a phase is completed.

@@ -177,8 +177,12 @@ export interface CodingWorkspace {
   language: CodingLanguageValue;
   deadline: string;
   files: CodingFile[];
-  // Other coding assignments this student has already submitted.
-  submittedBefore: number;
+  // Earlier coding assignments in this same course, with PUBLISHED marks
+  // only (a draft mark is never fetched).
+  previousWork: { title: string; mark: number | null; maximum: number }[];
+  // The lecturer asks for phone digits before showing marks on the public
+  // results page, but this task opens with the ID alone — so no marks here.
+  marksHidden: boolean;
   // The lecturer's images (read-only, can't be deleted by the student).
   assetNames: string[];
   status: "IN_PROGRESS" | "SUBMITTED";
@@ -249,13 +253,47 @@ export async function openCodingWorkspace(
   });
 
   const status = submission?.status ?? "IN_PROGRESS";
-  // Coding assignments this student already handed in (any course) — for
-  // the welcome "Congratulations" toast.
-  const submittedBefore = await prisma.codingSubmission.count({
-    where: { status: "SUBMITTED", codingTaskId: { not: task.id }, enrollment: { studentId: resolved.studentId } },
-  });
+  // Earlier coding work in this course (handed in, or already marked) — for
+  // the small welcome card.
+  const published = { enrollmentId: resolved.enrollmentId, status: "PUBLISHED" as const };
+  const a = task.assessment.assignment;
+  const [earlier, phoneLink] = await Promise.all([
+    prisma.codingSubmission.findMany({
+      where: {
+        enrollmentId: resolved.enrollmentId,
+        codingTaskId: { not: task.id },
+        codingTask: { assessment: { deletedAt: null } },
+        OR: [{ status: "SUBMITTED" }, { codingTask: { assessment: { results: { some: published } } } }],
+      },
+      orderBy: { startedAt: "desc" },
+      select: {
+        codingTask: {
+          select: {
+            assessment: {
+              select: { title: true, maximumMarks: true, results: { where: published, select: { mark: true } } },
+            },
+          },
+        },
+      },
+    }),
+    task.requirePhone
+      ? null
+      : prisma.courseResultLink.findFirst({
+          where: { lecturerId: a.lecturerId, courseId: a.courseId, semesterId: a.semesterId, requirePhone: true },
+          select: { id: true },
+        }),
+  ]);
+  const marksHidden = !!phoneLink;
   return {
-    submittedBefore,
+    marksHidden,
+    previousWork: earlier.map(({ codingTask: { assessment } }) => {
+      const mark = marksHidden ? null : (assessment.results[0]?.mark ?? null);
+      return {
+        title: assessment.title,
+        mark: mark === null ? null : Number(mark),
+        maximum: Number(assessment.maximumMarks),
+      };
+    }),
     studentName: resolved.studentName,
     studentNo: resolved.studentNo,
     instructionTitle: task.instructionTitle,

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Ban, ChevronLeft, ChevronRight, Globe, Lock, RotateCw, Terminal, Trash2 } from "lucide-react";
+import { Ban, ChevronLeft, ChevronRight, ExternalLink, Globe, Lock, RotateCw, Terminal, Trash2 } from "lucide-react";
 import { buildConsolePreview, buildWebPreview, resolvePreviewLink, type CodingFile } from "@/lib/coding";
 import { cn } from "@/lib/utils";
 
@@ -18,10 +18,13 @@ export function LivePreview({
   files,
   mode,
   live = true,
+  onOpenTab,
 }: {
   files: CodingFile[];
   mode: "web" | "console";
   live?: boolean;
+  // Opens the output in its own browser tab (student editor only).
+  onOpenTab?: () => void;
 }) {
   const htmlPages = useMemo(() => files.filter((f) => f.name.endsWith(".html")).map((f) => f.name), [files]);
   const [page, setPage] = useState<string>(() => (htmlPages.includes("index.html") ? "index.html" : htmlPages[0] ?? ""));
@@ -75,7 +78,7 @@ export function LivePreview({
   return (
     <div className="flex h-full flex-col bg-[#f3f3f3]">
       {/* Browser chrome */}
-      <div className="flex items-center gap-1.5 border-b border-[#d4d4d4] bg-[#ececec] px-2 py-1.5">
+      <div className="@container flex items-center gap-1.5 border-b border-[#d4d4d4] bg-[#ececec] px-2 py-1.5">
         <div className="mr-1 flex gap-1.5">
           <span className="size-3 rounded-full bg-[#ff5f57]" />
           <span className="size-3 rounded-full bg-[#febc2e]" />
@@ -125,9 +128,23 @@ export function LivePreview({
             <span className="truncate font-medium text-slate-700">{mode === "web" ? activePage || "—" : "console"}</span>
           )}
         </div>
-        <span className="flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
-          <span className="size-1.5 animate-pulse rounded-full bg-emerald-500" /> LIVE
-        </span>
+        {onOpenTab ? (
+          <button
+            type="button"
+            onClick={onOpenTab}
+            title="Open your output in its own browser tab — it updates while you type"
+            aria-label="Open live server"
+            className="flex shrink-0 items-center gap-1.5 rounded-full bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white transition-colors hover:bg-emerald-500"
+          >
+            <span className="size-1.5 animate-pulse rounded-full bg-emerald-200" />
+            <span className="@max-sm:hidden">Live server</span>
+            <ExternalLink className="size-3" />
+          </button>
+        ) : (
+          <span className="flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+            <span className="size-1.5 animate-pulse rounded-full bg-emerald-500" /> LIVE
+          </span>
+        )}
       </div>
 
       <iframe

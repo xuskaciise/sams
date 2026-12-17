@@ -1121,7 +1121,8 @@ function Workspace({
           <span className="hidden lg:inline">{status === "SUBMITTED" ? "Next student" : "Switch student"}</span>
         </button>
 
-        {meta.run !== "none" && (
+        {/* Normally this button sits on the output's own bar. */}
+        {meta.run !== "none" && !showPreview && (
           <button
             type="button"
             onClick={openLiveServer}
@@ -1267,7 +1268,7 @@ function Workspace({
                   <Eye className="size-3.5" /> Output
                 </div>
                 <div className="min-h-0 flex-1">
-                <LivePreview files={previewFiles} mode={previewMode} />
+                <LivePreview files={previewFiles} mode={previewMode} onOpenTab={openLiveServer} />
                 </div>
               </div>
             </>
@@ -1332,7 +1333,8 @@ function Workspace({
 
       <WelcomeToast
         firstName={initial.studentName.trim().split(/\s+/)[0] || initial.studentName}
-        submittedBefore={initial.submittedBefore}
+        previous={initial.previousWork}
+        marksHidden={initial.marksHidden}
       />
 
       {pasteWarning !== null && (

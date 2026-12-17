@@ -10397,4 +10397,11 @@ New feature — CODING assessments with an in-browser VS Code-style editor
     now a small button on the output's own browser bar (the header one
     shows only while the output is hidden).
 
+  - Follow-up 19 — **refresh keeps the student in the editor**: the
+    student's ID (+ phone digits, device key) is kept in `sessionStorage`
+    per tab and task (`sams_code_student:<token>`); on load the page calls
+    `openMyWorkspace` again (all server checks re-run) and skips the welcome
+    card. Closing the tab, "Switch/Next student" and "Another student" on
+    the paste-lock screen clear it, so a shared computer stays safe.
+
 Update this section whenever a phase is completed.

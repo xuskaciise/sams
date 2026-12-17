@@ -130,6 +130,41 @@ function storeDeviceId(id: string | undefined) {
   }
 }
 
+// Who is signed in on THIS TAB, so a refresh goes straight back to the
+// editor. sessionStorage: gone when the tab closes, and cleared by "Switch
+// student" — the next student on the computer never lands in this work.
+interface Identity {
+  studentNo: string;
+  last4: string;
+  deviceId: string;
+}
+const sessionKey = (token: string) => `sams_code_student:${token}`;
+function readSession(token: string): string | null {
+  try {
+    return sessionStorage.getItem(sessionKey(token));
+  } catch {
+    return null;
+  }
+}
+function writeSession(token: string, id: Identity | null) {
+  try {
+    if (id) sessionStorage.setItem(sessionKey(token), JSON.stringify(id));
+    else sessionStorage.removeItem(sessionKey(token));
+  } catch {
+    // storage blocked — a refresh just asks for the ID again
+  }
+}
+function parseSession(raw: string): Identity | null {
+  try {
+    const v = JSON.parse(raw) as Partial<Identity>;
+    if (typeof v.studentNo !== "string" || !v.studentNo) return null;
+    return { studentNo: v.studentNo, last4: String(v.last4 ?? ""), deviceId: String(v.deviceId ?? "") };
+  } catch {
+    return null;
+  }
+}
+const noSubscribe = () => () => {};
+
 export function CodingWorkspaceClient({
   token,
   info,
@@ -137,15 +172,38 @@ export function CodingWorkspaceClient({
   token: string;
   info: CodingTaskPublicInfo;
 }) {
-  const [identity, setIdentity] = useState<{ studentNo: string; last4: string; deviceId: string } | null>(null);
+  const [identity, setIdentity] = useState<Identity | null>(null);
   const [workspace, setWorkspace] = useState<CodingWorkspace | null>(null);
+  const [restored, setRestored] = useState(false);
+  // Set when going back in after a refresh didn't work: show the ID screen.
+  const [restoreError, setRestoreError] = useState<string | null>(null);
+  const saved = useSyncExternalStore(noSubscribe, () => readSession(token), () => null);
 
   if (!workspace || !identity) {
+    const savedId = saved && restoreError === null ? parseSession(saved) : null;
+    if (savedId) {
+      return (
+        <Restoring
+          token={token}
+          identity={savedId}
+          onOpen={(id, ws) => {
+            writeSession(token, id);
+            setRestored(true);
+            setIdentity(id);
+            setWorkspace(ws);
+          }}
+          onFail={setRestoreError}
+        />
+      );
+    }
     return (
       <Gate
         token={token}
         info={info}
+        initialStudentNo={saved ? (parseSession(saved)?.studentNo ?? "") : ""}
+        initialError={restoreError}
         onOpen={(id, ws) => {
+          writeSession(token, id);
           setIdentity(id);
           setWorkspace(ws);
         }}
@@ -158,7 +216,47 @@ export function CodingWorkspaceClient({
       info={info}
       identity={identity}
       initial={workspace}
+      restored={restored}
     />
+  );
+}
+
+// After a refresh: re-opens the same student's work (the server checks the
+// ID again, exactly like typing it).
+function Restoring({
+  token,
+  identity,
+  onOpen,
+  onFail,
+}: {
+  token: string;
+  identity: Identity;
+  onOpen: (id: Identity, ws: CodingWorkspace) => void;
+  onFail: (message: string) => void;
+}) {
+  const started = useRef(false);
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    preloadMonaco();
+    openMyWorkspace({ token, ...identity, deviceId: identity.deviceId || readDeviceId() })
+      .then((res) => {
+        storeDeviceId(res.deviceId);
+        if (res.ok) return onOpen({ ...identity, deviceId: res.deviceId }, res.workspace);
+        onFail(
+          res.reason === "LOCKED"
+            ? `Too many tries. Try again in ${res.retryInMinutes ?? 15} minute(s).`
+            : (REASON_TEXT[res.reason] ?? "Something went wrong."),
+        );
+      })
+      .catch(() => onFail("Couldn't re-open your work. Check your connection and try again."));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per page load
+  }, []);
+  return (
+    <main className="flex min-h-dvh flex-col items-center justify-center gap-3 bg-[#1e1e1e] text-slate-400">
+      <Loader2 className="size-7 animate-spin text-sky-400" />
+      <p className="text-sm">Opening your work…</p>
+    </main>
   );
 }
 
@@ -167,19 +265,23 @@ export function CodingWorkspaceClient({
 function Gate({
   token,
   info,
+  initialStudentNo,
+  initialError,
   onOpen,
 }: {
   token: string;
   info: CodingTaskPublicInfo;
+  initialStudentNo: string;
+  initialError: string | null;
   onOpen: (
     id: { studentNo: string; last4: string; deviceId: string },
     ws: CodingWorkspace,
   ) => void;
 }) {
-  const [studentNo, setStudentNo] = useState("");
+  const [studentNo, setStudentNo] = useState(initialStudentNo);
   const [last4, setLast4] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(initialError);
   const deadlineMs = new Date(info.deadline).getTime();
   const [closed, setClosed] = useState(() => isPastDeadline(info.deadline));
 
@@ -402,11 +504,13 @@ function Workspace({
   info,
   identity,
   initial,
+  restored = false,
 }: {
   token: string;
   info: CodingTaskPublicInfo;
   identity: { studentNo: string; last4: string; deviceId: string };
   initial: CodingWorkspace;
+  restored?: boolean; // back after a refresh — no welcome card
 }) {
   const meta = LANGUAGE_META[initial.language];
   // filesRef is the live source of truth (Monaco writes into it on every
@@ -517,6 +621,7 @@ function Workspace({
       }
     }
     leaving.current = true;
+    writeSession(token, null);
     window.location.reload();
   }
 
@@ -1079,7 +1184,17 @@ function Workspace({
     </div>
   );
 
-  if (lockedOut) return <LockedOutScreen studentName={initial.studentName} />;
+  if (lockedOut)
+    return (
+      <LockedOutScreen
+        studentName={initial.studentName}
+        onSwitch={() => {
+          leaving.current = true;
+          writeSession(token, null);
+          window.location.reload();
+        }}
+      />
+    );
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-[#1e1e1e] text-[#cccccc] select-none">
@@ -1331,11 +1446,13 @@ function Workspace({
 
       {dragging && <div className="fixed inset-0 z-40 cursor-col-resize" />}
 
-      <WelcomeToast
-        firstName={initial.studentName.trim().split(/\s+/)[0] || initial.studentName}
-        previous={initial.previousWork}
-        marksHidden={initial.marksHidden}
-      />
+      {!restored && (
+        <WelcomeToast
+          firstName={initial.studentName.trim().split(/\s+/)[0] || initial.studentName}
+          previous={initial.previousWork}
+          marksHidden={initial.marksHidden}
+        />
+      )}
 
       {pasteWarning !== null && (
         <PasteWarningModal attempts={pasteWarning} onClose={() => setPasteWarning(null)} />
@@ -1529,7 +1646,7 @@ function PasteWarningModal({ attempts, onClose }: { attempts: number; onClose: (
 }
 
 // Shown instead of the editor once the workspace is locked for pasting.
-function LockedOutScreen({ studentName }: { studentName: string }) {
+function LockedOutScreen({ studentName, onSwitch }: { studentName: string; onSwitch: () => void }) {
   return (
     <main className="flex min-h-dvh items-center justify-center bg-white p-6 text-slate-900">
       <div className="sams-gate-in w-full max-w-md overflow-hidden rounded-3xl border border-red-100 bg-white text-center shadow-[0_30px_80px_-24px_rgba(220,38,38,0.35)]">
@@ -1545,6 +1662,9 @@ function LockedOutScreen({ studentName }: { studentName: string }) {
           </p>
           <Button variant="outline" onClick={() => window.location.reload()} className="mt-2 h-11 w-full rounded-xl">
             Check again
+          </Button>
+          <Button variant="ghost" onClick={onSwitch} className="h-10 w-full rounded-xl text-slate-500">
+            <UserRound className="size-4" /> Another student
           </Button>
         </div>
       </div>

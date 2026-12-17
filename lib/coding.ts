@@ -445,7 +445,11 @@ export function buildConsolePreview(files: CodingFile[]): string {
 // (a link / its own tab, not inside the live preview): no parent-window
 // bridge, local CSS/JS inlined like the preview, and for console tasks
 // the console output is printed on the page itself.
-export function buildStandaloneOutput(files: CodingFile[], language: CodingLanguageValue): string {
+export function buildStandaloneOutput(
+  files: CodingFile[],
+  language: CodingLanguageValue,
+  title = "Expected output"
+): string {
   if (LANGUAGE_META[language].run === "console") {
     const js = files
       .filter((f) => f.name.endsWith(".js"))
@@ -453,7 +457,7 @@ export function buildStandaloneOutput(files: CodingFile[], language: CodingLangu
     const scripts = js
       .map((f) => `<script>\n${f.content.replace(/<\/script/gi, "<\\/script")}\n</script>`)
       .join("\n");
-    return `<!doctype html><html><head><meta charset="utf-8"><title>Expected output</title>
+    return `<!doctype html><html><head><meta charset="utf-8"><title>${title}</title>
 <style>body{margin:0;background:#1e1e1e;color:#d4d4d4;font:14px/1.5 Menlo,Consolas,monospace}h1{font:600 13px sans-serif;color:#9ca3af;margin:0;padding:12px 16px;border-bottom:1px solid #333}pre{margin:0;padding:12px 16px;white-space:pre-wrap}.error{color:#f87171}.warn{color:#fbbf24}</style>
 <script>(function(){function out(cls,args){var el=document.getElementById('out');if(!el)return;var line=document.createElement('div');if(cls)line.className=cls;
 line.textContent=Array.from(args).map(function(a){if(a instanceof Error)return a.message;if(typeof a==='object'){try{return JSON.stringify(a)}catch(e){return String(a)}}return String(a)}).join(' ');el.appendChild(line)}
@@ -475,6 +479,12 @@ window.addEventListener('error',function(e){out('error',[e.message])});})();</sc
     }
   }
   return inlineImageRefs(doc, files);
+}
+
+// The page's own <title> (for the live-server browser tab), "" when none.
+export function pageTitle(html: string): string {
+  const m = html.match(/<title[^>]*>([^<]*)<\/title>/i);
+  return m ? m[1].replace(/\s+/g, " ").trim().slice(0, 120) : "";
 }
 
 export function isPastDeadline(deadline: Date | string, now: Date = new Date()): boolean {

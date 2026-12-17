@@ -10369,4 +10369,21 @@ New feature — CODING assessments with an in-browser VS Code-style editor
     the per-task "also ask last 4 phone digits" switch is the only guard
     left. Paste blocking / paste lock are unchanged.
 
+  - Follow-up 17 — **Open live server + shared computers**: header button
+    "Open live server" opens the student's output in its own tab,
+    `/code/[token]/live` (static page, no data). It reads the files from
+    the editor tab via `window.opener.__samsLiveServer`
+    (`components/coding/live-server.ts`, polled every 400ms), so it updates
+    while typing with no server round trip; project links use the URL hash
+    (Back works); same sandboxed iframe as the in-editor preview. Needs the
+    opener, so never add `noopener` to that `window.open`.
+    **Switch student / Next student** button: saves, then a FULL reload
+    back to the ID screen (Monaco models are keyed by file path, so an
+    in-page switch would show the previous student's code).
+    `CodingSubmissionDevice` is now unique per (submission, device) instead
+    of (task, device) — migration `20261217000000_coding_shared_devices` —
+    so the 2nd student on a computer is recorded and shows LIVE too.
+    Per-IP budgets raised for labs sharing one IP: opens 60 → 400, saves
+    2000 → 10000 per 15 min (wrong-ID limits unchanged).
+
 Update this section whenever a phase is completed.

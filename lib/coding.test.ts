@@ -3,6 +3,7 @@ import {
   LANGUAGE_META,
   buildConsolePreview,
   buildStandaloneOutput,
+  pageTitle,
   buildFileTree,
   folderNameError,
   inlineImageRefs,
@@ -183,6 +184,18 @@ describe("buildStandaloneOutput (example output in its own tab)", () => {
     expect(html).toContain("<style>\np{color:red}\n</style>");
     expect(html).toContain("<\\/script>");
     expect(html).not.toContain("__samsConsole");
+  });
+});
+
+describe("live server tab", () => {
+  it("takes the tab title from the student's page", () => {
+    expect(pageTitle("<head><title> My\n page </title></head>")).toBe("My page");
+    expect(pageTitle("<h1>no title</h1>")).toBe("");
+  });
+  it("console tasks use the given title", () => {
+    expect(buildStandaloneOutput([{ name: "main.js", content: "1" }], "JAVASCRIPT", "Live server")).toContain(
+      "<title>Live server</title>"
+    );
   });
 });
 

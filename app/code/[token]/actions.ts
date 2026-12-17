@@ -25,8 +25,10 @@ import {
 const WINDOW = 15 * 60 * 1000;
 const perStudent = createAttemptLimiter(5, WINDOW);
 const perIp = createAttemptLimiter(40, WINDOW);
-const perIpOpens = createAttemptLimiter(60, WINDOW);
-const perIpSaves = createAttemptLimiter(2000, WINDOW);
+// A whole lab shares one campus IP and students take turns on computers, so
+// this is generous; guessing IDs is stopped by perIp (wrong tries only).
+const perIpOpens = createAttemptLimiter(400, WINDOW);
+const perIpSaves = createAttemptLimiter(10_000, WINDOW);
 
 const identitySchema = z.object({
   token: z.string().min(8).max(64),
@@ -37,9 +39,9 @@ const identitySchema = z.object({
   deviceId: z.string().max(100).optional(),
 });
 
-// Device lock: one student ID per computer and one computer per student ID,
-// per coding task. The key lives in an httpOnly cookie AND the browser's
-// localStorage, so clearing one of them alone doesn't unlock anything.
+// Device key: only tells the lecturer which computers a student used (and
+// when they were last seen) — it never blocks anyone. Kept in an httpOnly
+// cookie AND the browser's localStorage.
 const DEVICE_COOKIE = "sams_code_device";
 
 async function deviceKey(clientId: string | undefined, createIfMissing: boolean): Promise<string | null> {

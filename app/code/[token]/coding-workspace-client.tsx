@@ -25,17 +25,20 @@ import {
   Files,
   Loader2,
   Lock,
+  MonitorPlay,
   Terminal,
   PanelRightClose,
   PanelRightOpen,
   Send,
   ShieldAlert,
+  UserRound,
   X,
 } from "lucide-react";
 import { toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
 import { CodeEditor, preloadMonaco } from "@/components/coding/code-editor";
 import { LivePreview } from "@/components/coding/live-preview";
+import "@/components/coding/live-server";
 import { FileIcon } from "@/components/coding/file-icon";
 import { FileExplorer } from "@/components/coding/file-explorer";
 import { ImageViewer } from "@/components/coding/image-viewer";
@@ -476,6 +479,46 @@ function Workspace({
   const snapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inFlight = useRef(false);
   const queued = useRef(false);
+  const lastSaveFailed = useRef(false);
+  const leaving = useRef(false);
+  const [switching, setSwitching] = useState(false);
+
+  // Let the "Open live server" tab read the current files.
+  useEffect(() => {
+    window.__samsLiveServer = { files, language: initial.language };
+  }, [files, initial.language]);
+  useEffect(() => () => void delete window.__samsLiveServer, []);
+
+  function openLiveServer() {
+    // Include what was typed in the last moment before the click.
+    window.__samsLiveServer = { files: filesRef.current, language: initial.language };
+    // A fixed name: clicking again brings the same tab back.
+    const tab = window.open(`/code/${token}/live`, `sams-live-${token}`);
+    if (tab) tab.focus();
+    else toast.error("Your browser blocked the new tab — allow pop-ups for this site and try again.");
+  }
+
+  // Same computer, next student: save this student's work, then back to the
+  // ID screen. A full reload, so nothing of this student stays in the page.
+  async function switchStudent() {
+    if (switching) return;
+    const done = status === "SUBMITTED" || isLocked;
+    if (!done && !window.confirm("Save this work and let another student enter their ID?")) return;
+    setSwitching(true);
+    if (!done) {
+      while (inFlight.current) await new Promise((r) => setTimeout(r, 100));
+      await flushRef.current();
+      if (
+        lastSaveFailed.current &&
+        !window.confirm("Your last changes could NOT be saved. Leave anyway and lose them?")
+      ) {
+        setSwitching(false);
+        return;
+      }
+    }
+    leaving.current = true;
+    window.location.reload();
+  }
 
   function handleSaveError(res: Extract<SaveResult, { ok: false }>) {
     setSaveState("error");
@@ -509,6 +552,7 @@ function Workspace({
       return;
     }
     inFlight.current = true;
+    lastSaveFailed.current = true; // until the server says otherwise
     setSaveState("saving");
     const payload = payloadFiles();
     try {
@@ -522,6 +566,7 @@ function Workspace({
         cursorLine: cursorLineRef.current,
       });
       if (res.ok) {
+        lastSaveFailed.current = false;
         payload.newImages.forEach((n) => persistedImages.current.add(n));
         setLastSavedAt(res.savedAt);
         setSaveState(queued.current ? "dirty" : "saved");
@@ -607,6 +652,7 @@ function Workspace({
       }
     }
     function onUnload(e: BeforeUnloadEvent) {
+      if (leaving.current) return;
       if (saveState === "dirty" || saveState === "saving") e.preventDefault();
     }
     window.addEventListener("keydown", onKey);
@@ -1057,6 +1103,36 @@ function Workspace({
           submitted={status === "SUBMITTED"}
           title={`Deadline: ${formatDeadline(initial.deadline)}`}
         />
+
+        <button
+          type="button"
+          onClick={() => void switchStudent()}
+          disabled={switching}
+          className={cn(
+            "flex shrink-0 items-center gap-1.5 rounded-md p-1.5 text-xs font-medium disabled:opacity-60 lg:px-2.5",
+            status === "SUBMITTED"
+              ? "bg-sky-600 px-2.5 text-white hover:bg-sky-500"
+              : "text-slate-300 hover:bg-white/10",
+          )}
+          title="Let another student use this computer with their own ID"
+          aria-label={status === "SUBMITTED" ? "Next student" : "Switch student"}
+        >
+          {switching ? <Loader2 className="size-4 animate-spin" /> : <UserRound className="size-4" />}
+          <span className="hidden lg:inline">{status === "SUBMITTED" ? "Next student" : "Switch student"}</span>
+        </button>
+
+        {meta.run !== "none" && (
+          <button
+            type="button"
+            onClick={openLiveServer}
+            className="flex shrink-0 items-center gap-1.5 rounded-md border border-sky-400/40 bg-sky-500/15 p-1.5 text-xs font-semibold text-sky-300 hover:bg-sky-500/25 hover:text-sky-200 md:px-2.5"
+            title="Open your output in its own browser tab — it updates while you type"
+            aria-label="Open live server"
+          >
+            <MonitorPlay className="size-4" />
+            <span className="hidden md:inline">Open live server</span>
+          </button>
+        )}
 
         {meta.run !== "none" && (
           <button

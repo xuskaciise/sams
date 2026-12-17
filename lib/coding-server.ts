@@ -68,13 +68,11 @@ export async function bindCodingDevice(
   }
 
   const known = await prisma.codingSubmissionDevice.findUnique({
-    where: { codingTaskId_deviceHash: { codingTaskId: task.id, deviceHash: hash } },
-    select: { id: true, submissionId: true },
+    where: { submissionId_deviceHash: { submissionId: own.id, deviceHash: hash } },
+    select: { id: true },
   });
   if (known) {
-    if (known.submissionId === own.id) {
-      await prisma.codingSubmissionDevice.update({ where: { id: known.id }, data: { lastSeenAt: new Date() } });
-    }
+    await prisma.codingSubmissionDevice.update({ where: { id: known.id }, data: { lastSeenAt: new Date() } });
     return;
   }
   try {

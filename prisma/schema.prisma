@@ -1178,8 +1178,8 @@ model CodingSubmissionDevice {
 
   submission CodingSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
 
-  @@unique([codingTaskId, deviceHash])
-  @@index([submissionId])
+  // Several students may share one computer (one row each).
+  @@unique([submissionId, deviceHash])
   @@map("coding_submission_devices")
 }
 

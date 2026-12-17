@@ -88,10 +88,10 @@ describe("public coding actions", () => {
     vi.mocked(prisma.studentCourseEnrollment.findFirst).mockResolvedValue({ id: "enr-1" } as never);
     // By default the computer with MY_DEVICE belongs to this student (enr-1).
     vi.mocked(prisma.codingSubmissionDevice.findUnique).mockImplementation((async (args: {
-      where: { codingTaskId_deviceHash: { deviceHash: string } };
+      where: { submissionId_deviceHash: { deviceHash: string } };
     }) =>
-      args.where.codingTaskId_deviceHash.deviceHash === deviceHash(MY_DEVICE)
-        ? { id: "dev-1", submissionId: "sub-1" }
+      args.where.submissionId_deviceHash.deviceHash === deviceHash(MY_DEVICE)
+        ? { id: "dev-1" }
         : null) as never);
   });
 
@@ -179,14 +179,20 @@ describe("public coding actions", () => {
       expect(prisma.codingSubmission.update).not.toHaveBeenCalled();
     });
 
-    it("lets a device another student already used open this student's work too", async () => {
-      vi.mocked(prisma.codingSubmissionDevice.findUnique).mockResolvedValue({ id: "dev-x", submissionId: "someone-else" } as never);
+    it("lets a second student use the same computer, recorded for them as well", async () => {
+      // looked up per workspace, so another student's row is never seen
+      vi.mocked(prisma.codingSubmissionDevice.findUnique).mockResolvedValue(null);
       vi.mocked(prisma.codingSubmission.findUnique).mockResolvedValue(submission() as never);
       const res = await openMyWorkspace({ token: "tok12345", studentNo: "CMS001", deviceId: OTHER_DEVICE });
       expect(res.ok).toBe(true);
-      // the shared device stays recorded for the first student only
-      expect(prisma.codingSubmissionDevice.create).not.toHaveBeenCalled();
-      expect(prisma.codingSubmissionDevice.update).not.toHaveBeenCalled();
+      expect(prisma.codingSubmissionDevice.findUnique).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { submissionId_deviceHash: { submissionId: "sub-1", deviceHash: deviceHash(OTHER_DEVICE) } },
+        })
+      );
+      expect(prisma.codingSubmissionDevice.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({ submissionId: "sub-1", deviceHash: deviceHash(OTHER_DEVICE) }),
+      });
     });
 
     it("returns one generic NO_MATCH for a student not in the class", async () => {

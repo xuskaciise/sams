@@ -13,6 +13,8 @@ vi.mock("@/lib/db", () => ({
     studentCourseEnrollment: { findMany: vi.fn() },
     assessment: { findMany: vi.fn() },
     studentGroup: { findMany: vi.fn() },
+    assessmentResult: { findMany: vi.fn() },
+    codingSubmission: { findMany: vi.fn() },
   },
 }));
 
@@ -56,6 +58,8 @@ describe("a DEAN+LECTURER multi-role user", () => {
     vi.mocked(prisma.studentCourseEnrollment.findMany).mockResolvedValue([]);
     vi.mocked(prisma.assessment.findMany).mockResolvedValue([]);
     vi.mocked(prisma.studentGroup.findMany).mockResolvedValue([]);
+    vi.mocked(prisma.assessmentResult.findMany).mockResolvedValue([]);
+    vi.mocked(prisma.codingSubmission.findMany).mockResolvedValue([]);
 
     await getClassResultReport(MULTI_ROLE_USER, "assign-1");
 
@@ -85,6 +89,8 @@ describe("a DEAN+LECTURER multi-role user", () => {
     vi.mocked(prisma.studentCourseEnrollment.findMany).mockResolvedValue([]);
     vi.mocked(prisma.assessment.findMany).mockResolvedValue([]);
     vi.mocked(prisma.studentGroup.findMany).mockResolvedValue([]);
+    vi.mocked(prisma.assessmentResult.findMany).mockResolvedValue([]);
+    vi.mocked(prisma.codingSubmission.findMany).mockResolvedValue([]);
 
     const departmentIds = await getDeanDepartmentIds(MULTI_ROLE_USER);
     expect(departmentIds).toEqual([]); // dean side: sees nothing yet

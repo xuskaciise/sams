@@ -514,7 +514,7 @@ function CourseGroupCard({
             title="Reports"
             aria-label="Reports"
             nativeButton={false}
-            render={<Link href="/lecturer/reports" />}
+            render={<Link href={`/lecturer/reports?course=${encodeURIComponent(g.key)}`} />}
           >
             <BarChart3 className="size-4" />
           </Button>

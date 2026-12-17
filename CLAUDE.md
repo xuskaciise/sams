@@ -10416,4 +10416,29 @@ New feature — CODING assessments with an in-browser VS Code-style editor
     a hint is shown, no try is counted. `CodeEditor`'s prop is now
     `ownClipboardOnly`. Right-click menu and middle-click paste stay off.
 
+Redesign — lecturer "My Reports" (`/lecturer/reports`, branch
+  `feature/lecturer-reports-pro`): one report per COURSE + semester
+  (`?course=<courseId>|<semesterId>`, default = first active-semester
+  course) covering all that lecturer's classes for it, instead of one
+  class at a time. `page.tsx` self-gates on `reports.view.own` and loads
+  every class through the unchanged-in-scope `getClassResultReport`; all
+  filtering is client-side in the pure, tested `report-logic.ts`
+  (`actions.ts` is gone).
+  - **Who submitted**: `StudentResultRow.work` says whether a result row /
+    coding submission exists. An unpublished mark is shown only as "Draft"
+    — its VALUE is never sent, so "published marks only" still holds.
+    Submitted = coding work SUBMITTED, or any mark entered. Not submitted =
+    no mark, coding only started, or ABSENT. EXEMPT counts in neither. A
+    normal assessment nobody in the class has been marked on is "Not
+    marked yet", never "missing". "Count a 0 as not submitted" is an
+    opt-in filter. NORMAL assessments have no real hand-in record, so for
+    them "submitted" means "has a mark".
+  - The same assignment in several classes is one column (same part, title,
+    maximum and kind). Assignment cards show submitted / not; clicking one
+    opens the "Who submitted" view (two lists, Copy list). Filters: class,
+    assignment, submission, part, score, group, search; sortable headers.
+  - Export (`report-export.ts`, browser-side exceljs / jsPDF): branded
+    with the SIU logo, always exactly what the filters show. Excel =
+    Results + Not submitted + Submitted sheets; PDF follows the open view.
+
 Update this section whenever a phase is completed.

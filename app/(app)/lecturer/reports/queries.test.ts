@@ -6,6 +6,8 @@ vi.mock("@/lib/db", () => ({
     studentCourseEnrollment: { findMany: vi.fn() },
     assessment: { findMany: vi.fn() },
     studentGroup: { findMany: vi.fn() },
+    assessmentResult: { findMany: vi.fn() },
+    codingSubmission: { findMany: vi.fn() },
   },
 }));
 
@@ -41,6 +43,8 @@ describe("getClassResultReport", () => {
     );
     vi.mocked(prisma.assessment.findMany).mockResolvedValue([]);
     vi.mocked(prisma.studentGroup.findMany).mockResolvedValue([]);
+    vi.mocked(prisma.assessmentResult.findMany).mockResolvedValue([]);
+    vi.mocked(prisma.codingSubmission.findMany).mockResolvedValue([]);
     vi.mocked(getCarriedOverMarks).mockResolvedValue({});
   });
 
@@ -195,5 +199,49 @@ describe("getClassResultReport", () => {
     expect(alice).toMatchObject({ groupId: "group-1", groupName: "Group A" });
     expect(bob).toMatchObject({ groupId: null, groupName: null });
     expect(report?.groups).toEqual([{ id: "group-1", name: "Group A" }]);
+  });
+
+  it("says who handed in work, without ever exposing an unpublished mark", async () => {
+    vi.mocked(prisma.lecturerCourseAssignment.findFirst).mockResolvedValue(assignment as never);
+    vi.mocked(prisma.assessment.findMany).mockResolvedValue([
+      {
+        id: "a1",
+        title: "Coding 1",
+        status: "DRAFT",
+        kind: "CODING",
+        maximumMarks: 10,
+        examPhase: "MIDTERM",
+        assessmentType: { name: "Assignment" },
+        codingTask: { deadline: new Date("2026-12-20T00:00:00Z") },
+        results: [],
+      },
+    ] as never);
+    vi.mocked(prisma.assessmentResult.findMany).mockResolvedValue([
+      { assessmentId: "a1", enrollmentId: "enr-1", attendanceStatus: "PRESENT", mark: 7.25 },
+    ] as never);
+    vi.mocked(prisma.codingSubmission.findMany).mockResolvedValue([
+      {
+        enrollmentId: "enr-1",
+        status: "SUBMITTED",
+        submittedAt: new Date("2026-12-10T08:00:00Z"),
+        codingTask: { assessmentId: "a1" },
+      },
+    ] as never);
+
+    const report = await getClassResultReport("user-1", "assign-1");
+    const [alice, bob] = report!.students;
+
+    expect(alice.work["a1"]).toEqual({
+      recorded: "DRAFT",
+      attendanceStatus: "PRESENT",
+      hasMark: true,
+      isZero: false,
+      coding: "SUBMITTED",
+      submittedAt: "2026-12-10T08:00:00.000Z",
+    });
+    expect(alice.marks["a1"]).toBeNull();
+    expect(JSON.stringify(report)).not.toContain("7.25");
+    expect(bob.work["a1"]).toMatchObject({ recorded: null, hasMark: false, coding: null });
+    expect(report!.assessments[0]).toMatchObject({ kind: "CODING", deadline: "2026-12-20T00:00:00.000Z" });
   });
 });

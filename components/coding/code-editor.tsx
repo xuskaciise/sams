@@ -6,6 +6,7 @@ import { Loader2 } from "lucide-react";
 import { emmetCSS, emmetHTML } from "emmet-monaco-es";
 import { closingTagFor, monacoLanguageFor } from "@/lib/coding";
 import { createOwnClipboard, type OwnClip } from "@/lib/coding-clipboard";
+import { createPaceTracker, isOutsideBurst, squash } from "@/lib/coding-integrity";
 
 // Monaco is served from our own server (public/monaco, copied there by
 // scripts/copy-monaco.mjs) — far faster than the public CDN on campus.
@@ -25,6 +26,15 @@ function registerEmmet(monaco: Parameters<OnMount>[1]) {
 const ownClipboard = createOwnClipboard(Math.random().toString(36).slice(2, 10) || "x");
 
 type EditorInstance = Parameters<OnMount>[0];
+type ContentChange = Parameters<Parameters<EditorInstance["onDidChangeModelContent"]>[0]>[0];
+
+// Edits the editor itself makes for the student: accepting a suggestion and
+// Emmet / snippets.
+function isEditorHelp(e: ContentChange): boolean {
+  // In the event, but not in Monaco's public types.
+  const reasons = (e as { detailedReasons?: { metadata?: { source?: string } }[] }).detailedReasons ?? [];
+  return reasons.length > 0 && reasons.every((r) => r.metadata?.source === "suggest" || r.metadata?.source === "snippet");
+}
 
 // What Ctrl+C would copy: the selection(s), or the whole line(s) when
 // nothing is selected — same as VS Code.
@@ -70,6 +80,9 @@ export function preloadMonaco() {
 // website, another program, text dragged in — is stopped (caught in the
 // CAPTURE phase on the wrapper, before Monaco sees it) and reported through
 // onBlocked so the page can warn and count it. See lib/coding-clipboard.ts.
+// Code that gets in WITHOUT a paste event (a phone keyboard's clipboard, an
+// auto-typing tool, a script) is recognised by its pace and taken out again —
+// see lib/coding-integrity.ts.
 export function CodeEditor({
   path,
   value,
@@ -77,6 +90,7 @@ export function CodeEditor({
   readOnly = false,
   ownClipboardOnly = false,
   onBlocked,
+  onAssisted,
   onCursor,
   live = false,
   highlightLine = null,
@@ -87,6 +101,9 @@ export function CodeEditor({
   readOnly?: boolean;
   ownClipboardOnly?: boolean;
   onBlocked?: (kind: "paste" | "drop" | "stale") => void;
+  // Characters that came from the editor's own help (suggestions, Emmet,
+  // undo, the student's own copied code) rather than from typing.
+  onAssisted?: (chars: number) => void;
   onCursor?: (line: number, column: number) => void;
   // Read-only live view (lecturer watching a student): keep the model in
   // step with `value` as it changes, without jumping the scroll position.
@@ -129,7 +146,9 @@ export function CodeEditor({
   const pastingOwn = useRef(false);
   const onBlockedRef = useRef(onBlocked);
   const onCursorRef = useRef(onCursor);
+  const onAssistedRef = useRef(onAssisted);
   useEffect(() => {
+    onAssistedRef.current = onAssisted;
     onBlockedRef.current = onBlocked;
     onCursorRef.current = onCursor;
   });
@@ -239,15 +258,76 @@ export function CodeEditor({
 
     if (!ownClipboardOnly) return;
 
-    // Last line of defence: if an outside paste still gets in by any route (the
-    // editor's own Paste command, F1 command palette, …) remove the pasted
-    // text immediately and report it.
-    editor.onDidPaste((e) => {
-      if (pastingOwn.current) return;
+    // Last line of defence, for code that gets in by any other route. `good`
+    // is the file as the student really wrote it; anything that appears too
+    // fast to be typed puts it back.
+    let good = editor.getModel()?.getValue() ?? "";
+    let runStart = good; // the file when the current run of keys began
+    let restoring = false;
+    let burst = "";
+    let tooFast = false;
+    let check: ReturnType<typeof setTimeout> | null = null;
+    const pace = createPaceTracker();
+
+    const restore = (value: string) => {
       const model = editor.getModel();
-      if (!model || e.range.isEmpty()) return;
-      editor.executeEdits("block-paste", [{ range: e.range, text: "" }]);
+      const view = editor.saveViewState();
+      editor.trigger("guard", "hideSuggestWidget", null);
+      restoring = true;
+      // setValue also clears the undo history, so Ctrl+Z can't bring it back.
+      model?.setValue(value);
+      restoring = false;
+      if (view) editor.restoreViewState(view);
+      good = runStart = value;
+      pace.reset();
       onBlockedRef.current?.("paste");
+    };
+    const settle = () => {
+      if (check) clearTimeout(check);
+      check = null;
+      const now = editor.getModel()?.getValue() ?? "";
+      const text = burst;
+      const typedByTool = tooFast;
+      burst = "";
+      tooFast = false;
+      if (isOutsideBurst(text, good, now)) restore(good);
+      else if (typedByTool) restore(runStart);
+      else good = now;
+    };
+    editor.onDidChangeModel(() => {
+      if (check) clearTimeout(check);
+      check = null;
+      burst = "";
+      tooFast = false;
+      good = runStart = editor.getModel()?.getValue() ?? "";
+      pace.reset();
+    });
+    editor.onDidChangeModelContent((e) => {
+      if (restoring) return;
+      // The same text at several cursors, or Replace all, counts once.
+      const text = [...new Set(e.changes.map((c) => c.text))].join("");
+      if (pastingOwn.current || e.isUndoing || e.isRedoing || isEditorHelp(e)) {
+        onAssistedRef.current?.(squash(text).length);
+        if (!check) good = editor.getModel()?.getValue() ?? "";
+        return;
+      }
+      burst += text;
+      if (e.changes.length === 1 && text) {
+        const key = pace.key(text, performance.now());
+        if (key.newRun) runStart = good;
+        tooFast ||= key.tooFast;
+      }
+      // Judge it a moment later: text poured in arrives as many tiny edits in
+      // the same instant.
+      check ??= setTimeout(settle, 80);
+    });
+    // The editor's own Paste command (no clipboard event to catch).
+    editor.onDidPaste((e) => {
+      if (pastingOwn.current || e.range.isEmpty()) return;
+      if (check) clearTimeout(check);
+      check = null;
+      burst = "";
+      restore(good);
     });
     // No command palette (it exposes Paste and other clipboard commands).
     editor.addCommand(monaco.KeyCode.F1, () => {});

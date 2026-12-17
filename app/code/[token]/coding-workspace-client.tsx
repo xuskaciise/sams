@@ -647,6 +647,22 @@ function Workspace({
   // Saves the current files. Kept in a ref so timers/effects always call
   // the latest version (it re-runs itself when a change came in mid-save).
   const flushRef = useRef<() => Promise<void>>(async () => {});
+  // What the lecturer's warnings need to know since the last save: characters
+  // from the editor's own help, and time spent outside the editor.
+  const assisted = useRef(0);
+  const away = useRef({ count: 0, seconds: 0 });
+  function takeActivity() {
+    const sent = { assisted: assisted.current, awayCount: away.current.count, awaySeconds: away.current.seconds };
+    return {
+      sent,
+      done() {
+        assisted.current -= sent.assisted;
+        away.current.count -= sent.awayCount;
+        away.current.seconds -= sent.awaySeconds;
+      },
+    };
+  }
+
   async function flush() {
     if (timer.current) {
       clearTimeout(timer.current);
@@ -660,8 +676,10 @@ function Workspace({
     lastSaveFailed.current = true; // until the server says otherwise
     setSaveState("saving");
     const payload = payloadFiles();
+    const activity = takeActivity();
     try {
       const res = await saveMyWork({
+        ...activity.sent,
         token,
         studentNo: identity.studentNo,
         last4: identity.last4,
@@ -672,6 +690,7 @@ function Workspace({
       });
       if (res.ok) {
         lastSaveFailed.current = false;
+        activity.done();
         payload.newImages.forEach((n) => persistedImages.current.add(n));
         setLastSavedAt(res.savedAt);
         setSaveState(queued.current ? "dirty" : "saved");
@@ -732,6 +751,47 @@ function Workspace({
       })
       .catch(() => {});
   }, 60_000);
+
+  // Time spent in another tab, window or app. The student's own live-server
+  // tab and the "choose an image" window don't count.
+  useEffect(() => {
+    if (isLocked) return;
+    let since: number | null = null;
+    let choosingFile = false;
+    const leave = () => {
+      if (since !== null) return;
+      since = Date.now();
+      window.__samsLiveMs = 0;
+    };
+    const back = () => {
+      if (since === null || document.hidden) return;
+      const seconds = Math.round((Date.now() - since - (window.__samsLiveMs ?? 0)) / 1000);
+      since = null;
+      const wasFile = choosingFile;
+      choosingFile = false;
+      if (wasFile || seconds < 3) return;
+      away.current.count++;
+      away.current.seconds += seconds;
+      toast.warning("You left the editor. Your lecturer can see how often and for how long.");
+      void flushRef.current();
+    };
+    const onVisibility = () => (document.hidden ? leave() : back());
+    // Clicking into the preview also blurs the page, but it still has focus.
+    const onBlur = () => setTimeout(() => !document.hasFocus() && leave(), 0);
+    const onClick = (e: MouseEvent) => {
+      if (e.target instanceof HTMLInputElement && e.target.type === "file") choosingFile = true;
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("blur", onBlur);
+    window.addEventListener("focus", back);
+    document.addEventListener("click", onClick, true);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("blur", onBlur);
+      window.removeEventListener("focus", back);
+      document.removeEventListener("click", onClick, true);
+    };
+  }, [isLocked]);
 
   function scheduleSave() {
     setSaveState("dirty");
@@ -966,8 +1026,10 @@ function Workspace({
   async function doSubmit() {
     setSubmitting(true);
     const payload = payloadFiles();
+    const activity = takeActivity();
     try {
       const res = await submitMyWork({
+        ...activity.sent,
         token,
         studentNo: identity.studentNo,
         last4: identity.last4,
@@ -977,6 +1039,7 @@ function Workspace({
         cursorLine: cursorLineRef.current,
       });
       if (res.ok) {
+        activity.done();
         setLastSavedAt(res.savedAt);
         setSaveState("saved");
         setStatus("SUBMITTED");
@@ -1165,6 +1228,9 @@ function Workspace({
             readOnly={isLocked}
             ownClipboardOnly
             onBlocked={onBlocked}
+            onAssisted={(n) => {
+              assisted.current += n;
+            }}
             onCursor={(line, col) => {
               cursorStore.set(line, col);
               cursorLineRef.current = line;
@@ -1619,7 +1685,8 @@ function PasteWarningModal({ attempts, onClose }: { attempts: number; onClose: (
           <div>
             <h2 className="text-xl font-bold text-white">{last ? "Last warning!" : "Pasting from outside is not allowed"}</h2>
             <p className="mt-2 text-sm leading-relaxed text-slate-400">
-              You can only paste code you copied here, inside your editor. This was outside paste try{" "}
+              Code that wasn&apos;t typed here was removed. You can only paste code you copied inside this editor — pasting
+              from your keyboard&apos;s clipboard or using an auto-typing tool counts too. This was try{" "}
               <span className="font-semibold text-white">
                 {attempts} of {PASTE_LOCK_LIMIT}
               </span>

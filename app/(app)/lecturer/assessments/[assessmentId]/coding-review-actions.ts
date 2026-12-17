@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { requirePermission, requireAssessmentOwner } from "@/lib/auth";
 import { isFolderEntry, isPastDeadline, readFiles, withAssets, type CodingFile, type CodingLanguageValue } from "@/lib/coding";
+import { workWarnings, type WorkWarning } from "@/lib/coding-integrity";
 import { taskAssetsFor } from "@/lib/coding-server";
 
 export interface CodingReview {
@@ -16,6 +17,8 @@ export interface CodingReview {
   status: "NOT_STARTED" | "IN_PROGRESS" | "SUBMITTED";
   files: CodingFile[];
   pasteAttempts: number;
+  // Signs the student may not have written this themselves.
+  warnings: WorkWarning[];
   // Locked after PASTE_LOCK_LIMIT paste tries, until the lecturer unlocks.
   lockedOut: boolean;
   // Live view: the student's open file + cursor line, and when one of their
@@ -64,15 +67,39 @@ export async function getCodingReview(assessmentId: string, enrollmentId: string
     prisma.codingSubmission.findUnique({
       where: { codingTaskId_enrollmentId: { codingTaskId: task.id, enrollmentId } },
       include: {
-        _count: { select: { devices: true } },
-        devices: { select: { lastSeenAt: true }, orderBy: { lastSeenAt: "desc" }, take: 1 },
+        devices: { select: { lastSeenAt: true, deviceHash: true }, orderBy: { lastSeenAt: "desc" } },
       },
     }),
     prisma.assessmentResult.findUnique({
       where: { assessmentId_enrollmentId: { assessmentId, enrollmentId } },
     }),
   ]);
+  const sharing = submission?.devices.length
+    ? await prisma.codingSubmissionDevice.findMany({
+        where: {
+          codingTaskId: task.id,
+          submissionId: { not: submission.id },
+          deviceHash: { in: submission.devices.map((d) => d.deviceHash) },
+        },
+        select: { submission: { select: { enrollment: { select: { student: { select: { fullName: true } } } } } } },
+      })
+    : [];
   return {
+    warnings: submission
+      ? workWarnings({
+          files: readFiles(submission.files),
+          language: task.language,
+          startedAt: submission.startedAt,
+          endedAt: submission.submittedAt ?? submission.lastSavedAt,
+          pasteAttempts: submission.pasteAttempts,
+          lockedOut: !!submission.lockedAt,
+          fastChars: submission.fastChars,
+          awayCount: submission.awayCount,
+          awaySeconds: submission.awaySeconds,
+          deviceCount: submission.devices.length,
+          sharedWith: [...new Set(sharing.map((d) => d.submission.enrollment.student.fullName))],
+        })
+      : [],
     studentName: enrollment.student.fullName,
     studentNo: enrollment.student.studentNo,
     language: task.language,

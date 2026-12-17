@@ -13,7 +13,6 @@ import {
   Maximize2,
   Minimize2,
   RotateCcw,
-  ShieldAlert,
   X,
 } from "lucide-react";
 import { useVisibleInterval } from "@/lib/use-visible-interval";
@@ -21,6 +20,7 @@ import { toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
 import { CodeEditor } from "@/components/coding/code-editor";
 import { LivePreview } from "@/components/coding/live-preview";
+import { WarningList } from "@/components/coding/work-warnings";
 import { FileIcon } from "@/components/coding/file-icon";
 import { ImageViewer } from "@/components/coding/image-viewer";
 import { LANGUAGE_META } from "@/lib/coding";
@@ -240,14 +240,6 @@ export function CodingReviewDialog({
             {data.status === "SUBMITTED" ? `Submitted ${when(data.submittedAt)}` : data.status === "IN_PROGRESS" ? "Not submitted yet" : "Not started"}
           </span>
         )}
-        {data && data.pasteAttempts > 0 && (
-          <span
-            className="hidden items-center gap-1 rounded-md bg-red-500/20 px-2.5 py-1 text-xs font-semibold text-red-300 sm:flex"
-            title="Times the student tried to copy or paste (blocked)"
-          >
-            <ShieldAlert className="size-3.5" /> {data.pasteAttempts} paste/copy tries
-          </span>
-        )}
         {data?.lockedOut && (
           <Button
             size="sm"
@@ -282,6 +274,8 @@ export function CodingReviewDialog({
           <X className="size-5" />
         </button>
       </header>
+
+      {data && data.warnings.length > 0 && !showFull && <WarningList warnings={data.warnings} />}
 
       {error ? (
         <div className="flex flex-1 items-center justify-center text-sm text-red-300">{error}</div>

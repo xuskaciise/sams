@@ -7,7 +7,7 @@ vi.mock("@/lib/db", () => ({
     studentCourseEnrollment: { findFirst: vi.fn() },
     codingSubmission: { findUnique: vi.fn(), update: vi.fn() },
     assessmentResult: { findUnique: vi.fn() },
-    codingSubmissionDevice: { deleteMany: vi.fn(), delete: vi.fn() },
+    codingSubmissionDevice: { findMany: vi.fn() },
     $transaction: vi.fn(async (ops: unknown[]) => ops),
   },
 }));
@@ -62,8 +62,10 @@ describe("coding review", () => {
       pasteAttempts: 3,
       maxDevices: 1,
       otherDeviceAttempts: 0,
-      _count: { devices: 1 },
-      devices: [{ lastSeenAt: new Date("2026-12-01T09:00:30Z") }],
+      fastChars: 0,
+      awayCount: 4,
+      awaySeconds: 200,
+      devices: [{ lastSeenAt: new Date("2026-12-01T09:00:30Z"), deviceHash: "h1" }],
       activeFile: "main.cpp",
       cursorLine: 7,
       startedAt: new Date("2026-12-01T08:00:00Z"),
@@ -77,7 +79,11 @@ describe("coding review", () => {
       attendanceStatus: "PRESENT",
       updatedAt: new Date("2026-12-01T10:00:00Z"),
     } as never);
+    vi.mocked(prisma.codingSubmissionDevice.findMany).mockResolvedValue([
+      { submission: { enrollment: { student: { fullName: "Bilan" } } } },
+    ] as never);
     const r = await getCodingReview("a1", "enr-1");
+    expect(r.warnings.map((w) => w.title)).toEqual(["3 outside paste tries", "Left the editor 4×", "Shared device"]);
     expect(r.maximumMarks).toBe(20);
     expect(r.assessmentStatus).toBe("DRAFT");
     expect(r.result).toEqual({

@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { MonitorPlay } from "lucide-react";
-import { readLiveServerSource, type LiveServerSource } from "@/components/coding/live-server";
+import { countLiveTabTime, readLiveServerSource, type LiveServerSource } from "@/components/coding/live-server";
 import { LANGUAGE_META, buildStandaloneOutput, buildWebPreview, pageTitle, resolvePreviewLink } from "@/lib/coding";
 
 const POLL_MS = 400;
@@ -25,6 +25,7 @@ export function LiveServerClient() {
   useEffect(() => {
     function read() {
       // Editor closed or reloading: keep showing the last version.
+      countLiveTabTime(POLL_MS);
       const next = readLiveServerSource();
       if (next) setSource(next);
       setChecked(true);

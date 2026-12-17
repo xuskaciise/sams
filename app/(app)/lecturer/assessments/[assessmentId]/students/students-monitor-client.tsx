@@ -25,6 +25,8 @@ import { Button } from "@/components/ui/button";
 import { TableSearchInput } from "@/components/ui/table-search-input";
 import { REOPEN_DEADLINE_MESSAGE, getActionErrorMessage } from "@/lib/action-error";
 import { isPastDeadline } from "@/lib/coding";
+import { isSuspicious, type WorkWarning } from "@/lib/coding-integrity";
+import { WarningChips } from "@/components/coding/work-warnings";
 import { useVisibleInterval } from "@/lib/use-visible-interval";
 import { cn } from "@/lib/utils";
 import { CodingReviewDialog } from "../coding-review-dialog";
@@ -43,7 +45,7 @@ export interface MonitorRow {
   lastSavedAt: string | null;
   submittedAt: string | null;
   fileCount: number;
-  pasteAttempts: number;
+  warnings: WorkWarning[];
   lockedOut: boolean;
   devices: { id: string; label: string; firstSeenAt: string; lastSeenAt: string }[];
   mark: number | null;
@@ -115,7 +117,7 @@ export function StudentsMonitorClient({
       working: rows.filter((r) => r.status === "IN_PROGRESS").length,
       submitted: rows.filter((r) => r.status === "SUBMITTED").length,
       not_started: rows.filter((r) => r.status === "NOT_STARTED").length,
-      flagged: rows.filter((r) => r.lockedOut || r.pasteAttempts > 0).length,
+      flagged: rows.filter((r) => r.warnings.some(isSuspicious)).length,
     }),
     [rows]
   );
@@ -128,7 +130,7 @@ export function StudentsMonitorClient({
         if (filter === "working") return r.status === "IN_PROGRESS";
         if (filter === "submitted") return r.status === "SUBMITTED";
         if (filter === "not_started") return r.status === "NOT_STARTED";
-        if (filter === "flagged") return r.lockedOut || r.pasteAttempts > 0;
+        if (filter === "flagged") return r.warnings.some(isSuspicious);
         return true;
       })
       .filter((r) => !q || r.studentName.toLowerCase().includes(q) || r.studentNo.toLowerCase().includes(q))
@@ -320,11 +322,7 @@ export function StudentsMonitorClient({
                     <Lock className="size-3" /> Locked (paste) · Unlock
                   </button>
                 )}
-                {r.pasteAttempts > 0 && (
-                  <span className="w-fit rounded bg-red-50 px-1.5 py-0.5 font-medium text-red-700" title="Blocked copy/paste tries">
-                    {r.pasteAttempts} paste tries
-                  </span>
-                )}
+                <WarningChips warnings={r.warnings} />
               </div>
 
               {/* Computers */}
@@ -335,7 +333,9 @@ export function StudentsMonitorClient({
                   <>
                     <span className="flex items-center gap-1 text-xs font-medium">
                       <Laptop className="size-3.5 text-muted-foreground" />
-                      {r.devices.length} device{r.devices.length === 1 ? "" : "s"}
+                      {r.devices.length === 0
+                        ? "Not recorded"
+                        : `${r.devices.length} device${r.devices.length === 1 ? "" : "s"}`}
                     </span>
                     {r.devices.length > 0 && (
                       <div className="flex flex-wrap gap-1.5">

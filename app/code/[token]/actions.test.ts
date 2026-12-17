@@ -429,4 +429,43 @@ describe("public coding actions", () => {
       expect(data.submittedAt).toBeInstanceOf(Date);
     });
   });
+
+  describe("signs of code that wasn't typed", () => {
+    const pouredIn = Array.from({ length: 40 }, (_, i) => `.box-${i} { width: ${i}px; }`).join("\n");
+    const save = (extra = {}) =>
+      saveMyWork({
+        token: "tok12345",
+        studentNo: "CMS001",
+        deviceId: MY_DEVICE,
+        files: [...files, { name: "style.css", content: pouredIn }],
+        ...extra,
+      });
+    const saved = () => vi.mocked(prisma.codingSubmission.update).mock.calls[0][0].data;
+    const lastSaved = (secondsAgo: number) =>
+      vi.mocked(prisma.codingSubmission.findUnique).mockResolvedValue(
+        submission({ lastSavedAt: new Date(Date.now() - secondsAgo * 1000) }) as never
+      );
+
+    it("counts code that grew faster than typing since the last save", async () => {
+      lastSaved(3);
+      expect((await save()).ok).toBe(true);
+      expect(saved().fastChars).toEqual({ increment: expect.any(Number) });
+    });
+
+    it("doesn't when there was time to type it, or the editor produced it", async () => {
+      lastSaved(600);
+      await save();
+      expect(saved()).not.toHaveProperty("fastChars");
+      vi.mocked(prisma.codingSubmission.update).mockClear();
+      lastSaved(3);
+      await save({ assisted: 5000 });
+      expect(saved()).not.toHaveProperty("fastChars");
+    });
+
+    it("adds up the time spent outside the editor", async () => {
+      lastSaved(600);
+      await save({ awayCount: 2, awaySeconds: 90 });
+      expect(saved()).toMatchObject({ awayCount: { increment: 2 }, awaySeconds: { increment: 90 } });
+    });
+  });
 });

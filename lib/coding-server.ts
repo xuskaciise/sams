@@ -35,9 +35,7 @@ function isUniqueViolation(e: unknown) {
 // in the lecturer's monitor, and "last seen" drives the LIVE badge) and
 // creates the student's workspace with starter files on first open (before
 // the deadline). It NEVER blocks: any device may open any student's work,
-// and one student may use any number of devices. A device already recorded
-// for another student is simply not recorded again (a device row is unique
-// per task).
+// and one student may use any number of devices.
 export async function bindCodingDevice(
   resolved: Extract<ResolveOutcome, { ok: true }>,
   hash: string,

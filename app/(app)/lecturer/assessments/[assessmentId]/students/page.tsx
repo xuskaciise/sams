@@ -3,6 +3,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { formatClassLabel } from "@/lib/class-label";
 import { LANGUAGE_META, browserLabel, isFolderEntry, readFiles } from "@/lib/coding";
+import { workWarnings } from "@/lib/coding-integrity";
 import { getActiveEnrollments, getAssessmentWithContext } from "../queries";
 import { StudentsMonitorClient, type MonitorRow } from "./students-monitor-client";
 
@@ -52,6 +53,12 @@ export default async function CodingStudentsMonitorPage({
   const subByEnrollment = new Map(task.submissions.map((s) => [s.enrollmentId, s]));
   const resultByEnrollment = new Map(results.map((r) => [r.enrollmentId, r]));
 
+  // Who else used each device.
+  const nameByEnrollment = new Map(enrollments.map((e) => [e.id, e.student.fullName]));
+  const usersOfDevice = new Map<string, string[]>();
+  for (const s of task.submissions)
+    for (const d of s.devices) usersOfDevice.set(d.deviceHash, [...(usersOfDevice.get(d.deviceHash) ?? []), s.enrollmentId]);
+
   const rows: MonitorRow[] = enrollments.map((e) => {
     const sub = subByEnrollment.get(e.id);
     const result = resultByEnrollment.get(e.id);
@@ -67,7 +74,23 @@ export default async function CodingStudentsMonitorPage({
       lastSavedAt: sub?.lastSavedAt.toISOString() ?? null,
       submittedAt: sub?.submittedAt?.toISOString() ?? null,
       fileCount: sub ? readFiles(sub.files).filter((f) => !isFolderEntry(f.name)).length : 0,
-      pasteAttempts: sub?.pasteAttempts ?? 0,
+      warnings: sub
+        ? workWarnings({
+            files: readFiles(sub.files),
+            language: task.language,
+            startedAt: sub.startedAt,
+            endedAt: sub.submittedAt ?? sub.lastSavedAt,
+            pasteAttempts: sub.pasteAttempts,
+            lockedOut: !!sub.lockedAt,
+            fastChars: sub.fastChars,
+            awayCount: sub.awayCount,
+            awaySeconds: sub.awaySeconds,
+            deviceCount: sub.devices.length,
+            sharedWith: [...new Set(sub.devices.flatMap((d) => usersOfDevice.get(d.deviceHash) ?? []))]
+              .filter((id) => id !== e.id)
+              .map((id) => nameByEnrollment.get(id) ?? "a student no longer in this class"),
+          })
+        : [],
       lockedOut: !!sub?.lockedAt,
       devices: (sub?.devices ?? []).map((d) => ({
         id: d.id,

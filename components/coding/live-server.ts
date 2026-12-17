@@ -12,6 +12,8 @@ export interface LiveServerSource {
 declare global {
   interface Window {
     __samsLiveServer?: LiveServerSource;
+    // How long the live tab was on screen since the student left the editor.
+    __samsLiveMs?: number;
   }
 }
 
@@ -20,5 +22,15 @@ export function readLiveServerSource(): LiveServerSource | null {
     return (window.opener as Window | null)?.__samsLiveServer ?? null;
   } catch {
     return null; // the editor tab went to another website
+  }
+}
+
+// Looking at your own live tab isn't "leaving the editor".
+export function countLiveTabTime(ms: number) {
+  try {
+    const editor = window.opener as Window | null;
+    if (editor && !document.hidden && document.hasFocus()) editor.__samsLiveMs = (editor.__samsLiveMs ?? 0) + ms;
+  } catch {
+    // the editor tab went to another website
   }
 }

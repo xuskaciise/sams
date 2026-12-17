@@ -1146,6 +1146,11 @@ model CodingSubmission {
   // Locked out after too many paste tries (PASTE_LOCK_LIMIT) — saving stops
   // and the editor shows a locked screen until the lecturer unlocks it.
   lockedAt            DateTime?              @map("locked_at")
+  // Signs the code wasn't typed by hand (lib/coding-integrity.ts): characters
+  // that appeared faster than typing, and time spent outside the editor.
+  fastChars           Int                    @default(0) @map("fast_chars")
+  awayCount           Int                    @default(0) @map("away_count")
+  awaySeconds         Int                    @default(0) @map("away_seconds")
   activeFile          String?                @map("active_file")
   cursorLine          Int?                   @map("cursor_line")
   startedAt           DateTime               @default(now()) @map("started_at")
@@ -1161,10 +1166,8 @@ model CodingSubmission {
   @@map("coding_submissions")
 }
 
-// A computer a student's coding work is locked to. Only the sha256 of the
-// computer's device key (cookie + localStorage) is stored. codingTaskId is
-// copied from the submission so one computer can only ever belong to ONE
-// student per task (the unique index). lastSeenAt is bumped by saves and a
+// A computer/phone a student used for their coding work. Only the sha256 of
+// its device key (cookie + localStorage) is stored. lastSeenAt is bumped by saves and a
 // once-a-minute ping, which is how the lecturer's monitor shows "in the
 // editor now".
 model CodingSubmissionDevice {

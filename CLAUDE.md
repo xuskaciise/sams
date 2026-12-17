@@ -10454,4 +10454,32 @@ Follow-up — lecturer reports simplified (branch
   counts as submitted. PDF is always the table; Excel keeps its Results /
   Not submitted / Submitted sheets.
 
+Coding follow-up 21 — **code that wasn't typed: blocked + warnings**
+  (branch `feature/coding-integrity`, migration
+  `20261218000000_coding_integrity`: `fast_chars`, `away_count`,
+  `away_seconds` on `coding_submissions`). Found in production: code from a
+  phone keyboard's clipboard (or an auto-typing tool) reaches Monaco as
+  plain "typing", so no paste event fired and nothing was blocked; Monaco
+  re-indents every line of it, which leaves a tell-tale staircase.
+  - `lib/coding-integrity.ts` (pure, tested) holds every rule and threshold.
+    `code-editor.tsx` (student mode) now judges inserted text by pace: more
+    than `BURST_LIMIT` characters at once, or an 80-key run faster than any
+    human, is taken out again with `setValue` (clears undo, so Ctrl+Z can't
+    restore it) and counts as a paste try (same 4-try lock). Allowed:
+    suggestions, Emmet, undo, own copied code, formatting, repeating
+    existing lines, single suggested words.
+  - Server: `saveMyWork`/`submitMyWork` compare the two versions and the
+    time between them (`tooFastCode` -> `fastChars`); `assisted` characters
+    reported by the editor are subtracted. Time in another tab/window/app
+    (>= 3 sec) is added up; the student's own live-server tab and the image
+    picker don't count, and the student is told the lecturer sees it.
+  - Lecturer: `workWarnings` is computed on read (so it also covers OLD
+    work: staircase, finishing speed, paste tries) and shown as chips in the
+    monitor and a list in Review; the "Warnings" filter = any high/medium
+    one. Shared device is information only. Keep the wording "signs, not
+    proof". What a student opened elsewhere can't be seen, and slow
+    auto-typers or retyping from a second screen only show up as signs.
+  - "0 devices" = work done before 18 Dec 2026 on a device already recorded
+    for another student (the old per-task unique index).
+
 Update this section whenever a phase is completed.

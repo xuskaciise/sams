@@ -4,7 +4,8 @@ import { cookies, headers } from "next/headers";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { createAttemptLimiter } from "@/lib/attempt-limiter";
-import { PASTE_LOCK_LIMIT, isPastDeadline, mergeSavedFiles, readFiles, sanitizeFiles } from "@/lib/coding";
+import { PASTE_LOCK_LIMIT, isPastDeadline, mergeSavedFiles, readFiles, sanitizeFiles, type CodingFile } from "@/lib/coding";
+import { tooFastCode } from "@/lib/coding-integrity";
 import {
   DEVICE_KEY_PATTERN,
   bindCodingDevice,
@@ -141,7 +142,32 @@ const saveSchema = identitySchema.merge(presenceSchema).extend({
   files: z.array(z.object({ name: z.string(), content: z.string() })).max(60),
   // Ignored now — the server keeps the paste count (reportPasteAttempt).
   pasteAttempts: z.number().int().min(0).max(100000).optional(),
+  // Since the last save (see lib/coding-integrity.ts).
+  assisted: z.number().int().min(0).max(1_000_000).optional(),
+  awayCount: z.number().int().min(0).max(1000).optional(),
+  awaySeconds: z.number().int().min(0).max(86_400).optional(),
 });
+
+// Signs for the lecturer: time outside the editor (told by the page) and
+// code that grew faster than typing (worked out here, from the two versions).
+function activityData(
+  input: z.infer<typeof saveSchema>,
+  existing: { files: unknown; lastSavedAt: Date },
+  files: CodingFile[],
+  now: Date
+) {
+  const fast = tooFastCode(
+    readFiles(existing.files),
+    files,
+    now.getTime() - existing.lastSavedAt.getTime(),
+    input.assisted ?? 0
+  );
+  return {
+    ...(fast ? { fastChars: { increment: fast } } : {}),
+    ...(input.awayCount ? { awayCount: { increment: input.awayCount } } : {}),
+    ...(input.awaySeconds ? { awaySeconds: { increment: input.awaySeconds } } : {}),
+  };
+}
 
 // Writes need the workspace to exist (opening creates it). Any device may
 // write; bindCodingDevice just records it and bumps "last seen" for the
@@ -185,7 +211,7 @@ export async function saveMyWork(input: z.infer<typeof saveSchema>): Promise<Sav
   const now = new Date();
   await prisma.codingSubmission.update({
     where: { id: existing.id },
-    data: { files, lastSavedAt: now, ...presenceData(parsed.data) },
+    data: { files, lastSavedAt: now, ...presenceData(parsed.data), ...activityData(parsed.data, existing, files, now) },
   });
   return { ok: true, savedAt: now.toISOString() };
 }
@@ -213,7 +239,7 @@ export async function submitMyWork(input: z.infer<typeof saveSchema>): Promise<S
   const now = new Date();
   await prisma.codingSubmission.update({
     where: { id: existing.id },
-    data: { files, lastSavedAt: now, status: "SUBMITTED", submittedAt: now, ...presenceData(parsed.data) },
+    data: { files, lastSavedAt: now, status: "SUBMITTED", submittedAt: now, ...presenceData(parsed.data), ...activityData(parsed.data, existing, files, now) },
   });
   return { ok: true, savedAt: now.toISOString() };
 }

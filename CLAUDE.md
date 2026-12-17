@@ -10404,4 +10404,16 @@ New feature — CODING assessments with an in-browser VS Code-style editor
     card. Closing the tab, "Switch/Next student" and "Another student" on
     the paste-lock screen clear it, so a shared computer stays safe.
 
+  - Follow-up 20 — **copy/paste inside the student's own editor** (replaces
+    the "copy, cut, paste all blocked" rule above): copy, cut and paste work
+    between the student's own files; code from anywhere else (website, other
+    tab, other program, drag-drop) is still blocked and still counts toward
+    the 4-try paste lock. `lib/coding-clipboard.ts` keeps the copied code in
+    page memory only and writes a MARKER sentence to the computer's
+    clipboard, so (a) outside text is told apart even when it was copied
+    after something inside, (b) the code never leaves the editor. A marker
+    from another tab or from before a refresh is "stale": nothing is pasted,
+    a hint is shown, no try is counted. `CodeEditor`'s prop is now
+    `ownClipboardOnly`. Right-click menu and middle-click paste stay off.
+
 Update this section whenever a phase is completed.

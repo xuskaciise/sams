@@ -438,11 +438,11 @@ function Gate({
               </span>
               <span className="size-1 rounded-full bg-slate-300" />
               <span className="flex items-center gap-1">
-                <ShieldAlert className="size-3.5 text-red-500" /> Copy &amp; paste off
+                <ShieldAlert className="size-3.5 text-red-500" /> Outside paste off
               </span>
             </div>
             <p className="rounded-lg bg-red-50 px-3 py-2 text-center text-[11px] font-medium text-red-700">
-              Pasting is blocked. After {PASTE_LOCK_LIMIT} paste tries your editor locks — only your lecturer can unlock it.
+              You can copy and paste your own code inside the editor. Pasting from anywhere else is blocked — after {PASTE_LOCK_LIMIT} tries your editor locks and only your lecturer can unlock it.
             </p>
           </div>
         </div>
@@ -950,11 +950,13 @@ function Workspace({
     }
   }
 
-  function onBlocked(kind: "paste" | "copy" | "drop") {
-    if (kind === "copy") {
+  function onBlocked(kind: "paste" | "drop" | "stale") {
+    // Copied in another tab, or before a refresh: nothing is pasted, but it
+    // isn't a paste try either.
+    if (kind === "stale") {
       if (Date.now() - lastWarn.current > 2500) {
         lastWarn.current = Date.now();
-        toast.warning("Copying is disabled in this assignment.");
+        toast.warning("That was copied in another tab or before a refresh. Copy it again here.");
       }
       return;
     }
@@ -1161,7 +1163,7 @@ function Workspace({
             value={activeFile.content}
             onChange={updateActive}
             readOnly={isLocked}
-            blockClipboard
+            ownClipboardOnly
             onBlocked={onBlocked}
             onCursor={(line, col) => {
               cursorStore.set(line, col);
@@ -1426,7 +1428,7 @@ function Workspace({
           )}
         </span>
         <span className="hidden items-center gap-1 sm:flex">
-          <ShieldAlert className="size-3" /> Copy/paste off
+          <ShieldAlert className="size-3" /> Outside paste off
           {pasteAttempts > 0 && (
             <span className="rounded bg-white/20 px-1">
               Paste tries {pasteAttempts}/{PASTE_LOCK_LIMIT}
@@ -1615,9 +1617,9 @@ function PasteWarningModal({ attempts, onClose }: { attempts: number; onClose: (
             <ShieldAlert className="size-8" />
           </div>
           <div>
-            <h2 className="text-xl font-bold text-white">{last ? "Last warning!" : "Pasting is not allowed"}</h2>
+            <h2 className="text-xl font-bold text-white">{last ? "Last warning!" : "Pasting from outside is not allowed"}</h2>
             <p className="mt-2 text-sm leading-relaxed text-slate-400">
-              You must type your own code. This was paste try{" "}
+              You can only paste code you copied here, inside your editor. This was outside paste try{" "}
               <span className="font-semibold text-white">
                 {attempts} of {PASTE_LOCK_LIMIT}
               </span>
@@ -1657,7 +1659,7 @@ function LockedOutScreen({ studentName, onSwitch }: { studentName: string; onSwi
           </div>
           <h1 className="text-2xl font-bold">Your editor is locked</h1>
           <p className="text-sm leading-relaxed text-slate-500">
-            {studentName}, you tried to paste code {PASTE_LOCK_LIMIT} times, so this assignment has been locked. Your saved
+            {studentName}, you tried to paste code from outside {PASTE_LOCK_LIMIT} times, so this assignment has been locked. Your saved
             work is safe. Ask your lecturer to unlock it, then reload this page.
           </p>
           <Button variant="outline" onClick={() => window.location.reload()} className="mt-2 h-11 w-full rounded-xl">

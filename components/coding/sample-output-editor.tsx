@@ -15,7 +15,7 @@ import { cn } from "@/lib/utils";
 
 // The lecturer's "example code" editor: paste or write the finished
 // solution, see it run, save it. Students then see its OUTPUT above the
-// picture in their Task panel. Paste is allowed here (blockClipboard off).
+// picture in their Task panel. Paste is allowed here (ownClipboardOnly off).
 // Files are the language's starter file names (plus any already saved).
 export function SampleOutputEditor({
   open,

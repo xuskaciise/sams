@@ -5,6 +5,7 @@ import Editor, { loader, type OnMount } from "@monaco-editor/react";
 import { Loader2 } from "lucide-react";
 import { emmetCSS, emmetHTML } from "emmet-monaco-es";
 import { closingTagFor, monacoLanguageFor } from "@/lib/coding";
+import { createOwnClipboard, type OwnClip } from "@/lib/coding-clipboard";
 
 // Monaco is served from our own server (public/monaco, copied there by
 // scripts/copy-monaco.mjs) — far faster than the public CDN on campus.
@@ -20,6 +21,36 @@ function registerEmmet(monaco: Parameters<OnMount>[1]) {
   emmetCSS(monaco, ["css"]);
 }
 
+// One per page load, shared by every file the student opens.
+const ownClipboard = createOwnClipboard(Math.random().toString(36).slice(2, 10) || "x");
+
+type EditorInstance = Parameters<OnMount>[0];
+
+// What Ctrl+C would copy: the selection(s), or the whole line(s) when
+// nothing is selected — same as VS Code.
+function selectedCode(editor: EditorInstance): OwnClip | null {
+  const model = editor.getModel();
+  const selections = editor.getSelections();
+  if (!model || !selections?.length) return null;
+  const filled = selections.filter((sel) => !sel.isEmpty());
+  if (filled.length === 0) {
+    const lines = [...new Set(selections.map((sel) => sel.startLineNumber))].sort((a, b) => a - b);
+    return { text: lines.map((n) => model.getLineContent(n) + model.getEOL()).join(""), parts: null, wholeLine: true };
+  }
+  const parts = filled
+    .sort((a, b) => a.startLineNumber - b.startLineNumber || a.startColumn - b.startColumn)
+    .map((sel) => model.getValueInRange(sel));
+  return { text: parts.join(model.getEOL()), parts: parts.length > 1 ? parts : null, wholeLine: false };
+}
+
+// The editor's own small boxes (Find / Replace / Rename), when the event
+// came from one of them rather than from the code.
+function widgetInput(e: Event, editor: EditorInstance): HTMLInputElement | HTMLTextAreaElement | null {
+  const t = e.target;
+  if (editor.hasTextFocus()) return null;
+  return t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement ? t : null;
+}
+
 let preload: Promise<unknown> | null = null;
 // Starts downloading the editor early (e.g. while the student types their
 // ID) so it opens instantly.
@@ -33,18 +64,18 @@ export function preloadMonaco() {
 // Monaco (the VS Code editor) for one file. UNCONTROLLED on purpose:
 // `path` names the Monaco model and `value` only seeds it the first time
 // that path is opened, so typing never round-trips through React state —
-// that's what keeps it fast. Give a different path to start fresh. With `blockClipboard`, every
-// way of copying or pasting is stopped: the Ctrl/Cmd+C/V/X and
-// Shift/Ctrl+Insert shortcuts, the right-click menu, the browser's own
-// copy/cut/paste events (caught in the CAPTURE phase on the wrapper, before
-// Monaco's hidden textarea sees them), and drag-and-drop of text. Each
-// blocked try calls onBlocked so the page can warn and count it.
+// that's what keeps it fast. Give a different path to start fresh. With
+// `ownClipboardOnly` (the student's editor) copy, cut and paste work between
+// the student's own files, but code from anywhere else — another tab, a
+// website, another program, text dragged in — is stopped (caught in the
+// CAPTURE phase on the wrapper, before Monaco sees it) and reported through
+// onBlocked so the page can warn and count it. See lib/coding-clipboard.ts.
 export function CodeEditor({
   path,
   value,
   onChange,
   readOnly = false,
-  blockClipboard = false,
+  ownClipboardOnly = false,
   onBlocked,
   onCursor,
   live = false,
@@ -54,8 +85,8 @@ export function CodeEditor({
   value: string;
   onChange?: (value: string) => void;
   readOnly?: boolean;
-  blockClipboard?: boolean;
-  onBlocked?: (kind: "paste" | "copy" | "drop") => void;
+  ownClipboardOnly?: boolean;
+  onBlocked?: (kind: "paste" | "drop" | "stale") => void;
   onCursor?: (line: number, column: number) => void;
   // Read-only live view (lecturer watching a student): keep the model in
   // step with `value` as it changes, without jumping the scroll position.
@@ -64,7 +95,6 @@ export function CodeEditor({
   highlightLine?: number | null;
 }) {
   const wrapperRef = useRef<HTMLDivElement>(null);
-  type EditorInstance = Parameters<OnMount>[0];
   type MonacoInstance = Parameters<OnMount>[1];
   const [mounted, setMounted] = useState<{ editor: EditorInstance; monaco: MonacoInstance } | null>(null);
   const decorations = useRef<ReturnType<EditorInstance["createDecorationsCollection"]> | null>(null);
@@ -95,6 +125,8 @@ export function CodeEditor({
     ]);
     editor.revealLineInCenterIfOutsideViewport(highlightLine);
   }, [live, mounted, highlightLine, value, path]);
+  const editorRef = useRef<EditorInstance | null>(null);
+  const pastingOwn = useRef(false);
   const onBlockedRef = useRef(onBlocked);
   const onCursorRef = useRef(onCursor);
   useEffect(() => {
@@ -104,15 +136,55 @@ export function CodeEditor({
 
   useEffect(() => {
     const el = wrapperRef.current;
-    if (!el || !blockClipboard) return;
-    const stop = (kind: "paste" | "copy" | "drop") => (e: Event) => {
+    if (!el || !ownClipboardOnly) return;
+    const halt = (e: Event) => {
       e.preventDefault();
       e.stopPropagation();
-      onBlockedRef.current?.(kind);
     };
-    const onPaste = stop("paste");
-    const onCopy = stop("copy");
-    const onDrop = stop("drop");
+    const onCopy = (e: ClipboardEvent) => {
+      halt(e);
+      const editor = editorRef.current;
+      if (!editor) return;
+      const box = widgetInput(e, editor);
+      const boxText = box?.value.slice(box.selectionStart ?? 0, box.selectionEnd ?? 0);
+      const clip = box ? (boxText ? { text: boxText, parts: null, wholeLine: false } : null) : selectedCode(editor);
+      if (!clip) return;
+      ownClipboard.store(clip);
+      e.clipboardData?.setData("text/plain", ownClipboard.marker);
+      if (e.type !== "cut") return;
+      if (box) document.execCommand("delete");
+      else editor.trigger("keyboard", "cut", null);
+    };
+    const onPaste = (e: ClipboardEvent) => {
+      halt(e);
+      const editor = editorRef.current;
+      const source = ownClipboard.read(e.clipboardData?.getData("text/plain") ?? "");
+      if (source.from !== "own") {
+        onBlockedRef.current?.(source.from === "stale" ? "stale" : "paste");
+        return;
+      }
+      if (!editor) return;
+      const { clip } = source;
+      if (widgetInput(e, editor)) {
+        document.execCommand("insertText", false, clip.text);
+        return;
+      }
+      pastingOwn.current = true;
+      try {
+        editor.trigger("keyboard", "paste", {
+          text: clip.text,
+          pasteOnNewLine: clip.wholeLine,
+          multicursorText: clip.parts,
+          mode: null,
+        });
+      } finally {
+        pastingOwn.current = false;
+      }
+    };
+    const onDrop = (e: Event) => {
+      halt(e);
+      onBlockedRef.current?.("drop");
+    };
     const onDragOver = (e: Event) => e.preventDefault();
     // Text inserted by paste/drop at the browser-input level (covers
     // middle-click paste on Linux, and browsers' own Edit > Paste).
@@ -140,10 +212,11 @@ export function CodeEditor({
       el.removeEventListener("dragover", onDragOver, true);
       el.removeEventListener("contextmenu", onDragOver, true);
     };
-  }, [blockClipboard]);
+  }, [ownClipboardOnly]);
 
   const handleMount: OnMount = (editor, monaco) => {
     registerEmmet(monaco);
+    editorRef.current = editor;
     setMounted({ editor, monaco });
     editor.onDidChangeCursorPosition((e) => onCursorRef.current?.(e.position.lineNumber, e.position.column));
 
@@ -164,12 +237,13 @@ export function CodeEditor({
       editor.executeEdits("auto-close-tag", [{ range, text: closing }], [new monaco.Selection(pos.lineNumber, pos.column, pos.lineNumber, pos.column)]);
     });
 
-    if (!blockClipboard) return;
+    if (!ownClipboardOnly) return;
 
-    // Last line of defence: if a paste still gets in by any route (the
+    // Last line of defence: if an outside paste still gets in by any route (the
     // editor's own Paste command, F1 command palette, …) remove the pasted
     // text immediately and report it.
     editor.onDidPaste((e) => {
+      if (pastingOwn.current) return;
       const model = editor.getModel();
       if (!model || e.range.isEmpty()) return;
       editor.executeEdits("block-paste", [{ range: e.range, text: "" }]);
@@ -177,15 +251,6 @@ export function CodeEditor({
     });
     // No command palette (it exposes Paste and other clipboard commands).
     editor.addCommand(monaco.KeyCode.F1, () => {});
-
-    const { KeyCode, KeyMod } = monaco;
-    const block = (kind: "paste" | "copy") => () => onBlockedRef.current?.(kind);
-    editor.addCommand(KeyMod.CtrlCmd | KeyCode.KeyV, block("paste"));
-    editor.addCommand(KeyMod.CtrlCmd | KeyMod.Shift | KeyCode.KeyV, block("paste"));
-    editor.addCommand(KeyMod.Shift | KeyCode.Insert, block("paste"));
-    editor.addCommand(KeyMod.CtrlCmd | KeyCode.KeyC, block("copy"));
-    editor.addCommand(KeyMod.CtrlCmd | KeyCode.KeyX, block("copy"));
-    editor.addCommand(KeyMod.CtrlCmd | KeyCode.Insert, block("copy"));
   };
 
   return (
@@ -221,9 +286,9 @@ export function CodeEditor({
           wordWrap: "on",
           padding: { top: 12 },
           renderLineHighlight: "all",
-          contextmenu: !blockClipboard,
-          dragAndDrop: !blockClipboard,
-          dropIntoEditor: { enabled: !blockClipboard },
+          contextmenu: !ownClipboardOnly,
+          dragAndDrop: !ownClipboardOnly,
+          dropIntoEditor: { enabled: !ownClipboardOnly },
           copyWithSyntaxHighlighting: false,
         }}
       />

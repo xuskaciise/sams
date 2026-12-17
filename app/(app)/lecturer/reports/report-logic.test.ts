@@ -4,7 +4,6 @@ import {
   DEFAULT_FILTERS,
   applyFilters,
   buildColumns,
-  columnStats,
   sortRows,
   submissionLists,
   summarize,
@@ -18,13 +17,12 @@ const none: ReportWork = {
   recorded: null,
   attendanceStatus: "PRESENT",
   hasMark: false,
-  isZero: false,
   coding: null,
   submittedAt: null,
 };
 const marked = (mark: number) => ({
   m: { mark, attendanceStatus: "PRESENT", isCorrected: false },
-  w: { ...none, recorded: "PUBLISHED" as const, hasMark: true, isZero: mark === 0 },
+  w: { ...none, recorded: "PUBLISHED" as const, hasMark: true },
 });
 type Entry = { m?: ReportStudent["marks"][string]; w: ReportWork };
 
@@ -105,7 +103,7 @@ describe("report logic", () => {
   });
 
   it("opening the coding editor without submitting is not submitted", () => {
-    const { scope, columns } = run({ phase: "FINAL" });
+    const { scope, columns } = run({ column: buildColumns(classes)[2].key });
     const [list] = submissionLists(scope, columns);
     expect(names(list.submitted)).toEqual(["Ali"]);
     expect(names(list.notSubmitted)).toEqual(["Bilan", "Cige"]);
@@ -114,22 +112,23 @@ describe("report logic", () => {
   it("doesn't call anyone late on an assignment nobody has been marked on", () => {
     const { scope, columns } = run({ classId: "B" });
     const quiz = columns.find((c) => c.title === "Quiz")!;
-    expect(columnStats(scope, quiz.key)).toMatchObject({ submitted: 0, missing: 0, waiting: 1 });
+    const list = submissionLists(scope, columns).find((l) => l.column === quiz)!;
+    expect(names(list.waiting)).toEqual(["Deeqa"]);
+    expect(list.notSubmitted).toEqual([]);
     expect(scope[0].missing).toBe(0);
   });
 
-  it("can count a 0 as not submitted", () => {
-    expect(names(run({ column: key1, status: "missing" }).rows)).toEqual(["Bilan"]);
-    expect(names(run({ column: key1, status: "missing", zeroIsMissing: true }).rows)).toEqual(["Bilan", "Deeqa"]);
+  it("leaves out classes that were never given the picked assignment", () => {
+    expect(names(run({ column: buildColumns(classes)[2].key }).scope)).toEqual(["Ali", "Bilan", "Cige"]);
   });
 
-  it("combines the filters: status, group, score, search", () => {
+  it("combines the filters: status, group, search", () => {
     expect(names(run({ status: "submitted" }).rows)).toEqual(["Ali", "Deeqa"]);
-    expect(names(run({ status: "started" }).rows)).toEqual(["Bilan"]);
+    expect(names(run({ column: key1, status: "missing" }).rows)).toEqual(["Bilan"]);
     expect(names(run({ group: "G1" }).rows)).toEqual(["Ali"]);
-    expect(names(run({ score: "high" }).rows)).toEqual(["Ali"]);
     expect(names(run({ search: "cms-a bil" }).rows)).toEqual(["Bilan"]);
     expect(run({ search: "bilan" }).scope).toHaveLength(4);
+    expect(names(run({ search: "bilan", status: "submitted" }).found)).toEqual(["Bilan"]);
   });
 
   it("totals only published marks, exempt counting 0 like everywhere else", () => {

@@ -5,6 +5,7 @@ import { formatCarriedOverMark } from "@/lib/carry-over-format";
 import {
   cellText,
   formatNumber,
+  submissionLists,
   type ReportCell,
   type ReportColumn,
   type ReportRow,
@@ -20,16 +21,14 @@ export interface ReportExport {
   filters: string[];
   columns: ReportColumn[];
   rows: ReportRow[];
-  lists: SubmissionList[];
   stats: ReturnType<typeof summarize>;
-  view: "table" | "lists";
 }
 
 const NAVY = "204788";
 const GREEN = "73E89C";
 
 export function exportFileName(d: ReportExport, ext: string): string {
-  const name = `${d.courseName}-${d.classLabel}-${d.view === "lists" ? "submissions" : "results"}`;
+  const name = `${d.courseName}-${d.classLabel}-results`;
   return `${name.replace(/[^a-z0-9.-]+/gi, "_").replace(/^_+|_+$/g, "")}.${ext}`;
 }
 
@@ -159,12 +158,13 @@ export async function buildReportWorkbook(d: ReportExport, logoUrl: string | nul
     });
   }
 
+  const lists = submissionLists(d.rows, d.columns);
   for (const [name, title, pick] of [
     ["Not submitted", "Students who did not submit", (l: SubmissionList) => l.notSubmitted],
     ["Submitted", "Students who submitted", (l: SubmissionList) => l.submitted],
   ] as const) {
     const s = sheet(name, title, [16, 32, 24, 32, 12, 24], ["Student ID", "Student name", "Class", "Assignment", "Part", "Mark / status"]);
-    for (const list of d.lists) {
+    for (const list of lists) {
       for (const r of pick(list)) {
         const cell = r.cells[list.column.key];
         s.addRow([
@@ -197,8 +197,7 @@ const rgb = (hex: string): [number, number, number] => [0, 2, 4].map((i) => pars
 export async function buildReportPdf(d: ReportExport, logoUrl: string | null) {
   const { jsPDF } = await import("jspdf");
   const autoTable = (await import("jspdf-autotable")).default;
-  const landscape = d.view === "table";
-  const doc = new jsPDF({ orientation: landscape ? "landscape" : "portrait", unit: "pt", format: "a4" });
+  const doc = new jsPDF({ orientation: "landscape", unit: "pt", format: "a4" });
   const W = doc.internal.pageSize.getWidth();
   const H = doc.internal.pageSize.getHeight();
   const M = 32;
@@ -217,7 +216,7 @@ export async function buildReportPdf(d: ReportExport, logoUrl: string | null) {
     doc.setFont("helvetica", "normal").setFontSize(9).setTextColor(220, 230, 245);
     doc.text(`${d.classLabel}  |  ${d.semester}  |  ${d.lecturerName}`, x, 48);
     doc.setFont("helvetica", "bold").setFontSize(10).setTextColor(...rgb(GREEN));
-    doc.text(landscape ? "RESULTS REPORT" : "SUBMISSION REPORT", W - M, 32, { align: "right" });
+    doc.text("RESULTS REPORT", W - M, 32, { align: "right" });
   };
   const margin = { left: M, right: M, top: BAND + 18, bottom: 34 };
 
@@ -231,107 +230,52 @@ export async function buildReportPdf(d: ReportExport, logoUrl: string | null) {
     .filter(Boolean)
     .join("   |   ");
   doc.setFont("helvetica", "normal").setFontSize(9).setTextColor(70, 85, 110);
-  const lines: string[] = doc.splitTextToSize(landscape ? summary : summary.replace(/^.*? listed {3}\| {3}/, ""), W - 2 * M);
+  const lines: string[] = doc.splitTextToSize(summary, W - 2 * M);
   doc.text(lines, M, BAND + 20);
-  let y = BAND + 20 + lines.length * 11;
+  const startY = BAND + 20 + lines.length * 11;
 
-  if (landscape) {
-    const showClass = new Set(d.rows.map((r) => r.classId)).size > 1;
-    const lead = showClass ? 4 : 3;
-    const size = d.columns.length > 10 ? 6 : d.columns.length > 6 ? 7 : 8;
-    autoTable(doc, {
-      startY: y,
-      margin,
-      head: [
-        [
-          "#",
-          "Student",
-          ...(showClass ? ["Class"] : []),
-          "Submitted",
-          ...d.columns.map((c) => `${c.title}\n${phaseName(c)} /${c.maximum}`),
-          "Total",
-          "%",
-        ],
+  const showClass = new Set(d.rows.map((r) => r.classId)).size > 1;
+  const lead = showClass ? 4 : 3;
+  const size = d.columns.length > 10 ? 6 : d.columns.length > 6 ? 7 : 8;
+  autoTable(doc, {
+    startY,
+    margin,
+    head: [
+      [
+        "#",
+        "Student",
+        ...(showClass ? ["Class"] : []),
+        "Submitted",
+        ...d.columns.map((c) => `${c.title}\n${phaseName(c)} /${c.maximum}`),
+        "Total",
+        "%",
       ],
-      body: d.rows.map((r, i) => [
-        String(i + 1),
-        `${r.student.studentName}\n${r.student.studentNo}`,
-        ...(showClass ? [r.classLabel] : []),
-        r.due ? `${r.submitted} / ${r.due}` : "-",
-        ...d.columns.map((c) => cellText(r.cells[c.key])),
-        r.possible ? `${formatNumber(r.earned)} / ${formatNumber(r.possible)}` : "-",
-        r.percent === null ? "-" : `${r.percent.toFixed(1)}%`,
-      ]),
-      styles: { fontSize: size, cellPadding: 4, valign: "middle", halign: "center", lineColor: [227, 233, 242], lineWidth: 0.5 },
-      headStyles: { fillColor: rgb("EAF0F8"), textColor: rgb(NAVY), fontStyle: "bold" },
-      alternateRowStyles: { fillColor: [248, 250, 253] },
-      columnStyles: { 0: { cellWidth: 24 }, 1: { halign: "left", cellWidth: 130 } },
-      rowPageBreak: "avoid",
-      didParseCell: (h) => {
-        if (h.section !== "body") return;
-        const col = d.columns[h.column.index - lead];
-        if (!col) return;
-        const t = tone(d.rows[h.row.index].cells[col.key]);
-        if (!t) return;
-        h.cell.styles.fillColor = rgb(t.fill);
-        h.cell.styles.textColor = rgb(t.text);
-      },
-      willDrawPage: drawFrame,
-    });
-  } else {
-    drawFrame();
-    for (const l of d.lists) {
-      for (const [title, rows, color] of [
-        ["Not submitted", l.notSubmitted, "B91C1C"],
-        ["Submitted", l.submitted, "047857"],
-      ] as const) {
-        if (title === "Not submitted") {
-          if (y > H - 130) {
-            doc.addPage();
-            drawFrame();
-            y = margin.top;
-          }
-          doc.setFont("helvetica", "bold").setFontSize(12).setTextColor(...rgb(NAVY));
-          doc.text(doc.splitTextToSize(l.column.title, W - 2 * M - 120)[0], M, y + 12);
-          doc.setFont("helvetica", "normal").setFontSize(9).setTextColor(110, 120, 140);
-          doc.text(
-            `${phaseName(l.column)}  |  out of ${l.column.maximum}${l.waiting.length ? "  |  not marked yet" : ""}`,
-            W - M,
-            y + 12,
-            { align: "right" }
-          );
-          y += 20;
-        }
-        if (rows.length === 0) continue;
-        autoTable(doc, {
-          startY: y,
-          margin,
-          head: [[{ content: `${title} (${rows.length})`, colSpan: 5 }]],
-          body: rows.map((r, i) => {
-            const c = r.cells[l.column.key];
-            return [
-              String(i + 1),
-              r.student.studentNo,
-              r.student.studentName,
-              r.classLabel,
-              c.state === "submitted" && c.mark !== null ? `${c.mark} / ${c.maximum}` : cellText(c),
-            ];
-          }),
-          styles: { fontSize: 8.5, cellPadding: 4, lineColor: [227, 233, 242], lineWidth: 0.5 },
-          headStyles: { fillColor: rgb(color), textColor: 255, fontStyle: "bold" },
-          alternateRowStyles: { fillColor: [248, 250, 253] },
-          columnStyles: { 0: { cellWidth: 26, halign: "right" }, 1: { cellWidth: 80 }, 3: { cellWidth: 130 }, 4: { cellWidth: 95 } },
-          rowPageBreak: "avoid",
-          // The first page's band is already there; only new pages need one.
-          willDrawPage: (h) => {
-            if (h.pageNumber > 1) drawFrame();
-          },
-        });
-        y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 10;
-      }
-      y += 12;
-    }
-  }
+    ],
+    body: d.rows.map((r, i) => [
+      String(i + 1),
+      `${r.student.studentName}\n${r.student.studentNo}`,
+      ...(showClass ? [r.classLabel] : []),
+      r.due ? `${r.submitted} / ${r.due}` : "-",
+      ...d.columns.map((c) => cellText(r.cells[c.key])),
+      r.possible ? `${formatNumber(r.earned)} / ${formatNumber(r.possible)}` : "-",
+      r.percent === null ? "-" : `${r.percent.toFixed(1)}%`,
+    ]),
+    styles: { fontSize: size, cellPadding: 4, valign: "middle", halign: "center", lineColor: [227, 233, 242], lineWidth: 0.5 },
+    headStyles: { fillColor: rgb("EAF0F8"), textColor: rgb(NAVY), fontStyle: "bold" },
+    alternateRowStyles: { fillColor: [248, 250, 253] },
+    columnStyles: { 0: { cellWidth: 24 }, 1: { halign: "left", cellWidth: 130 } },
+    rowPageBreak: "avoid",
+    didParseCell: (h) => {
+      if (h.section !== "body") return;
+      const col = d.columns[h.column.index - lead];
+      if (!col) return;
+      const t = tone(d.rows[h.row.index].cells[col.key]);
+      if (!t) return;
+      h.cell.styles.fillColor = rgb(t.fill);
+      h.cell.styles.textColor = rgb(t.text);
+    },
+    willDrawPage: drawFrame,
+  });
 
   const pages = doc.getNumberOfPages();
   const printed = new Date().toLocaleString([], { dateStyle: "medium", timeStyle: "short" });

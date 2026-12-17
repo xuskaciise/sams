@@ -14,7 +14,6 @@ export interface StudentWork {
   recorded: "PUBLISHED" | "DRAFT" | null;
   attendanceStatus: string;
   hasMark: boolean;
-  isZero: boolean;
   coding: "IN_PROGRESS" | "SUBMITTED" | null;
   submittedAt: string | null;
 }
@@ -154,7 +153,6 @@ export async function getClassResultReport(userId: string, assignmentId: string)
         recorded: result ? "PUBLISHED" : recorded ? "DRAFT" : null,
         attendanceStatus: recorded?.attendanceStatus ?? "PRESENT",
         hasMark: recorded != null && recorded.mark !== null,
-        isZero: recorded != null && recorded.mark !== null && Number(recorded.mark) === 0,
         coding: coding?.status ?? null,
         submittedAt: coding?.submittedAt?.toISOString() ?? null,
       };

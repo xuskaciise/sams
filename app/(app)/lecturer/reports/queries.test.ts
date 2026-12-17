@@ -235,7 +235,6 @@ describe("getClassResultReport", () => {
       recorded: "DRAFT",
       attendanceStatus: "PRESENT",
       hasMark: true,
-      isZero: false,
       coding: "SUBMITTED",
       submittedAt: "2026-12-10T08:00:00.000Z",
     });

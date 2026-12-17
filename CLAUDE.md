@@ -10441,4 +10441,17 @@ Redesign — lecturer "My Reports" (`/lecturer/reports`, branch
     with the SIU logo, always exactly what the filters show. Excel =
     Results + Not submitted + Submitted sheets; PDF follows the open view.
 
+Follow-up — lecturer reports simplified (branch
+  `feature/reports-simple`, by request: "too complex"): the blue header,
+  the totals and assignment cards, the separate "Who submitted" view, and
+  the Part / Score / "count a 0 as not submitted" filters of the redesign
+  above are GONE. The page is now: title + course picker + Copy names /
+  Excel / PDF; one filter row (search, class, assignment, group if any,
+  All / Submitted / Not submitted with live counts, reset); and one table
+  that fills the rest of the screen (sticky header and names). Who
+  submitted = pick the assignment + Submitted / Not submitted. Picking an
+  assignment leaves out classes that were never given it. A typed 0 always
+  counts as submitted. PDF is always the table; Excel keeps its Results /
+  Not submitted / Submitted sheets.
+
 Update this section whenever a phase is completed.

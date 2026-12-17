@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, ArrowUp, ArrowUpDown, Check, Clock3, Code2, Minus, SearchX, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Check, Clock3, Minus, SearchX, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatCarriedOverMark } from "@/lib/carry-over-format";
 import {
@@ -74,7 +74,6 @@ export function ReportTable({
   total,
   columns,
   showClass,
-  showPhases,
   sort,
   onSort,
 }: {
@@ -82,12 +81,10 @@ export function ReportTable({
   total: number;
   columns: ReportColumn[];
   showClass: boolean;
-  showPhases: boolean;
   sort: Sort;
   onSort: (s: Sort) => void;
 }) {
-  const phases = (["MIDTERM", "FINAL"] as const).filter((p) => columns.some((c) => c.phase === p));
-  const phaseTotals = showPhases && phases.length > 1 ? phases : [];
+  const showSubmitted = columns.length > 1;
 
   // Numbers start from the highest, text from A.
   const th = (key: SortKey, label: React.ReactNode, numeric: boolean, className?: string) => {
@@ -113,24 +110,21 @@ export function ReportTable({
   };
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-xs">
-      <div className="h-1 bg-gradient-to-r from-brand via-[#3b6fc4] to-brand-green" />
-      <div className="max-h-[72vh] overflow-auto">
+    // Fills the rest of the screen, so the header and names stay in view.
+    <div className="flex max-h-[85dvh] flex-col overflow-hidden rounded-xl border border-border bg-card lg:max-h-none lg:min-h-96 lg:flex-1">
+      <div className="relative min-h-0 flex-1 overflow-auto">
         <table className="w-full border-separate border-spacing-0 text-sm">
           <thead>
             <tr>
-              {th("name", "Student", false, "left-0 z-30 min-w-44 text-left sm:min-w-60")}
+              {th("name", "Student", false, "left-0 z-30 min-w-44 text-left sm:min-w-56")}
               {showClass && th("class", "Class", false, "text-left whitespace-nowrap")}
-              {th("submitted", "Submitted", true, "text-center")}
+              {showSubmitted && th("submitted", "Submitted", true, "text-center")}
               {columns.map((c) =>
                 th(
                   `col:${c.key}`,
                   <span className="flex flex-col items-center leading-tight">
-                    <span className="flex max-w-32 items-center gap-1">
-                      {c.coding && <Code2 className="size-3 shrink-0" />}
-                      <span className="line-clamp-2">{c.title}</span>
-                    </span>
-                    <span className="text-[10px] font-medium text-muted-foreground">
+                    <span className="line-clamp-2 max-w-32">{c.title}</span>
+                    <span className="text-[10px] font-medium whitespace-nowrap text-muted-foreground">
                       {c.phase === "FINAL" ? "Final" : "Midterm"} · /{c.maximum}
                     </span>
                   </span>,
@@ -138,15 +132,10 @@ export function ReportTable({
                   "min-w-24 text-center"
                 )
               )}
-              {phaseTotals.map((p) => (
-                <th key={p} scope="col" className={cn(HEAD, "text-center")}>
-                  {p === "FINAL" ? "Final" : "Midterm"}
-                </th>
-              ))}
               <th scope="col" className={cn(HEAD, "text-center")}>
                 Total
               </th>
-              {th("percent", "%", true, "min-w-32 text-center")}
+              {th("percent", "%", true, "min-w-20 text-center")}
             </tr>
           </thead>
           <tbody>
@@ -174,24 +163,21 @@ export function ReportTable({
                   </div>
                 </Td>
                 {showClass && <Td className="text-xs whitespace-nowrap text-muted-foreground">{r.classLabel}</Td>}
-                <Td className="text-center">
-                  <span
-                    className={cn(
-                      "text-xs font-semibold tabular-nums",
-                      r.due === 0 ? "text-muted-foreground" : r.missing ? "text-red-600" : "text-emerald-700"
-                    )}
-                  >
-                    {r.due ? `${r.submitted} / ${r.due}` : "—"}
-                  </span>
-                </Td>
+                {showSubmitted && (
+                  <Td className="text-center">
+                    <span
+                      className={cn(
+                        "text-xs font-semibold tabular-nums",
+                        r.due === 0 ? "text-muted-foreground" : r.missing ? "text-red-600" : "text-emerald-700"
+                      )}
+                    >
+                      {r.due ? `${r.submitted} / ${r.due}` : "—"}
+                    </span>
+                  </Td>
+                )}
                 {columns.map((c) => (
                   <Td key={c.key} className="text-center">
                     <Cell cell={r.cells[c.key]} />
-                  </Td>
-                ))}
-                {phaseTotals.map((p) => (
-                  <Td key={p} className="text-center whitespace-nowrap text-muted-foreground tabular-nums">
-                    {r.phases[p].possible ? `${formatNumber(r.phases[p].earned)} / ${formatNumber(r.phases[p].possible)}` : "—"}
                   </Td>
                 ))}
                 <Td className="text-center font-semibold whitespace-nowrap tabular-nums">
@@ -207,18 +193,14 @@ export function ReportTable({
                   {r.percent === null ? (
                     <p className="text-center text-muted-foreground">—</p>
                   ) : (
-                    <div className="flex items-center gap-2">
-                      <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
-                        <span
-                          className={cn(
-                            "block h-full rounded-full",
-                            r.percent >= 80 ? "bg-emerald-500" : r.percent >= 50 ? "bg-amber-400" : "bg-red-500"
-                          )}
-                          style={{ width: `${Math.min(100, r.percent)}%` }}
-                        />
-                      </span>
-                      <span className="w-11 text-right text-xs font-semibold tabular-nums">{r.percent.toFixed(1)}%</span>
-                    </div>
+                    <p
+                      className={cn(
+                        "text-center font-semibold tabular-nums",
+                        r.percent >= 80 ? "text-emerald-700" : r.percent >= 50 ? "text-amber-700" : "text-red-600"
+                      )}
+                    >
+                      {r.percent.toFixed(1)}%
+                    </p>
                   )}
                 </Td>
               </tr>
@@ -238,9 +220,6 @@ export function ReportTable({
         <span className="mr-auto font-medium text-foreground">
           {rows.length} of {total} students
         </span>
-        <Legend className="bg-emerald-500" label="80% +" />
-        <Legend className="bg-amber-400" label="50–79%" />
-        <Legend className="bg-red-500" label="Below 50%" />
         <span className="flex items-center gap-1">
           <X className="size-3.5 text-red-600" strokeWidth={3} /> Not submitted
         </span>
@@ -254,16 +233,8 @@ export function ReportTable({
 
 function Td({ className, children }: { className?: string; children: React.ReactNode }) {
   return (
-    <td className={cn("border-b border-border/70 px-3 py-2.5 align-middle group-even:bg-[#f8fafd] group-hover:bg-[#eef3fa]", className)}>
+    <td className={cn("border-b border-border/70 px-3 py-1.5 align-middle group-even:bg-[#f8fafd] group-hover:bg-[#eef3fa]", className)}>
       {children}
     </td>
-  );
-}
-
-function Legend({ className, label }: { className: string; label: string }) {
-  return (
-    <span className="flex items-center gap-1.5">
-      <span className={cn("size-2 rounded-full", className)} /> {label}
-    </span>
   );
 }

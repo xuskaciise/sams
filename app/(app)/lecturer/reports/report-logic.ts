@@ -19,7 +19,6 @@ export interface ReportWork {
   recorded: "PUBLISHED" | "DRAFT" | null;
   attendanceStatus: string;
   hasMark: boolean;
-  isZero: boolean;
   coding: "IN_PROGRESS" | "SUBMITTED" | null;
   submittedAt: string | null;
 }
@@ -125,18 +124,18 @@ function notMarkedYet(cls: ClassReport, a: ReportAssessment): boolean {
   });
 }
 
-export function cellState(work: ReportWork | undefined, waiting: boolean, zeroIsMissing: boolean): CellState {
+export function cellState(work: ReportWork | undefined, waiting: boolean): CellState {
   if (work?.recorded && work.attendanceStatus === "ABSENT") return "absent";
   if (work?.recorded && work.attendanceStatus === "EXEMPT") return "exempt";
   if (work?.coding === "SUBMITTED") return "submitted";
-  if (work?.hasMark && !(zeroIsMissing && work.isZero)) return "submitted";
+  if (work?.hasMark) return "submitted";
   if (work?.coding === "IN_PROGRESS") return "started";
   return waiting ? "waiting" : "missing";
 }
 
 export const isNotSubmitted = (s: CellState) => s === "missing" || s === "started" || s === "absent";
 
-export function buildRows(classes: ClassReport[], columns: ReportColumn[], zeroIsMissing: boolean): ReportRow[] {
+export function buildRows(classes: ClassReport[], columns: ReportColumn[]): ReportRow[] {
   return classes.flatMap((cls) => {
     const waiting = new Set(cls.assessments.filter((a) => notMarkedYet(cls, a)).map((a) => a.id));
     return cls.students.map((student): ReportRow => {
@@ -163,7 +162,7 @@ export function buildRows(classes: ClassReport[], columns: ReportColumn[], zeroI
         }
         const m = student.marks[a.id];
         const w = student.work[a.id];
-        const state = cellState(w, waiting.has(a.id), zeroIsMissing);
+        const state = cellState(w, waiting.has(a.id));
         cells[col.key] = {
           state,
           mark: m?.mark ?? null,
@@ -202,48 +201,31 @@ export function buildRows(classes: ClassReport[], columns: ReportColumn[], zeroI
   });
 }
 
-export type StatusFilter = "all" | "submitted" | "missing" | "started" | "absent" | "exempt";
-export type ScoreFilter = "all" | "high" | "mid" | "low" | "none";
+export type StatusFilter = "all" | "submitted" | "missing";
 
 export const ALL = "all";
 export const NO_GROUP = "__none__";
 
 export interface ReportFilters {
   classId: string;
-  phase: Phase | "all";
   column: string;
   status: StatusFilter;
-  score: ScoreFilter;
   group: string;
   search: string;
-  zeroIsMissing: boolean;
 }
 
 export const DEFAULT_FILTERS: ReportFilters = {
   classId: ALL,
-  phase: ALL,
   column: ALL,
   status: ALL,
-  score: ALL,
   group: ALL,
   search: "",
-  zeroIsMissing: false,
 };
 
 export function matchesStatus(row: ReportRow, status: StatusFilter): boolean {
   if (status === "all") return true;
   if (status === "submitted") return row.submitted > 0 && row.missing === 0;
-  if (status === "missing") return row.missing > 0;
-  return Object.values(row.cells).some((c) => c.state === status);
-}
-
-function matchesScore(row: ReportRow, score: ScoreFilter): boolean {
-  if (score === "all") return true;
-  if (score === "none") return row.percent === null;
-  if (row.percent === null) return false;
-  if (score === "high") return row.percent >= 80;
-  if (score === "mid") return row.percent >= 50 && row.percent < 80;
-  return row.percent < 50;
+  return row.missing > 0;
 }
 
 function matchesSearch(row: ReportRow, search: string): boolean {
@@ -253,48 +235,23 @@ function matchesSearch(row: ReportRow, search: string): boolean {
   return words.every((w) => text.includes(w));
 }
 
-// `scope` = class, part, assignment and group — what the totals and progress
-// bars describe. `rows` = scope narrowed by submission, score and search.
+// `scope` = class, assignment and group. `found` = scope narrowed by search
+// (what the All / Submitted / Not submitted counts describe). `rows` = found
+// narrowed by submission.
 export function applyFilters(classes: ClassReport[], f: ReportFilters) {
   const inClass = f.classId === ALL ? classes : classes.filter((c) => c.assignmentId === f.classId);
   const allColumns = buildColumns(inClass);
-  const phaseColumns = allColumns.filter((c) => f.phase === ALL || c.phase === f.phase);
-  const columns = f.column === ALL ? phaseColumns : phaseColumns.filter((c) => c.key === f.column);
+  const columns = f.column === ALL ? allColumns : allColumns.filter((c) => c.key === f.column);
   const inGroup = (r: ReportRow) =>
     f.group === ALL || (f.group === NO_GROUP ? r.student.groupName === null : r.student.groupName === f.group);
-  const scope = buildRows(inClass, columns, f.zeroIsMissing).filter(inGroup);
-  const rows = scope.filter((r) => matchesStatus(r, f.status) && matchesScore(r, f.score) && matchesSearch(r, f.search));
-  // Progress cards stay for every assignment even while one is picked.
-  const cardScope = buildRows(inClass, phaseColumns, f.zeroIsMissing).filter(inGroup);
-  return { allColumns, phaseColumns, columns, scope, rows, cardScope };
-}
-
-export interface ColumnStats {
-  submitted: number;
-  missing: number;
-  exempt: number;
-  waiting: number;
-  average: number | null; // % over published marks
-}
-
-export function columnStats(rows: ReportRow[], key: string): ColumnStats {
-  const out: ColumnStats = { submitted: 0, missing: 0, exempt: 0, waiting: 0, average: null };
-  let sum = 0;
-  let n = 0;
-  for (const r of rows) {
-    const c = r.cells[key];
-    if (!c || c.state === "none") continue;
-    if (c.state === "submitted") out.submitted++;
-    else if (c.state === "exempt") out.exempt++;
-    else if (c.state === "waiting") out.waiting++;
-    else out.missing++;
-    if (c.published && c.mark !== null && c.maximum > 0) {
-      sum += (c.mark / c.maximum) * 100;
-      n++;
-    }
-  }
-  if (n) out.average = sum / n;
-  return out;
+  const scope = buildRows(inClass, columns).filter(
+    (r) =>
+      inGroup(r) &&
+      // A class that was never given the picked assignment has no place in its list.
+      (f.column === ALL || columns.some((c) => r.cells[c.key].state !== "none"))
+  );
+  const found = scope.filter((r) => matchesSearch(r, f.search));
+  return { allColumns, columns, scope, found, rows: found.filter((r) => matchesStatus(r, f.status)) };
 }
 
 export function summarize(rows: ReportRow[]) {

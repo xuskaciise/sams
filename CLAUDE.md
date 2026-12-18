@@ -10529,4 +10529,25 @@ Ops — second domain fect.siu.edu.so (branch `feature/fect-domain`): DNS
   tied to a domain (cookies are host-only, so each domain has its own login);
   the WhatsApp "login domain" setting is separate (Admin -> WhatsApp).
 
+New feature — public FECT website (branch `feature/fect-landing`):
+  `app/(site)/` — Home (`/home`), Virtual Labs (`/labs`), Events (`/events`,
+  sections #sports / #expo / #culture), Research Repositories (`/research`)
+  and Tools (`/tools`, #apps / #ai). Light, brand navy/green, lucide icons,
+  sticky nav with Events/Tools dropdowns + mobile menu, scroll-reveal
+  (`reveal.tsx`, CSS `site-*` classes in globals.css, reduced-motion safe).
+  Menu data lives in `site-nav.ts` (a plain module — the server footer can't
+  import it from the "use client" header). STATIC SAMPLE CONTENT: lab list,
+  events, research entries, stats and AI tools are placeholders until the
+  faculty sends real ones; Labs/Research filters are client-side over those
+  arrays. Links into the real system: Sign in -> `/login`, Expo -> `/e/the-
+  fect-commerce-expo-2027` and `/flashback-2026`.
+  - `proxy.ts`: the five paths are public (`SITE_PATHS`, no DB lookup). On a
+    landing host (`isLandingHost`, env `LANDING_HOSTS`, default
+    `fect.siu.edu.so`; reads x-forwarded-host/host) a visitor WITHOUT a valid
+    session gets "/" rewritten to `/home` (stale cookie cleared); a signed-in
+    user still gets their dashboard; every other host still sends "/" to
+    /login. Private pages stay private on every host. `/events` is now a
+    public page (the old look-alike test uses `/event`, `/events/x`).
+  - Tests: proxy.test.ts "public FECT website" block.
+
 Update this section whenever a phase is completed.

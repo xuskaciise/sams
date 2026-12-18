@@ -13,12 +13,30 @@ const PUBLIC_PATHS = new Set(["/login"]);
 // session (and even mid forced-password-change). No DB lookup needed.
 const ALWAYS_PUBLIC_PATHS = new Set(["/privacy", "/flashback-2026"]);
 
+// The public FECT website (app/(site)): Home, Virtual Labs, Events,
+// Research, Tools. Static pages, no data — open to everyone.
+const SITE_PATHS = new Set(["/home", "/labs", "/events", "/research", "/tools"]);
+
+// Hosts where "/" shows the public website (/home) to visitors who are not
+// signed in, instead of redirecting to /login. Signed-in users still get
+// their dashboard. Override with LANDING_HOSTS="a.example,b.example".
+export function isLandingHost(host: string | null): boolean {
+  if (!host) return false;
+  const name = host.split(",")[0].trim().toLowerCase().replace(/:\d+$/, "");
+  const list = (process.env.LANDING_HOSTS ?? "fect.siu.edu.so")
+    .split(",")
+    .map((h) => h.trim().toLowerCase())
+    .filter(Boolean);
+  return list.includes(name);
+}
+
 // Public prefixes — every event's landing page (/e/<slug>) is meant to be
 // shared with anyone. The page itself only renders published events and
 // never exposes phone numbers, scripts or notes.
 export function isAlwaysPublic(pathname: string): boolean {
   return (
     ALWAYS_PUBLIC_PATHS.has(pathname) ||
+    SITE_PATHS.has(pathname) ||
     pathname.startsWith("/e/") ||
     pathname.startsWith("/r/") ||
     pathname.startsWith("/code/")
@@ -87,6 +105,14 @@ export async function proxy(request: NextRequest) {
   }
 
   if (!hasValidSession) {
+    if (
+      pathname === "/" &&
+      isLandingHost(request.headers.get("x-forwarded-host") ?? request.headers.get("host"))
+    ) {
+      const response = NextResponse.rewrite(new URL("/home", request.url));
+      if (token) response.cookies.delete(SESSION_COOKIE_NAME);
+      return response;
+    }
     if (PUBLIC_PATHS.has(pathname)) {
       if (idleTimedOut) {
         const response = NextResponse.next();

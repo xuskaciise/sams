@@ -11,7 +11,7 @@ vi.mock("@/lib/db", () => ({
 }));
 
 import { prisma } from "@/lib/db";
-import { proxy } from "./proxy";
+import { isLandingHost, proxy } from "./proxy";
 
 function makeRequest(path: string, token?: string) {
   const headers = new Headers();
@@ -60,8 +60,8 @@ describe("proxy (session + forced password change gate)", () => {
     expect(prisma.session.findUnique).not.toHaveBeenCalled();
   });
 
-  it("does not treat look-alike paths (/events, /e, /r, /reports, /code) as public", async () => {
-    for (const path of ["/events", "/e", "/r", "/reports", "/code", "/codes"]) {
+  it("does not treat look-alike paths (/event, /e, /r, /reports, /code) as public", async () => {
+    for (const path of ["/event", "/events/x", "/e", "/r", "/reports", "/code", "/codes"]) {
       const response = await proxy(makeRequest(path));
       expect(response.headers.get("location")).toContain("/login");
     }
@@ -204,5 +204,61 @@ describe("proxy (session + forced password change gate)", () => {
     const response = await proxy(makeRequest("/login", "idle-token"));
     expect(response.headers.get("location")).toBeNull();
     expect(response.cookies.get("sams_session")?.value).toBe("");
+  });
+});
+
+describe("proxy — public FECT website", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  function hostRequest(path: string, host: string, token?: string) {
+    const headers = new Headers({ host });
+    if (token) headers.set("cookie", `sams_session=${token}`);
+    return new NextRequest(`http://${host}${path}`, { headers });
+  }
+
+  it.each(["/home", "/labs", "/events", "/research", "/tools"])(
+    "lets %s through with no session and no DB lookup",
+    async (path) => {
+      const response = await proxy(makeRequest(path));
+      expect(response.headers.get("location")).toBeNull();
+      expect(prisma.session.findUnique).not.toHaveBeenCalled();
+    }
+  );
+
+  it("shows the website at / on fect.siu.edu.so to a visitor who isn't signed in", async () => {
+    const response = await proxy(hostRequest("/", "fect.siu.edu.so"));
+    expect(response.headers.get("location")).toBeNull();
+    expect(response.headers.get("x-middleware-rewrite")).toBe("http://fect.siu.edu.so/home");
+  });
+
+  it("still sends / to /login on other domains", async () => {
+    const response = await proxy(hostRequest("/", "sams.siulabs.so"));
+    expect(response.headers.get("location")).toBe("http://sams.siulabs.so/login");
+  });
+
+  it("gives a signed-in user their dashboard at / on fect.siu.edu.so", async () => {
+    vi.mocked(prisma.session.findUnique).mockResolvedValue({
+      id: "sess-1",
+      expiresAt: new Date(Date.now() + 60_000),
+      lastActivityAt: new Date(),
+      user: { isActive: true, deletedAt: null, mustChangePw: false },
+    } as never);
+    const response = await proxy(hostRequest("/", "fect.siu.edu.so", "good-token"));
+    expect(response.headers.get("location")).toBeNull();
+    expect(response.headers.get("x-middleware-rewrite")).toBeNull();
+  });
+
+  it("does not open private pages on the landing domain", async () => {
+    const response = await proxy(hostRequest("/admin/users", "fect.siu.edu.so"));
+    expect(response.headers.get("location")).toBe("http://fect.siu.edu.so/login");
+  });
+
+  it("recognises the landing host with a port or a forwarded-host list", () => {
+    expect(isLandingHost("fect.siu.edu.so:443")).toBe(true);
+    expect(isLandingHost("FECT.siu.edu.so, proxy.local")).toBe(true);
+    expect(isLandingHost("sams.siulabs.so")).toBe(false);
+    expect(isLandingHost(null)).toBe(false);
   });
 });

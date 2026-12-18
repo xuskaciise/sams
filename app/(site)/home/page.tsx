@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { Reveal } from "../reveal";
 import { LabEmulator } from "../lab-emulator";
+import { SiteSearch } from "../site-search";
 import { CtaBand, IconBadge, SectionHeading } from "../site-ui";
 
 export const metadata: Metadata = {
@@ -359,7 +360,8 @@ function Hero() {
           Open a networking or programming lab from your laptop, join the faculty&apos;s events, search past
           research and use the apps FECT students rely on every day.
         </p>
-        <div className="mt-9 flex flex-wrap items-center justify-center gap-3">
+        <SiteSearch />
+        <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
           <Link
             href="/labs"
             className="inline-flex items-center gap-2 rounded-xl bg-[#294898] px-6 py-3.5 text-sm font-semibold text-white shadow-[0_3px_0_0_#1d3578] transition-all hover:-translate-y-0.5 hover:bg-[#22408a] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#73e89c]/50"

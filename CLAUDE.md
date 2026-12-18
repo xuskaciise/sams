@@ -10668,4 +10668,14 @@ Follow-up — Home hero: the circuit board (`circuit-hero.tsx`, deleted) is
   CSS: `.site-term-line`, `.site-lab-progress`, `.site-radar` in globals.css
   (all off with reduced motion).
 
+Follow-up — Home hero search (`app/(site)/site-search.tsx`, above the
+  hero buttons): searches the site's own pages/sections as you type —
+  index = SITE_NAV items + children + a few extras (Sign in, Check my
+  results, Commerce Expo, How to apply, Contact). Forgives small typos
+  (bounded Levenshtein), knows synonyms incl. some Somali words
+  (`SYNONYMS`: natiijo -> results, shaybaar -> labs, codsi -> apply …),
+  ranks titles above descriptions, highlights matches, "Try" chips when
+  empty, Ctrl/⌘+K to focus, ↑/↓/Enter/Esc. Browser-only, sends nothing.
+  Add a page to search = add it to SITE_NAV or `EXTRA`.
+
 Update this section whenever a phase is completed.

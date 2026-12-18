@@ -10650,4 +10650,10 @@ Follow-up — "About Faculty" page (branch `feature/about-faculty-page`):
   scroll/3D effect was removed by request (cards sit one under the other,
   slightly slanted, lift on hover).
 
+Follow-up — Home: the hero's sample stats (12 labs / 40+ events / …) are
+  gone; under the circuit board is `DeanWelcome` (`home/page.tsx`): a 3D
+  blue card (leans back, stands up on hover — `.site-welcome*` in
+  globals.css) with the Dean's cut-out, one line of his message, a sentence
+  on what FECT Hub is, and "Read the full message" -> /about#leadership.
+
 Update this section whenever a phase is completed.

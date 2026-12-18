@@ -20,6 +20,7 @@ vi.mock("@/lib/db", () => ({
     assessment: { update: vi.fn() },
     assessmentResult: {
       findUnique: vi.fn(),
+      findMany: vi.fn(),
       findUniqueOrThrow: vi.fn(),
       create: vi.fn(),
       update: vi.fn(),
@@ -49,6 +50,7 @@ import {
   saveResult,
   addLateResult,
   publishLateResult,
+  publishDraftResults,
 } from "./actions";
 
 describe("publishAssessment", () => {
@@ -504,5 +506,52 @@ describe("carried-over marks after a class transfer are read-only for the NEW le
     expect(prisma.assessmentResult.create).not.toHaveBeenCalled();
     expect(prisma.assessmentResult.update).not.toHaveBeenCalled();
     expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+});
+
+describe("publishDraftResults", () => {
+  const mockUser = { id: "user-1" };
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.mocked(requirePermission).mockResolvedValue(mockUser as never);
+    vi.mocked(requireAssessmentOwner).mockResolvedValue({
+      user: mockUser,
+      assessment: { id: "assessment-1", status: "PUBLISHED" },
+    } as never);
+  });
+
+  it("publishes only this assessment's DRAFT marks in one go and audits it", async () => {
+    vi.mocked(prisma.assessmentResult.findMany).mockResolvedValue([{ id: "r1" }, { id: "r2" }] as never);
+    vi.mocked(prisma.assessmentResult.updateMany).mockResolvedValue({ count: 2 } as never);
+
+    await expect(publishDraftResults("assessment-1")).resolves.toEqual({ published: 2 });
+    expect(requirePermission).toHaveBeenCalledWith("assessment.publish");
+    expect(prisma.assessmentResult.findMany).toHaveBeenCalledWith({
+      where: { assessmentId: "assessment-1", status: "DRAFT" },
+      select: { id: true },
+    });
+    expect(prisma.assessmentResult.updateMany).toHaveBeenCalledWith({
+      where: { id: { in: ["r1", "r2"] }, status: "DRAFT" },
+      data: { status: "PUBLISHED", publishedBy: "user-1", publishedAt: expect.any(Date) },
+    });
+    expect(audit).toHaveBeenCalledWith(
+      expect.objectContaining({ action: "LATE_RESULTS_PUBLISHED", entityId: "assessment-1" })
+    );
+  });
+
+  it("does nothing when there are no drafts", async () => {
+    vi.mocked(prisma.assessmentResult.findMany).mockResolvedValue([] as never);
+    await expect(publishDraftResults("assessment-1")).resolves.toEqual({ published: 0 });
+    expect(prisma.assessmentResult.updateMany).not.toHaveBeenCalled();
+    expect(audit).not.toHaveBeenCalled();
+  });
+
+  it("refuses an assessment that isn't published", async () => {
+    vi.mocked(requireAssessmentOwner).mockResolvedValue({
+      user: mockUser,
+      assessment: { id: "assessment-1", status: "DRAFT" },
+    } as never);
+    await expect(publishDraftResults("assessment-1")).rejects.toThrow("NOT_PUBLISHED");
+    expect(prisma.assessmentResult.updateMany).not.toHaveBeenCalled();
   });
 });

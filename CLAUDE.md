@@ -10510,4 +10510,14 @@ Change — late marks on a PUBLISHED assessment publish immediately (branch
   correction) are unchanged — the mark simply goes straight to PUBLISHED.
   No WhatsApp/email is sent for these, same as before.
 
+Follow-up — clear old "Pending" marks in one click (branch
+  `feature/publish-draft-marks`): marks entered as late DRAFT rows before the
+  change above still showed students "Pending". New `publishDraftResults`
+  (`assessment.publish` + owner + PUBLISHED assessment) publishes every DRAFT
+  result of that assessment in one `updateMany`, audited once as
+  `LATE_RESULTS_PUBLISHED` (count + ids). The assessment page shows an amber
+  "N marks are still Draft — Publish all N" bar; the assessments list shows
+  an "N not published" chip so they're easy to find. A still-DRAFT
+  ASSESSMENT is unchanged (its own Publish button).
+
 Update this section whenever a phase is completed.

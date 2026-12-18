@@ -42,6 +42,8 @@ export default async function AssignmentAssessmentsPage({
         assessmentType: true,
         codingTask: { include: { _count: { select: { submissions: true } } } },
         _count: { select: { results: true } },
+        // Marks still DRAFT on a published assessment = "Pending" for students.
+        results: { where: { status: "DRAFT" }, select: { id: true } },
       },
       orderBy: { createdAt: "desc" },
     }),
@@ -62,8 +64,9 @@ export default async function AssignmentAssessmentsPage({
   return (
     <AssessmentsClient
       assignmentId={assignmentId}
-      assessments={assessments.map(({ _count, codingTask, ...assessment }) => ({
+      assessments={assessments.map(({ _count, codingTask, results, ...assessment }) => ({
         ...assessment,
+        draftResultCount: assessment.status === "PUBLISHED" ? results.length : 0,
         maximumMarks: Number(assessment.maximumMarks),
         resultCount: _count.results,
         coding: codingTask

@@ -67,6 +67,7 @@ type AssessmentRow = Omit<Assessment, "maximumMarks"> & {
   maximumMarks: number;
   assessmentType: AssessmentType;
   resultCount: number;
+  draftResultCount: number;
   coding: {
     instructionTitle: string;
     instructions: string;
@@ -909,6 +910,14 @@ function AssessmentRowView({
                 <span>·</span>
                 <span className={cn(isPastDeadline(a.coding.deadline) && "text-red-600")}>
                   Due {new Date(a.coding.deadline).toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}
+                </span>
+                <span>·</span>
+              </>
+            )}
+            {a.draftResultCount > 0 && (
+              <>
+                <span className="rounded-md bg-amber-100 px-1.5 py-0.5 font-semibold text-amber-800">
+                  {a.draftResultCount} not published
                 </span>
                 <span>·</span>
               </>

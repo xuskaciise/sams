@@ -240,6 +240,36 @@ export async function publishLateResult(assessmentId: string, resultId: string) 
   revalidatePath(`/lecturer/assessments/${assessmentId}`);
 }
 
+// Publishes every mark on an already-PUBLISHED assessment that is still
+// DRAFT (late rows entered before marks started publishing immediately) —
+// one click instead of a Publish per student. Only DRAFT rows of THIS
+// assessment change; already-published marks are never touched.
+export async function publishDraftResults(assessmentId: string) {
+  await requirePermission("assessment.publish");
+  const { user, assessment } = await requireAssessmentOwner(assessmentId);
+  if (assessment.status !== "PUBLISHED") {
+    throw new Error("NOT_PUBLISHED");
+  }
+  const drafts = await prisma.assessmentResult.findMany({
+    where: { assessmentId, status: "DRAFT" },
+    select: { id: true },
+  });
+  if (drafts.length === 0) return { published: 0 };
+  const { count } = await prisma.assessmentResult.updateMany({
+    where: { id: { in: drafts.map((d) => d.id) }, status: "DRAFT" },
+    data: { status: "PUBLISHED", publishedBy: user.id, publishedAt: new Date() },
+  });
+  await audit({
+    userId: user.id,
+    action: "LATE_RESULTS_PUBLISHED",
+    entity: "Assessment",
+    entityId: assessmentId,
+    newValue: { count, resultIds: drafts.map((d) => d.id) },
+  });
+  revalidatePath(`/lecturer/assessments/${assessmentId}`);
+  return { published: count };
+}
+
 export async function publishAssessment(assessmentId: string) {
   await requirePermission("assessment.publish");
   const { user, assessment } = await requireAssessmentOwner(assessmentId);

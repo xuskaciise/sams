@@ -17,7 +17,7 @@ import {
 } from "@/components/ui/dialog";
 import { PageHeader } from "@/components/layout/page-header";
 import { getActionErrorMessage } from "@/lib/action-error";
-import { publishAssessment } from "./actions";
+import { publishAssessment, publishDraftResults } from "./actions";
 import { ResultGrid, type GridRow } from "./result-grid";
 import { GroupResultGrid } from "./group-result-grid";
 import type { Student, StudentGroup, GroupMember } from "@prisma/client";
@@ -115,6 +115,23 @@ export function AssessmentDetailClient({
     }
   }
 
+  // Marks entered as DRAFT on this (published) assessment before marks
+  // started publishing straight away: students still see them as Pending.
+  const draftCount = status === "PUBLISHED" ? gridRows.filter((r) => r.resultStatus === "DRAFT").length : 0;
+  const [publishingDrafts, setPublishingDrafts] = useState(false);
+  async function onPublishDrafts() {
+    setPublishingDrafts(true);
+    try {
+      const { published } = await publishDraftResults(assessmentId);
+      toast.success(`${published} mark${published === 1 ? "" : "s"} published — students can see them now.`);
+      router.refresh();
+    } catch (error) {
+      toast.error(getActionErrorMessage(error, "Could not publish. Please try again."));
+    } finally {
+      setPublishingDrafts(false);
+    }
+  }
+
   const readOnly = status !== "DRAFT";
   // Late-add (a new result for a student with none yet) only makes sense
   // once the assessment is PUBLISHED — a DRAFT assessment already lets
@@ -141,6 +158,20 @@ export function AssessmentDetailClient({
           </div>
         }
       />
+
+      {draftCount > 0 && (
+        <div className="flex flex-col gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 sm:flex-row sm:items-center">
+          <div className="flex-1 text-sm text-amber-900">
+            <p className="font-semibold">
+              {draftCount} mark{draftCount === 1 ? " is" : "s are"} still Draft
+            </p>
+            <p className="text-amber-800">Students see {draftCount === 1 ? "it" : "them"} as “Pending” until published.</p>
+          </div>
+          <Button onClick={onPublishDrafts} disabled={publishingDrafts}>
+            {publishingDrafts ? "Publishing…" : `Publish all ${draftCount}`}
+          </Button>
+        </div>
+      )}
 
       {coding && <CodingTaskCard assessmentId={assessmentId} coding={coding} rows={gridRows} />}
 

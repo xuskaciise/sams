@@ -10591,5 +10591,11 @@ New feature — public FECT website (branch `feature/fect-landing`):
     (`home/dean-message.tsx`) as one simple strip: photo, name, title and a
     message slot (`HOD_MESSAGE`, null -> "will appear here soon" until the
     faculty sends it). No separate departments cards section.
+  - Follow-up 6: that section is now "Faculty leadership" — TWO matching,
+    equal-height cards side by side (Dean, then HOD Civil): small portrait
+    (per-person `photoClass` zoom so both show head and shoulders), role
+    chip, name, title, message box (dean: first paragraph + "Read the full
+    message"), dean card also has email/phone. Data = `LEADERS` in
+    `home/dean-message.tsx`; HOD text goes in `HOD_MESSAGE`.
 
 Update this section whenever a phase is completed.

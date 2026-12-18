@@ -84,7 +84,7 @@ const events = [
   {
     icon: Trophy,
     tag: "Sports",
-    tone: "bg-[#204788]",
+    tone: "bg-[#294898]",
     date: "Every Thursday",
     title: "Inter-Faculty Football League",
     text: "FECT teams take on the university — season standings on the Events page.",
@@ -146,15 +146,15 @@ export default function HomePage() {
             <Reveal key={p.href} delay={i * 90}>
               <Link
                 href={p.href}
-                className="group relative flex h-full flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition-all duration-300 hover:-translate-y-1.5 hover:border-[#204788]/25 hover:shadow-xl hover:shadow-[#163563]/10"
+                className="group relative flex h-full flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition-all duration-300 hover:-translate-y-1.5 hover:border-[#294898]/25 hover:shadow-xl hover:shadow-[#1d3578]/10"
               >
-                <div className="pointer-events-none absolute -right-10 -top-10 size-32 rounded-full bg-[#eaf0f8] opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
+                <div className="pointer-events-none absolute -right-10 -top-10 size-32 rounded-full bg-[#e9eef9] opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
                 <div className="relative">
                   <IconBadge icon={p.icon} tone={p.tone} size="lg" />
                   <h3 className="mt-5 text-lg font-semibold text-slate-900">{p.title}</h3>
                   <p className="mt-2 text-sm leading-relaxed text-slate-600">{p.text}</p>
                 </div>
-                <span className="relative mt-auto flex items-center gap-1.5 pt-6 text-sm font-semibold text-[#204788]">
+                <span className="relative mt-auto flex items-center gap-1.5 pt-6 text-sm font-semibold text-[#294898]">
                   {p.cta}
                   <ArrowRight className="size-4 transition-transform group-hover:translate-x-1" />
                 </span>
@@ -165,7 +165,7 @@ export default function HomePage() {
       </section>
 
       {/* Labs spotlight */}
-      <section className="relative overflow-hidden bg-[#f4f7fc] py-20">
+      <section className="relative overflow-hidden bg-[#f3f6fc] py-20">
         <div className="site-grid-bg pointer-events-none absolute inset-0" />
         <div className="relative mx-auto grid max-w-7xl items-center gap-12 px-4 sm:px-6 lg:grid-cols-2 lg:px-8">
           <div>
@@ -191,7 +191,7 @@ export default function HomePage() {
             <Reveal delay={260}>
               <Link
                 href="/labs"
-                className="mt-8 inline-flex items-center gap-2 rounded-full bg-[#163563] px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-[#163563]/20 transition-transform hover:-translate-y-0.5"
+                className="mt-8 inline-flex items-center gap-2 rounded-full bg-[#1d3578] px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-[#1d3578]/20 transition-transform hover:-translate-y-0.5"
               >
                 Browse all labs
                 <ArrowRight className="size-4" />
@@ -229,7 +229,7 @@ export default function HomePage() {
         <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-end">
           <SectionHeading eyebrow="What's on" title="Events at FECT" />
           <Reveal>
-            <Link href="/events" className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#204788] hover:underline">
+            <Link href="/events" className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#294898] hover:underline">
               All events
               <ArrowRight className="size-4" />
             </Link>
@@ -248,9 +248,9 @@ export default function HomePage() {
                 sizes="(min-width: 1024px) 50vw, 100vw"
                 className="object-cover transition-transform duration-700 group-hover:scale-105"
               />
-              <div className="absolute inset-0 bg-gradient-to-t from-[#0f2547] via-[#0f2547]/50 to-transparent" />
+              <div className="absolute inset-0 bg-gradient-to-t from-[#1d3578] via-[#1d3578]/50 to-transparent" />
               <div className="relative mt-auto p-7 text-white">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#73e89c] px-3 py-1 text-xs font-bold text-[#0f2547]">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#73e89c] px-3 py-1 text-xs font-bold text-[#1d3578]">
                   <Store className="size-3.5" />
                   Flagship event
                 </span>
@@ -286,7 +286,7 @@ export default function HomePage() {
                     <span className="mt-1 block font-semibold text-slate-900">{e.title}</span>
                     <span className="mt-0.5 block text-sm text-slate-600">{e.text}</span>
                   </span>
-                  <ArrowRight className="mt-1 size-4 shrink-0 text-slate-400 transition-transform group-hover:translate-x-1 group-hover:text-[#204788]" />
+                  <ArrowRight className="mt-1 size-4 shrink-0 text-slate-400 transition-transform group-hover:translate-x-1 group-hover:text-[#294898]" />
                 </Link>
               </Reveal>
             ))}
@@ -356,42 +356,43 @@ export default function HomePage() {
 
 function Hero() {
   return (
-    <section className="site-paper relative overflow-hidden border-b border-[#d6e0ee]">
-      <div className="mx-auto grid max-w-7xl items-center gap-12 px-4 py-16 sm:px-6 sm:py-20 lg:grid-cols-[1fr_minmax(0,560px)] lg:gap-16 lg:px-8 lg:py-24">
-        <div className="max-w-xl">
-          <h1 className="font-[family-name:var(--font-display)] text-[2.6rem] font-bold leading-[1.04] tracking-[-0.025em] text-[#163563] sm:text-[3.4rem] lg:text-[3.75rem]">
-            Engineering and computing, learned by building.
-          </h1>
-          <p className="mt-6 max-w-lg text-[17px] leading-relaxed text-slate-600">
-            Open a networking or programming lab from your laptop, join the faculty&apos;s events, search past
-            research and use the apps FECT students rely on every day.
-          </p>
-          <div className="mt-9 flex flex-wrap items-center gap-3">
-            <Link
-              href="/labs"
-              className="inline-flex items-center gap-2 rounded-xl bg-[#163563] px-6 py-3.5 text-sm font-semibold text-white shadow-[0_3px_0_0_#0b1d3a] transition-all hover:-translate-y-0.5 hover:bg-[#204788] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#73e89c]/50"
-            >
-              <FlaskConical className="size-4" />
-              Open the labs
-            </Link>
-            <Link
-              href="/login"
-              className="inline-flex items-center gap-2 rounded-xl border-2 border-[#163563]/15 bg-white px-6 py-3 text-sm font-semibold text-[#163563] transition-colors hover:border-[#163563]/40 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#73e89c]/50"
-            >
-              Sign in to SAMS
-            </Link>
-          </div>
-          <dl className="mt-12 grid grid-cols-2 gap-x-10 gap-y-4 border-t border-[#d6e0ee] pt-6 sm:flex sm:flex-wrap">
-            {stats.map((s) => (
-              <div key={s.label}>
-                <dt className="font-[family-name:var(--font-display)] text-2xl font-bold text-[#163563]">{s.value}</dt>
-                <dd className="text-[13px] text-slate-500">{s.label}</dd>
-              </div>
-            ))}
-          </dl>
+    <section className="site-paper relative overflow-hidden border-b border-[#d4dcef]">
+      <div className="mx-auto max-w-7xl px-4 pb-16 pt-12 text-center sm:px-6 sm:pb-20 sm:pt-14 lg:px-8">
+        <h1 className="mx-auto max-w-4xl font-[family-name:var(--font-display)] text-[2.5rem] font-bold leading-[1.04] tracking-[-0.025em] text-[#1d3578] sm:text-[3.4rem] lg:text-[3.9rem]">
+          Engineering and computing, learned by building.
+        </h1>
+        <p className="mx-auto mt-6 max-w-2xl text-[17px] leading-relaxed text-slate-600">
+          Open a networking or programming lab from your laptop, join the faculty&apos;s events, search past
+          research and use the apps FECT students rely on every day.
+        </p>
+        <div className="mt-9 flex flex-wrap items-center justify-center gap-3">
+          <Link
+            href="/labs"
+            className="inline-flex items-center gap-2 rounded-xl bg-[#294898] px-6 py-3.5 text-sm font-semibold text-white shadow-[0_3px_0_0_#1d3578] transition-all hover:-translate-y-0.5 hover:bg-[#22408a] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#73e89c]/50"
+          >
+            <FlaskConical className="size-4" />
+            Open the labs
+          </Link>
+          <Link
+            href="/login"
+            className="inline-flex items-center gap-2 rounded-xl border-2 border-[#294898]/20 bg-white px-6 py-3 text-sm font-semibold text-[#1d3578] transition-colors hover:border-[#294898]/50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#73e89c]/50"
+          >
+            Sign in to SAMS
+          </Link>
         </div>
 
-        <CircuitHero />
+        <div className="mt-12">
+          <CircuitHero />
+        </div>
+
+        <dl className="mx-auto mt-12 grid max-w-3xl grid-cols-2 gap-y-5 sm:grid-cols-4 sm:divide-x sm:divide-[#d4dcef]">
+          {stats.map((s) => (
+            <div key={s.label} className="px-4">
+              <dt className="font-[family-name:var(--font-display)] text-3xl font-bold text-[#294898]">{s.value}</dt>
+              <dd className="mt-1 text-[13px] text-slate-500">{s.label}</dd>
+            </div>
+          ))}
+        </dl>
       </div>
     </section>
   );

@@ -27,11 +27,11 @@ export default function LabsPage() {
         <LabsGrid />
       </section>
 
-      <section className="bg-[#f4f7fc] py-20">
+      <section className="bg-[#f3f6fc] py-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <SectionHeading center eyebrow="How it works" title="From sign-in to submission in three steps" />
           <div className="relative mt-12 grid gap-6 md:grid-cols-3">
-            <div className="pointer-events-none absolute left-[16%] right-[16%] top-8 hidden h-px bg-gradient-to-r from-transparent via-[#204788]/30 to-transparent md:block" />
+            <div className="pointer-events-none absolute left-[16%] right-[16%] top-8 hidden h-px bg-gradient-to-r from-transparent via-[#294898]/30 to-transparent md:block" />
             {steps.map((s, i) => (
               <Reveal key={s.title} delay={i * 120}>
                 <div className="relative rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm">

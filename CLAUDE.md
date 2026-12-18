@@ -10570,5 +10570,11 @@ New feature — public FECT website (branch `feature/fect-landing`):
     (`.site-paper`). Removed: canvas network, rotating word, gradient text,
     floating chips, glass stat cards (rotating-word.tsx / tech-background.tsx
     deleted).
+  - Follow-up 3: brand blue is the SIU wordmark's blue `#294898` (sampled
+    from `public/siu_wordmark.png`, the logo on the login page); deep
+    `#1d3578`, footer `#1a2f6b`, tint `#e9eef9`, green accents unchanged.
+    Top bar is `#294898`. Hero is ONE centered column: headline, copy,
+    buttons, then a wide circuit board (viewBox 1000x400, modules left and
+    right of the chip; phones get a 2x2 list of the same links instead).
 
 Update this section whenever a phase is completed.

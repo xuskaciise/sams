@@ -59,7 +59,7 @@ export default function ToolsPage() {
         text="The platforms students and staff use every day — and the AI assistants that help you learn faster."
       >
         <div className="mt-8 flex flex-wrap gap-3">
-          <a href="#apps" className="inline-flex items-center gap-2 rounded-full bg-[#163563] px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-[#163563]/20">
+          <a href="#apps" className="inline-flex items-center gap-2 rounded-full bg-[#1d3578] px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-[#1d3578]/20">
             <LayoutGrid className="size-4" /> Apps
           </a>
           <a href="#ai" className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 shadow-sm">
@@ -139,7 +139,7 @@ function ToolCard({ tool: t, href, cta }: { tool: Tool; href?: string; cta?: str
       <p className="mt-2 text-sm leading-relaxed text-slate-600">{t.text}</p>
       <p className="mt-4 text-xs font-medium text-slate-400">{t.who}</p>
       {href && (
-        <span className="mt-auto flex items-center gap-1.5 pt-5 text-sm font-semibold text-[#204788]">
+        <span className="mt-auto flex items-center gap-1.5 pt-5 text-sm font-semibold text-[#294898]">
           {cta}
           <ArrowRight className="size-4 transition-transform group-hover:translate-x-1" />
         </span>
@@ -147,7 +147,7 @@ function ToolCard({ tool: t, href, cta }: { tool: Tool; href?: string; cta?: str
     </>
   );
   const cls =
-    "group flex h-full flex-col rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-xl hover:shadow-[#163563]/10";
+    "group flex h-full flex-col rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-xl hover:shadow-[#1d3578]/10";
   return href ? (
     <Link href={href} className={cls}>
       {body}

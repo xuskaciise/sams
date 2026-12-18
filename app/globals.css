@@ -236,13 +236,13 @@
 /* ── Public FECT site (app/(site)) ───────────────────────────────────── */
 .site-grid-bg {
   background-image:
-    linear-gradient(to right, rgba(32, 71, 136, 0.06) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(32, 71, 136, 0.06) 1px, transparent 1px);
+    linear-gradient(to right, rgba(41, 72, 152, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(41, 72, 152, 0.06) 1px, transparent 1px);
   background-size: 44px 44px;
   mask-image: radial-gradient(ellipse 80% 70% at 50% 30%, #000 40%, transparent 100%);
 }
 .site-gradient-text {
-  background: linear-gradient(100deg, #163563 10%, #204788 45%, #2fa866 90%);
+  background: linear-gradient(100deg, #1d3578 10%, #294898 45%, #2fa866 90%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -276,8 +276,8 @@
 /* Home hero: moving grid + light beams travelling along it */
 .site-grid-move {
   background-image:
-    linear-gradient(to right, rgba(32, 71, 136, 0.07) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(32, 71, 136, 0.07) 1px, transparent 1px);
+    linear-gradient(to right, rgba(41, 72, 152, 0.07) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(41, 72, 152, 0.07) 1px, transparent 1px);
   background-size: 56px 56px;
   mask-image: radial-gradient(ellipse 75% 65% at 50% 45%, #000 30%, transparent 100%);
 }
@@ -287,9 +287,9 @@
 @keyframes site-spin { to { transform: rotate(360deg); } }
 @keyframes site-shine { from { background-position: 200% center; } to { background-position: -200% center; } }
 .site-beam-x { position: absolute; height: 1px; width: 22vw; background: linear-gradient(90deg, transparent, rgba(47, 168, 102, 0.9), transparent); }
-.site-beam-y { position: absolute; width: 1px; height: 26vh; background: linear-gradient(180deg, transparent, rgba(32, 71, 136, 0.7), transparent); }
+.site-beam-y { position: absolute; width: 1px; height: 26vh; background: linear-gradient(180deg, transparent, rgba(41, 72, 152, 0.7), transparent); }
 .site-shine-text {
-  background: linear-gradient(110deg, #163563 35%, #73e89c 50%, #163563 65%);
+  background: linear-gradient(110deg, #1d3578 35%, #73e89c 50%, #1d3578 65%);
   background-size: 250% auto;
   -webkit-background-clip: text;
   background-clip: text;
@@ -310,10 +310,10 @@
 .site-paper {
   background-color: #f4f7fb;
   background-image:
-    linear-gradient(to right, rgba(32, 71, 136, 0.09) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(32, 71, 136, 0.09) 1px, transparent 1px),
-    linear-gradient(to right, rgba(32, 71, 136, 0.04) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(32, 71, 136, 0.04) 1px, transparent 1px);
+    linear-gradient(to right, rgba(41, 72, 152, 0.09) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(41, 72, 152, 0.09) 1px, transparent 1px),
+    linear-gradient(to right, rgba(41, 72, 152, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(41, 72, 152, 0.04) 1px, transparent 1px);
   background-size: 64px 64px, 64px 64px, 16px 16px, 16px 16px;
 }
 @keyframes site-draw { from { stroke-dashoffset: 520; } to { stroke-dashoffset: 0; } }

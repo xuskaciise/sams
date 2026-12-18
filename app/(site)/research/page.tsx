@@ -33,9 +33,9 @@ export default function ResearchPage() {
         <div className="mt-8 grid max-w-2xl gap-3 sm:grid-cols-3">
           {counts.map((c) => (
             <div key={c.label} className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white/80 p-4 shadow-sm backdrop-blur">
-              <c.icon className="size-5 text-[#204788]" />
+              <c.icon className="size-5 text-[#294898]" />
               <div>
-                <p className="text-xl font-bold text-[#163563]">{c.value}</p>
+                <p className="text-xl font-bold text-[#1d3578]">{c.value}</p>
                 <p className="text-xs text-slate-500">{c.label}</p>
               </div>
             </div>
@@ -64,7 +64,7 @@ export default function ResearchPage() {
             </div>
           </Reveal>
           <Reveal delay={100}>
-            <div className="rounded-2xl bg-gradient-to-br from-[#163563] to-[#204788] p-5 text-white">
+            <div className="rounded-2xl bg-gradient-to-br from-[#1d3578] to-[#294898] p-5 text-white">
               <Upload className="size-6 text-[#73e89c]" />
               <h3 className="mt-3 font-semibold">Submit your project</h3>
               <p className="mt-1 text-sm text-blue-100">
@@ -75,7 +75,7 @@ export default function ResearchPage() {
         </aside>
       </section>
 
-      <section className="bg-[#f4f7fc] py-16">
+      <section className="bg-[#f3f6fc] py-16">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <SectionHeading
             center

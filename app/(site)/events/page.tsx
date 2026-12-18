@@ -69,7 +69,7 @@ export default function EventsPage() {
             <a
               key={s.id}
               href={`#${s.id}`}
-              className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 shadow-sm transition-all hover:-translate-y-0.5 hover:border-[#204788]/40 hover:text-[#163563]"
+              className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 shadow-sm transition-all hover:-translate-y-0.5 hover:border-[#294898]/40 hover:text-[#1d3578]"
             >
               <s.icon className="size-4 text-[#2fa866]" />
               {s.label}
@@ -90,17 +90,17 @@ export default function EventsPage() {
       />
 
       {/* Expo */}
-      <section id="expo" className="scroll-mt-24 bg-[#f4f7fc] py-20">
+      <section id="expo" className="scroll-mt-24 bg-[#f3f6fc] py-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <SectionTitle icon={Store} tone="green" eyebrow="Expo" title="Ideas on display" text="Showcases where students meet customers, investors and employers." />
 
           <Reveal className="mt-10">
-            <div className="grid overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-xl shadow-[#163563]/10 lg:grid-cols-2">
+            <div className="grid overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-xl shadow-[#1d3578]/10 lg:grid-cols-2">
               <div className="relative min-h-72">
                 <Image src="/images/fectify-3D.jpg" alt="THE FECT Commerce Expo" fill sizes="(min-width: 1024px) 50vw, 100vw" className="object-cover" />
                 <div className="absolute left-5 top-5 rounded-2xl bg-white/95 px-4 py-3 text-center shadow-lg">
                   <span className="block text-xs font-bold text-[#2fa866]">JAN</span>
-                  <span className="block text-3xl font-bold leading-none text-[#163563]">7</span>
+                  <span className="block text-3xl font-bold leading-none text-[#1d3578]">7</span>
                   <span className="block text-[11px] text-slate-500">2027</span>
                 </div>
               </div>
@@ -112,22 +112,22 @@ export default function EventsPage() {
                   partners exhibit and scout talent. Last year: 1,500+ visitors, 60+ exhibitors and 100+ deals started.
                 </p>
                 <div className="mt-6 grid gap-3 text-sm text-slate-700 sm:grid-cols-2">
-                  <span className="flex items-center gap-2"><CalendarDays className="size-4 text-[#204788]" />7 January 2027</span>
-                  <span className="flex items-center gap-2"><Clock className="size-4 text-[#204788]" />From 9:00 AM</span>
-                  <span className="flex items-center gap-2"><MapPin className="size-4 text-[#204788]" />SIU main campus</span>
-                  <span className="flex items-center gap-2"><Store className="size-4 text-[#204788]" />60+ stalls</span>
+                  <span className="flex items-center gap-2"><CalendarDays className="size-4 text-[#294898]" />7 January 2027</span>
+                  <span className="flex items-center gap-2"><Clock className="size-4 text-[#294898]" />From 9:00 AM</span>
+                  <span className="flex items-center gap-2"><MapPin className="size-4 text-[#294898]" />SIU main campus</span>
+                  <span className="flex items-center gap-2"><Store className="size-4 text-[#294898]" />60+ stalls</span>
                 </div>
                 <div className="mt-auto flex flex-wrap gap-3 pt-8">
                   <Link
                     href="/e/the-fect-commerce-expo-2027"
-                    className="inline-flex items-center gap-2 rounded-full bg-[#163563] px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-[#163563]/20 transition-transform hover:-translate-y-0.5"
+                    className="inline-flex items-center gap-2 rounded-full bg-[#1d3578] px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-[#1d3578]/20 transition-transform hover:-translate-y-0.5"
                   >
                     Event page
                     <ArrowUpRight className="size-4" />
                   </Link>
                   <Link
                     href="/flashback-2026"
-                    className="inline-flex items-center gap-2 rounded-full border border-slate-300 px-5 py-3 text-sm font-semibold text-slate-800 transition-colors hover:border-[#204788]/40"
+                    className="inline-flex items-center gap-2 rounded-full border border-slate-300 px-5 py-3 text-sm font-semibold text-slate-800 transition-colors hover:border-[#294898]/40"
                   >
                     Flashback 2026
                   </Link>
@@ -224,8 +224,8 @@ function EventList({ events }: { events: Ev[] }) {
     <div className="mt-10 grid gap-5 sm:grid-cols-2">
       {events.map((e, i) => (
         <Reveal key={e.title} delay={(i % 2) * 90}>
-          <article className="group flex h-full gap-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition-all hover:-translate-y-1 hover:shadow-xl hover:shadow-[#163563]/10">
-            <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-[#163563] to-[#204788] text-white shadow-lg shadow-[#163563]/20">
+          <article className="group flex h-full gap-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition-all hover:-translate-y-1 hover:shadow-xl hover:shadow-[#1d3578]/10">
+            <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-[#1d3578] to-[#294898] text-white shadow-lg shadow-[#1d3578]/20">
               <e.icon className="size-6" />
             </span>
             <div className="min-w-0">

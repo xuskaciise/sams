@@ -64,7 +64,7 @@ export function SiteHeader() {
       <div
         className={`relative transition-all duration-300 ${
           scrolled || mega
-            ? "border-b border-slate-200/80 bg-white/90 shadow-[0_8px_30px_-16px_rgba(22,53,99,0.35)] backdrop-blur-xl"
+            ? "border-b border-slate-200/80 bg-white/90 shadow-[0_8px_30px_-16px_rgba(41,72,152,0.35)] backdrop-blur-xl"
             : "border-b border-transparent bg-white/70 backdrop-blur-md"
         }`}
       >
@@ -74,7 +74,7 @@ export function SiteHeader() {
               <Image src="/fect_logo.png" alt="" width={64} height={64} priority className="size-full scale-[1.32] object-cover" />
             </span>
             <span className="flex flex-col justify-center border-l border-slate-200 pl-3">
-              <span className="font-[family-name:var(--font-display)] text-[19px] font-bold leading-none tracking-tight text-[#163563]">
+              <span className="font-[family-name:var(--font-display)] text-[19px] font-bold leading-none tracking-tight text-[#1d3578]">
                 FECT
               </span>
               <span className="mt-1 hidden text-[11.5px] leading-tight text-slate-500 sm:block">
@@ -100,7 +100,7 @@ export function SiteHeader() {
 
           <Link
             href="/login"
-            className="group relative ml-auto hidden items-center gap-1.5 overflow-hidden rounded-full bg-[#163563] px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-[#163563]/25 transition-all hover:-translate-y-0.5 lg:ml-3 lg:flex"
+            className="group relative ml-auto hidden items-center gap-1.5 overflow-hidden rounded-full bg-[#294898] px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-[#1d3578]/25 transition-all hover:-translate-y-0.5 lg:ml-3 lg:flex"
           >
             <span className="absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/25 to-transparent transition-transform duration-700 group-hover:translate-x-full" />
             Sign in
@@ -126,7 +126,7 @@ export function SiteHeader() {
           }`}
         >
           <div
-            className={`border-b border-slate-200 bg-white shadow-[0_30px_60px_-30px_rgba(22,53,99,0.35)] transition-all duration-300 ${
+            className={`border-b border-slate-200 bg-white shadow-[0_30px_60px_-30px_rgba(41,72,152,0.35)] transition-all duration-300 ${
               active ? "translate-y-0 opacity-100" : "-translate-y-2 opacity-0"
             }`}
           >
@@ -143,7 +143,7 @@ export function SiteHeader() {
 function TopBar({ hidden }: { hidden: boolean }) {
   return (
     <div
-      className={`overflow-hidden bg-[#0f2547] text-[12px] text-blue-100 transition-all duration-300 ${
+      className={`overflow-hidden bg-[#294898] text-[12px] text-blue-50 transition-all duration-300 ${
         hidden ? "max-h-0" : "max-h-10"
       }`}
     >
@@ -156,7 +156,7 @@ function TopBar({ hidden }: { hidden: boolean }) {
           href="/events#expo"
           className="group mx-auto flex min-w-0 items-center gap-2 font-medium text-white md:mx-0 md:ml-auto"
         >
-          <span className="rounded-full bg-[#73e89c] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#0f2547]">
+          <span className="rounded-full bg-[#73e89c] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#1d3578]">
             New
           </span>
           <Sparkles className="hidden size-3.5 text-[#73e89c] sm:block" />
@@ -196,8 +196,8 @@ function NavTrigger({
       onMouseLeave={onLeave}
       aria-expanded={item.children ? open : undefined}
       className={`relative flex items-center gap-1.5 rounded-full px-3.5 py-2 text-sm font-medium transition-colors ${
-        active || open ? "text-[#163563]" : "text-slate-600 hover:text-[#163563]"
-      } ${open ? "bg-[#eaf0f8]" : active ? "bg-[#eaf0f8]/70" : "hover:bg-slate-100"}`}
+        active || open ? "text-[#1d3578]" : "text-slate-600 hover:text-[#1d3578]"
+      } ${open ? "bg-[#e9eef9]" : active ? "bg-[#e9eef9]/70" : "hover:bg-slate-100"}`}
     >
       <Icon className="size-4" />
       {item.label}
@@ -205,7 +205,7 @@ function NavTrigger({
         <ChevronDown className={`size-3.5 transition-transform duration-300 ${open ? "rotate-180" : ""}`} />
       )}
       {active && (
-        <span className="absolute -bottom-[13px] left-1/2 h-[3px] w-6 -translate-x-1/2 rounded-full bg-gradient-to-r from-[#204788] to-[#2fa866]" />
+        <span className="absolute -bottom-[13px] left-1/2 h-[3px] w-6 -translate-x-1/2 rounded-full bg-gradient-to-r from-[#294898] to-[#2fa866]" />
       )}
     </Link>
   );
@@ -217,12 +217,12 @@ function MegaPanel({ item }: { item: NavItem }) {
   return (
     <div className="mx-auto grid max-w-7xl grid-cols-[230px_1fr_300px] gap-8 px-8 py-8">
       <div className="border-r border-slate-100 pr-8">
-        <span className="grid size-12 place-items-center rounded-2xl bg-gradient-to-br from-[#163563] to-[#204788] text-white shadow-lg shadow-[#163563]/25">
+        <span className="grid size-12 place-items-center rounded-2xl bg-gradient-to-br from-[#1d3578] to-[#294898] text-white shadow-lg shadow-[#1d3578]/25">
           <Icon className="size-6" />
         </span>
         <p className="mt-4 text-lg font-bold text-slate-900">{item.label}</p>
         <p className="mt-1 text-sm leading-relaxed text-slate-500">{item.blurb}</p>
-        <Link href={item.href} className="group mt-4 inline-flex items-center gap-1.5 text-sm font-semibold text-[#204788]">
+        <Link href={item.href} className="group mt-4 inline-flex items-center gap-1.5 text-sm font-semibold text-[#294898]">
           Overview
           <ArrowRight className="size-4 transition-transform group-hover:translate-x-1" />
         </Link>
@@ -236,7 +236,7 @@ function MegaPanel({ item }: { item: NavItem }) {
             style={{ animationDelay: `${i * 45}ms` }}
             className="site-mega-item group flex items-start gap-3.5 rounded-2xl border border-transparent p-3.5 transition-all hover:border-slate-200 hover:bg-[#f7f9fd] hover:shadow-sm"
           >
-            <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-[#eaf0f8] text-[#204788] transition-all duration-300 group-hover:bg-[#163563] group-hover:text-white group-hover:shadow-lg group-hover:shadow-[#163563]/25">
+            <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-[#e9eef9] text-[#294898] transition-all duration-300 group-hover:bg-[#1d3578] group-hover:text-white group-hover:shadow-lg group-hover:shadow-[#1d3578]/25">
               <c.icon className="size-5" />
             </span>
             <span className="min-w-0">
@@ -253,7 +253,7 @@ function MegaPanel({ item }: { item: NavItem }) {
       {f && (
         <Link
           href={f.href}
-          className="group relative flex flex-col overflow-hidden rounded-2xl bg-gradient-to-br from-[#163563] via-[#1c3f78] to-[#204788] p-6 text-white shadow-xl shadow-[#163563]/20"
+          className="group relative flex flex-col overflow-hidden rounded-2xl bg-gradient-to-br from-[#1d3578] via-[#22408a] to-[#294898] p-6 text-white shadow-xl shadow-[#1d3578]/20"
         >
           <div className="pointer-events-none absolute -right-10 -top-10 size-40 rounded-full bg-[#73e89c]/30 blur-2xl transition-transform duration-700 group-hover:scale-125" />
           <div className="pointer-events-none absolute inset-0 opacity-[0.08] [background-image:radial-gradient(#fff_1px,transparent_1px)] [background-size:16px_16px]" />
@@ -280,10 +280,10 @@ function MobileMenu({ pathname }: { pathname: string }) {
           <Link
             href={item.href}
             className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold ${
-              isActive(pathname, item.href) ? "bg-[#eaf0f8] text-[#163563]" : "text-slate-800"
+              isActive(pathname, item.href) ? "bg-[#e9eef9] text-[#1d3578]" : "text-slate-800"
             }`}
           >
-            <item.icon className="size-4.5 text-[#204788]" />
+            <item.icon className="size-4.5 text-[#294898]" />
             {item.label}
           </Link>
           {item.children && (
@@ -304,7 +304,7 @@ function MobileMenu({ pathname }: { pathname: string }) {
       ))}
       <Link
         href="/login"
-        className="mt-4 flex items-center justify-center gap-2 rounded-full bg-[#163563] px-4 py-3 text-sm font-semibold text-white"
+        className="mt-4 flex items-center justify-center gap-2 rounded-full bg-[#1d3578] px-4 py-3 text-sm font-semibold text-white"
       >
         Sign in to SAMS
         <ArrowRight className="size-4" />

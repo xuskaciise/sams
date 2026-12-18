@@ -106,8 +106,8 @@ export function LabsGrid() {
                 onClick={() => setArea(a)}
                 className={`rounded-full border px-4 py-2 text-sm font-medium transition-all ${
                   active
-                    ? "border-[#163563] bg-[#163563] text-white shadow-md shadow-[#163563]/20"
-                    : "border-slate-200 bg-white text-slate-600 hover:border-[#204788]/40 hover:text-[#163563]"
+                    ? "border-[#1d3578] bg-[#1d3578] text-white shadow-md shadow-[#1d3578]/20"
+                    : "border-slate-200 bg-white text-slate-600 hover:border-[#294898]/40 hover:text-[#1d3578]"
                 }`}
               >
                 {a}
@@ -122,7 +122,7 @@ export function LabsGrid() {
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="Search labs or tools…"
-            className="h-11 w-full rounded-full border border-slate-200 bg-white pl-10 pr-4 text-sm shadow-sm outline-none transition focus:border-[#204788] focus:ring-4 focus:ring-[#204788]/10"
+            className="h-11 w-full rounded-full border border-slate-200 bg-white pl-10 pr-4 text-sm shadow-sm outline-none transition focus:border-[#294898] focus:ring-4 focus:ring-[#294898]/10"
           />
         </label>
       </div>
@@ -136,7 +136,7 @@ export function LabsGrid() {
           {shown.map((l) => (
             <article
               key={l.name}
-              className="group flex flex-col rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-xl hover:shadow-[#163563]/10"
+              className="group flex flex-col rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-xl hover:shadow-[#1d3578]/10"
             >
               <div className="flex items-start justify-between gap-3">
                 <IconBadge icon={l.icon} tone={l.tone} size="lg" />
@@ -162,10 +162,10 @@ export function LabsGrid() {
               </div>
               <Link
                 href="/login"
-                className="mt-auto flex items-center justify-between pt-6 text-sm font-semibold text-[#204788]"
+                className="mt-auto flex items-center justify-between pt-6 text-sm font-semibold text-[#294898]"
               >
                 Open lab
-                <span className="grid size-8 place-items-center rounded-full bg-[#eaf0f8] transition-all group-hover:bg-[#163563] group-hover:text-white">
+                <span className="grid size-8 place-items-center rounded-full bg-[#e9eef9] transition-all group-hover:bg-[#1d3578] group-hover:text-white">
                   <ArrowRight className="size-4" />
                 </span>
               </Link>

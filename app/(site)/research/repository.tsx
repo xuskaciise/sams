@@ -27,7 +27,7 @@ const ITEMS: Item[] = [
 ];
 
 const KIND: Record<Kind, { icon: LucideIcon; style: string }> = {
-  Thesis: { icon: GraduationCap, style: "bg-[#eaf0f8] text-[#204788]" },
+  Thesis: { icon: GraduationCap, style: "bg-[#e9eef9] text-[#294898]" },
   Paper: { icon: FileText, style: "bg-violet-50 text-violet-700" },
   Dataset: { icon: Database, style: "bg-emerald-50 text-emerald-700" },
   Code: { icon: FileCode2, style: "bg-amber-50 text-amber-700" },
@@ -53,14 +53,14 @@ export function Repository() {
 
   return (
     <div>
-      <div className="rounded-3xl border border-slate-200 bg-white p-4 shadow-xl shadow-[#163563]/5 sm:p-5">
+      <div className="rounded-3xl border border-slate-200 bg-white p-4 shadow-xl shadow-[#1d3578]/5 sm:p-5">
         <label className="relative block">
           <Search className="pointer-events-none absolute left-4 top-1/2 size-5 -translate-y-1/2 text-slate-400" />
           <input
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="Search titles, topics or keywords — e.g. “machine learning”"
-            className="h-13 w-full rounded-2xl border border-slate-200 bg-slate-50/60 pl-12 pr-4 text-sm outline-none transition focus:border-[#204788] focus:bg-white focus:ring-4 focus:ring-[#204788]/10"
+            className="h-13 w-full rounded-2xl border border-slate-200 bg-slate-50/60 pl-12 pr-4 text-sm outline-none transition focus:border-[#294898] focus:bg-white focus:ring-4 focus:ring-[#294898]/10"
           />
         </label>
         <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -71,7 +71,7 @@ export function Repository() {
                 type="button"
                 onClick={() => setKind(k)}
                 className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all ${
-                  kind === k ? "bg-[#163563] text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                  kind === k ? "bg-[#1d3578] text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"
                 }`}
               >
                 {k}
@@ -81,7 +81,7 @@ export function Repository() {
           <select
             value={area}
             onChange={(e) => setArea(e.target.value)}
-            className="h-9 rounded-full border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 outline-none focus:border-[#204788]"
+            className="h-9 rounded-full border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 outline-none focus:border-[#294898]"
           >
             {AREAS.map((a) => (
               <option key={a}>{a}</option>
@@ -100,7 +100,7 @@ export function Repository() {
           return (
             <article
               key={i.title}
-              className="group flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-5 transition-all hover:border-[#204788]/25 hover:shadow-lg hover:shadow-[#163563]/5 sm:flex-row sm:items-start"
+              className="group flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-5 transition-all hover:border-[#294898]/25 hover:shadow-lg hover:shadow-[#1d3578]/5 sm:flex-row sm:items-start"
             >
               <span className={`grid size-12 shrink-0 place-items-center rounded-xl ${K.style}`}>
                 <K.icon className="size-5" />
@@ -112,7 +112,7 @@ export function Repository() {
                   <span className="text-slate-300">•</span>
                   <span className="text-slate-500">{i.year}</span>
                 </div>
-                <h3 className="mt-1.5 font-semibold text-slate-900 group-hover:text-[#163563]">{i.title}</h3>
+                <h3 className="mt-1.5 font-semibold text-slate-900 group-hover:text-[#1d3578]">{i.title}</h3>
                 <p className="mt-1 text-sm leading-relaxed text-slate-600">{i.text}</p>
                 <div className="mt-3 flex flex-wrap items-center gap-1.5">
                   <span className="mr-1 flex items-center gap-1 text-xs text-slate-500">

@@ -10617,12 +10617,15 @@ New feature — public FECT website (branch `feature/fect-landing`):
     fect@siu.edu.so.
   - Follow-up 9 (owner's reference: two slanted message cards stacked): the
     leadership section is dark blue (radial gradient + circuit lines +
-    sparkles); Dean and HOD are wide, slanted (-2.2deg / 2deg) glass cards
-    stacked vertically: cut-out portrait on the left rising above the card
-    edge, name + verified badge, message/about, contacts. On md+ each card
-    is `sticky`, so while scrolling the HOD card slides over the Dean's; the
-    covered card "sinks" (smaller/darker) via `--sink` (0..1) set by a
-    rAF scroll handler in `DeanMessage`. Hover straightens and lifts a card.
-    Styles: `.site-stack-card` in globals.css. `tilt.tsx` was removed.
+    sparkles) with two COMPACT slanted glass cards (cut-out portrait rising
+    above the edge, role chip, name + verified badge, 3-line message,
+    "Read the full message" -> popup dialog, email/phone). On md+ the
+    section is 200vh with a sticky full-screen stage: `--p` (0..1, from a
+    rAF scroll handler in `DeanMessage`, finishing at 75% of the travel)
+    drives `.site-fan-a/-b` in globals.css — at 0 the cards are stacked and
+    tipped back in 3D (rotateX, translateZ), at 1 spread apart and upright;
+    everything stays on one screen. Hover pushes a card forward. Phones:
+    plain slanted cards overlapping a little, no sticky. Reduced motion:
+    --p = 1. `tilt.tsx` was removed.
 
 Update this section whenever a phase is completed.

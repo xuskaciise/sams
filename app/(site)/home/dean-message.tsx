@@ -2,8 +2,7 @@
 
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
-import { BadgeCheck, ChevronDown, GraduationCap, HardHat, Mail, Phone, Sparkle, type LucideIcon } from "lucide-react";
-import { Reveal } from "../reveal";
+import { BadgeCheck, GraduationCap, HardHat, Mail, Phone, Sparkle, X, type LucideIcon } from "lucide-react";
 
 // Faculty leadership: the Dean (whole faculty) and the Head of the Civil
 // Engineering department, as two matching cards. The dean's message text is
@@ -70,28 +69,29 @@ const LEADERS: Leader[] = [
 ];
 
 export function DeanMessage() {
-  const stack = useRef<HTMLDivElement>(null);
+  const section = useRef<HTMLElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
+  const [reading, setReading] = useState<Leader | null>(null);
 
-  // As the next card slides up over a stuck card, the stuck one sinks back:
-  // a little smaller, a little darker. Pure presentation, rAF-throttled.
+  // Scroll-linked 3D: --p goes 0 -> 1 while the section scrolls past. At 0
+  // the cards sit stacked and tipped back in 3D; at 1 they've spread apart
+  // and stand up flat. The stage is sticky, so everything stays in view.
   useEffect(() => {
-    const root = stack.current;
-    if (!root) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const sec = section.current;
+    const st = stage.current;
+    if (!sec || !st) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      st.style.setProperty("--p", "1");
+      return;
+    }
     let raf = 0;
     const update = () => {
       raf = 0;
-      const items = Array.from(root.querySelectorAll<HTMLElement>("[data-stack-card]"));
-      items.forEach((el, i) => {
-        const next = items[i + 1];
-        let p = 0;
-        if (next) {
-          const a = el.getBoundingClientRect();
-          const b = next.getBoundingClientRect();
-          p = Math.min(1, Math.max(0, (a.bottom - b.top) / a.height));
-        }
-        el.style.setProperty("--sink", String(p));
-      });
+      const r = sec.getBoundingClientRect();
+      const travel = r.height - window.innerHeight;
+      const raw = travel > 0 ? -r.top / travel : 1;
+      const p = Math.min(1, Math.max(0, raw / 0.75));
+      st.style.setProperty("--p", p.toFixed(3));
     };
     const onScroll = () => {
       if (!raf) raf = requestAnimationFrame(update);
@@ -106,112 +106,125 @@ export function DeanMessage() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!reading) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setReading(null);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [reading]);
+
   return (
-    <section className="relative overflow-x-clip bg-[radial-gradient(ellipse_at_50%_35%,#2f55b0_0%,#1d3578_45%,#142a62_100%)] py-20 text-white sm:py-28">
-      <div className="pointer-events-none absolute inset-0 site-circuit-lines opacity-60" />
-      <Sparkle className="pointer-events-none absolute left-[8%] top-[18%] size-8 fill-white text-white opacity-90" />
-      <Sparkle className="pointer-events-none absolute right-[10%] top-[55%] size-5 fill-[#73e89c] text-[#73e89c]" />
-      <Sparkle className="pointer-events-none absolute bottom-[10%] left-[14%] size-4 fill-white/70 text-white/70" />
+    <section
+      ref={section}
+      className="relative bg-[radial-gradient(ellipse_at_50%_40%,#2f55b0_0%,#1d3578_48%,#142a62_100%)] text-white md:h-[200vh]"
+    >
+      <div className="relative overflow-hidden py-16 md:sticky md:top-[68px] md:flex md:h-[calc(100vh-68px)] md:flex-col md:justify-center md:py-6">
+        <div className="pointer-events-none absolute inset-0 site-circuit-lines opacity-60" />
+        <Sparkle className="pointer-events-none absolute left-[8%] top-[16%] size-8 fill-white text-white" />
+        <Sparkle className="pointer-events-none absolute right-[9%] top-[62%] size-5 fill-[#73e89c] text-[#73e89c]" />
+        <Sparkle className="pointer-events-none absolute bottom-[8%] left-[15%] size-4 fill-white/70 text-white/70" />
 
-      <div className="relative mx-auto max-w-5xl px-4 sm:px-6 lg:px-8">
-        <Reveal className="text-center">
-          <p className="text-sm font-semibold text-[#73e89c]">Faculty leadership</p>
-          <h2 className="mt-2 font-[family-name:var(--font-display)] text-3xl font-bold tracking-tight sm:text-[2.6rem]">
-            A word from the people who lead FECT
-          </h2>
-          <p className="mx-auto mt-3 max-w-xl text-[15px] text-blue-100/80">
-            The dean of the faculty and the head of Civil Engineering.
-          </p>
-        </Reveal>
+        <div className="relative mx-auto w-full max-w-4xl px-4 sm:px-6">
+          <div className="text-center">
+            <p className="text-sm font-semibold text-[#73e89c]">Faculty leadership</p>
+            <h2 className="mt-1.5 font-[family-name:var(--font-display)] text-3xl font-bold tracking-tight sm:text-4xl">
+              A word from the people who lead FECT
+            </h2>
+          </div>
 
-        <div ref={stack} className="mt-16 sm:mt-24 md:pb-[28vh]">
-          {LEADERS.map((l, i) => (
-            <div
-              key={l.key}
-              data-stack-card
-              className={`md:sticky ${i < LEADERS.length - 1 ? "mb-14 md:mb-[22vh]" : ""}`}
-              style={{ top: `${120 + i * 26}px` }}
-            >
-              <LeaderCard l={l} index={i} />
-            </div>
-          ))}
+          <div ref={stage} className="site-fan relative mt-10 md:mt-8 md:h-[480px] md:[perspective:1400px]">
+            {LEADERS.map((l, i) => (
+              <div key={l.key} className={`site-fan-card ${i === 0 ? "site-fan-a" : "site-fan-b"}`}>
+                <LeaderCard l={l} onRead={() => setReading(l)} />
+              </div>
+            ))}
+          </div>
         </div>
       </div>
+
+      {reading && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Message from ${reading.name}`}
+          onClick={() => setReading(null)}
+          className="fixed inset-0 z-[60] grid place-items-center bg-[#0b1838]/70 p-4 backdrop-blur-sm"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative max-h-[85dvh] w-full max-w-2xl overflow-y-auto rounded-3xl bg-white p-7 text-slate-700 shadow-2xl sm:p-9"
+          >
+            <button
+              type="button"
+              onClick={() => setReading(null)}
+              aria-label="Close"
+              className="absolute right-4 top-4 grid size-9 place-items-center rounded-full bg-[#f3f6fc] text-[#1d3578] hover:bg-[#e9eef9]"
+            >
+              <X className="size-4" />
+            </button>
+            <p className="text-sm font-semibold text-[#2fa866]">{reading.role}</p>
+            <h3 className="mt-1 font-[family-name:var(--font-display)] text-2xl font-bold text-[#1d3578]">{reading.name}</h3>
+            <p className="text-sm text-slate-500">{reading.title}</p>
+            <div className="mt-5 space-y-3 text-[15.5px] leading-relaxed">
+              {(reading.message ?? [reading.about ?? ""]).map((p) => (
+                <p key={p.slice(0, 24)}>{p}</p>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   );
 }
 
-function LeaderCard({ l, index }: { l: Leader; index: number }) {
-  const [open, setOpen] = useState(false);
+function LeaderCard({ l, onRead }: { l: Leader; onRead: () => void }) {
   const RoleIcon = l.roleIcon;
-  const [first, ...rest] = l.message ?? [];
-  const tilt = index % 2 === 0 ? "-2.2deg" : "2deg";
+  const text = l.message?.[0] ?? l.about ?? "";
+  const hasMore = (l.message?.length ?? 0) > 1;
 
   return (
-    <article
-      style={{ ["--tilt" as string]: tilt }}
-      className="site-stack-card group relative grid rounded-[30px] border border-white/20 bg-gradient-to-br from-[#3359b4]/95 via-[#264a9f]/95 to-[#1d3578]/95 shadow-[0_40px_80px_-30px_rgba(5,15,45,0.8),inset_0_1px_0_rgba(255,255,255,0.18)] backdrop-blur-md md:grid-cols-[300px_1fr]"
-    >
-      {/* portrait: cut-out rises above the card's top edge */}
-      <div className="relative h-64 md:h-auto md:min-h-[300px]">
-        <div className="absolute inset-0" style={{ clipPath: "inset(-45% 0 0 0 round 0 0 30px 30px)" }}>
+    <article className="site-fan-inner group relative grid grid-cols-[120px_1fr] overflow-visible rounded-[26px] border border-white/20 bg-gradient-to-br from-[#3359b4]/95 via-[#264a9f]/95 to-[#1d3578]/95 shadow-[0_40px_80px_-30px_rgba(5,15,45,0.85),inset_0_1px_0_rgba(255,255,255,0.18)] backdrop-blur-md sm:grid-cols-[190px_1fr]">
+      {/* cut-out rises above the top edge */}
+      <div className="relative">
+        <div className="absolute inset-0" style={{ clipPath: "inset(-40% 0 0 0 round 0 0 0 26px)" }}>
           <Image
             src={l.cutout.src}
             alt={l.alt}
             width={l.cutout.width}
             height={l.cutout.height}
-            sizes="320px"
+            sizes="200px"
             style={{ height: l.cutout.style.height, bottom: l.cutout.style.bottom }}
-            className="absolute left-1/2 w-auto max-w-none -translate-x-1/2 drop-shadow-[0_25px_30px_rgba(5,15,45,0.55)] transition-transform duration-500 group-hover:-translate-y-2"
+            className="absolute left-1/2 w-auto max-w-none -translate-x-1/2 drop-shadow-[0_20px_24px_rgba(5,15,45,0.55)] transition-transform duration-500 group-hover:-translate-y-1.5"
           />
         </div>
-        <span className="absolute left-5 top-5 inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-[#294898] shadow-lg">
+      </div>
+
+      <div className="min-w-0 px-4 py-5 sm:px-6 sm:py-6">
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-2.5 py-1 text-[11px] font-semibold text-[#294898]">
           <RoleIcon className="size-3.5" />
           {l.role}
         </span>
-      </div>
-
-      <div className="p-6 sm:p-8 md:pl-2">
-        <h3 className="font-[family-name:var(--font-display)] text-2xl font-bold leading-tight sm:text-[1.75rem]">
+        <h3 className="mt-2 font-[family-name:var(--font-display)] text-lg font-bold leading-tight sm:text-[1.45rem]">
           {l.name}
-          <BadgeCheck className="mb-1 ml-2 inline size-6 fill-white align-middle text-[#294898]" aria-label="Verified" />
+          <BadgeCheck className="mb-0.5 ml-1.5 inline size-5 fill-white align-middle text-[#294898]" aria-label="Verified" />
         </h3>
-        <p className="mt-1 text-sm text-blue-100/80">{l.title}</p>
-
-        <div className="mt-5 space-y-3 text-[15px] leading-relaxed text-blue-50/95">
-          <p>{first ?? l.about}</p>
-          {rest.length > 0 && (
-            <>
-              <div
-                className={`grid transition-[grid-template-rows,opacity] duration-500 ease-out ${
-                  open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
-                }`}
-              >
-                <div className="space-y-3 overflow-hidden">
-                  {rest.map((p) => (
-                    <p key={p.slice(0, 24)}>{p}</p>
-                  ))}
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setOpen((o) => !o)}
-                aria-expanded={open}
-                className="inline-flex items-center gap-1 text-[13px] font-semibold text-[#73e89c] hover:underline"
-              >
-                {open ? "Show less" : "Read the full message"}
-                <ChevronDown className={`size-4 transition-transform duration-300 ${open ? "rotate-180" : ""}`} />
-              </button>
-            </>
+        <p className="text-[12.5px] text-blue-100/80">{l.title}</p>
+        <p className="mt-3 line-clamp-3 text-[14px] leading-relaxed text-blue-50/95">{text}</p>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          {hasMore && (
+            <button
+              type="button"
+              onClick={onRead}
+              className="rounded-full bg-[#73e89c] px-3 py-1.5 text-[12.5px] font-semibold text-[#1d3578] transition-transform hover:-translate-y-0.5"
+            >
+              Read the full message
+            </button>
           )}
-        </div>
-
-        <div className="mt-6 flex flex-wrap gap-2 border-t border-white/15 pt-5">
-          <a href={`mailto:${l.email}`} className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 text-[13px] font-medium text-white ring-1 ring-white/15 transition-colors hover:bg-white/20">
+          <a href={`mailto:${l.email}`} className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 text-[12.5px] font-medium text-white ring-1 ring-white/15 hover:bg-white/20">
             <Mail className="size-3.5 text-[#73e89c]" />
             {l.email}
           </a>
-          <a href="tel:+252613999945" className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 text-[13px] font-medium text-white ring-1 ring-white/15 transition-colors hover:bg-white/20">
+          <a href="tel:+252613999945" className="hidden items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 text-[12.5px] font-medium text-white ring-1 ring-white/15 hover:bg-white/20 sm:inline-flex">
             <Phone className="size-3.5 text-[#73e89c]" />
             +252 61 3999945
           </a>

@@ -331,18 +331,41 @@
 }
 
 
-/* Leadership cards stacked like messages: slanted, straighten on hover,
-   sink back as the next card slides over them (--sink 0..1 set in JS). */
-.site-stack-card {
-  --sink: 0;
-  transform: rotate(var(--tilt, 0deg)) scale(calc(1 - var(--sink) * 0.06)) translateY(calc(var(--sink) * -14px));
-  filter: brightness(calc(1 - var(--sink) * 0.25));
-  transition: transform 0.5s cubic-bezier(0.2, 0.7, 0.2, 1), filter 0.3s ease, box-shadow 0.4s ease;
-  will-change: transform;
+/* Leadership: Dean + HOD cards. Phones: two slanted cards overlapping a
+   little. md+: a sticky 3D stage — --p (0..1, from scroll) takes them from
+   stacked and tipped back to spread apart and upright. */
+.site-fan { --p: 1; }
+.site-fan-card { position: relative; }
+.site-fan-a .site-fan-inner { transform: rotate(-2deg); }
+.site-fan-b { margin-top: -14px; }
+.site-fan-b .site-fan-inner { transform: rotate(1.8deg); }
+.site-fan-inner { transition: transform 0.4s cubic-bezier(0.2, 0.7, 0.2, 1); }
+@media (min-width: 768px) {
+  .site-fan { --p: 0; transform-style: preserve-3d; }
+  .site-fan-card {
+    position: absolute; inset-inline: 0; top: 50%;
+    transform-style: preserve-3d;
+    will-change: transform;
+  }
+  .site-fan-b { margin-top: 0; }
+  .site-fan-a {
+    z-index: 1;
+    transform:
+      translateY(calc(-50% - 72px - var(--p) * 58px))
+      translateZ(calc((1 - var(--p)) * -90px))
+      rotateX(calc((1 - var(--p)) * 22deg))
+      rotate(calc(-3.5deg + var(--p) * 2deg));
+  }
+  .site-fan-b {
+    z-index: 2;
+    transform:
+      translateY(calc(-50% + 52px + var(--p) * 116px))
+      rotateX(calc((1 - var(--p)) * 22deg))
+      rotate(calc(2.5deg - var(--p) * 1.2deg));
+  }
+  .site-fan-a .site-fan-inner, .site-fan-b .site-fan-inner { transform: none; }
+  .site-fan-card:hover .site-fan-inner { transform: translateZ(40px) scale(1.015); }
 }
-[data-stack-card] { --sink: 0; }
-[data-stack-card] .site-stack-card { --sink: inherit; }
-.site-stack-card:hover { transform: rotate(0deg) translateY(-6px) scale(1.01); filter: none; }
 @media (prefers-reduced-motion: reduce) {
-  .site-stack-card, .site-stack-card:hover { transform: none; transition: none; }
+  .site-fan-inner { transition: none; }
 }

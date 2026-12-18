@@ -10520,4 +10520,13 @@ Follow-up — clear old "Pending" marks in one click (branch
   an "N not published" chip so they're easy to find. A still-DRAFT
   ASSESSMENT is unchanged (its own Publish button).
 
+Ops — second domain fect.siu.edu.so (branch `feature/fect-domain`): DNS
+  (HostGator) already points it at the VPS. `deploy/nginx/fect.siu.edu.so.conf`
+  (host nginx -> 127.0.0.1:3010) + `deploy/setup-domains.sh`, run at the end
+  of every deploy: installs the site only if missing, then `certbot --nginx
+  --redirect` only if there's no certificate yet; never fails the deploy.
+  Add a domain = add a conf file + its name in DOMAINS. Nothing in the app is
+  tied to a domain (cookies are host-only, so each domain has its own login);
+  the WhatsApp "login domain" setting is separate (Admin -> WhatsApp).
+
 Update this section whenever a phase is completed.

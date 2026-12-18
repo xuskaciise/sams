@@ -110,5 +110,8 @@ jobs:
             exit 1
           fi
 
+          # Extra domains (nginx + HTTPS). Never fails the deploy.
+          bash /root/SAMS/deploy/setup-domains.sh || echo "domain setup warning"
+
           docker image prune -f
           REMOTE

@@ -10678,4 +10678,11 @@ Follow-up — Home hero search (`app/(site)/site-search.tsx`, above the
   empty, Ctrl/⌘+K to focus, ↑/↓/Enter/Esc. Browser-only, sends nothing.
   Add a page to search = add it to SITE_NAV or `EXTRA`.
 
+Follow-up — Home: the moving disciplines strip (marquee) is removed; "Four
+  doors into FECT" is now a 2x2 grid of rich cards (`Door` in
+  home/page.tsx): Virtual Labs featured in navy, the others white with a
+  coloured top line; each lists what's inside it straight from SITE_NAV's
+  children (so the cards and the menu never drift apart). `SectionHeading`
+  (site-ui.tsx) now uses the display font in navy, sentence-case eyebrow.
+
 Update this section whenever a phase is completed.

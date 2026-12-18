@@ -17,7 +17,6 @@ import {
   PartyPopper,
   Quote,
   ShieldCheck,
-  Sparkles,
   Store,
   Trophy,
   Wrench,
@@ -26,6 +25,7 @@ import { Reveal } from "../reveal";
 import { LabEmulator } from "../lab-emulator";
 import { SiteSearch } from "../site-search";
 import { CtaBand, IconBadge, SectionHeading } from "../site-ui";
+import { SITE_NAV } from "../site-nav";
 
 export const metadata: Metadata = {
   title: { absolute: "FECT Hub — Somali International University" },
@@ -36,7 +36,7 @@ const pillars = [
     icon: FlaskConical,
     tone: "blue" as const,
     title: "Virtual Labs",
-    text: "Networking, programming, electronics and cybersecurity labs you can open from any laptop — day or night.",
+    text: "Networking, programming, cybersecurity and AI labs you can open from any laptop — day or night.",
     href: "/labs",
     cta: "Explore labs",
   },
@@ -96,37 +96,10 @@ const events = [
   },
 ];
 
-const marquee = [
-  "Computer Science",
-  "Information Technology",
-  "Software Engineering",
-  "Networking",
-  "Cybersecurity",
-  "Data Science",
-  "Electronics",
-  "Artificial Intelligence",
-  "Cloud Computing",
-  "Digital Business",
-];
-
 export default function HomePage() {
   return (
     <>
       <Hero />
-
-      {/* Marquee of disciplines */}
-      <div className="relative overflow-hidden border-y border-slate-200/70 bg-white py-4">
-        <div className="pointer-events-none absolute inset-y-0 left-0 z-10 w-24 bg-gradient-to-r from-white to-transparent" />
-        <div className="pointer-events-none absolute inset-y-0 right-0 z-10 w-24 bg-gradient-to-l from-white to-transparent" />
-        <div className="site-marquee flex w-max gap-10">
-          {[...marquee, ...marquee].map((m, i) => (
-            <span key={i} className="flex items-center gap-2 whitespace-nowrap text-sm font-medium text-slate-500">
-              <Sparkles className="size-3.5 text-[#2fa866]" />
-              {m}
-            </span>
-          ))}
-        </div>
-      </div>
 
       {/* Pillars */}
       <section id="explore" className="mx-auto max-w-7xl scroll-mt-24 px-4 py-20 sm:px-6 lg:px-8">
@@ -136,24 +109,10 @@ export default function HomePage() {
           title="Four doors into FECT"
           text="Whether you're practicing a lab, joining an event, looking for a past project or opening an app — start here."
         />
-        <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="mt-12 grid gap-5 md:grid-cols-2">
           {pillars.map((p, i) => (
-            <Reveal key={p.href} delay={i * 90}>
-              <Link
-                href={p.href}
-                className="group relative flex h-full flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition-all duration-300 hover:-translate-y-1.5 hover:border-[#294898]/25 hover:shadow-xl hover:shadow-[#1d3578]/10"
-              >
-                <div className="pointer-events-none absolute -right-10 -top-10 size-32 rounded-full bg-[#e9eef9] opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
-                <div className="relative">
-                  <IconBadge icon={p.icon} tone={p.tone} size="lg" />
-                  <h3 className="mt-5 text-lg font-semibold text-slate-900">{p.title}</h3>
-                  <p className="mt-2 text-sm leading-relaxed text-slate-600">{p.text}</p>
-                </div>
-                <span className="relative mt-auto flex items-center gap-1.5 pt-6 text-sm font-semibold text-[#294898]">
-                  {p.cta}
-                  <ArrowRight className="size-4 transition-transform group-hover:translate-x-1" />
-                </span>
-              </Link>
+            <Reveal key={p.href} delay={i * 80} className="h-full">
+              <Door door={p} featured={i === 0} />
             </Reveal>
           ))}
         </div>
@@ -465,5 +424,89 @@ function DeanWelcome() {
         </div>
       </article>
     </Reveal>
+  );
+}
+
+// One "door" on the home page: what the section is, the things inside it
+// (taken from the site menu, so they never drift apart) and where to go.
+const DOOR_TONE = {
+  blue: { line: "bg-[#294898]", tile: "bg-[#e9eef9] text-[#294898]" },
+  green: { line: "bg-[#2fa866]", tile: "bg-[#e4f7ec] text-[#1f8f52]" },
+  violet: { line: "bg-[#7c3aed]", tile: "bg-[#f1eafe] text-[#6d28d9]" },
+  amber: { line: "bg-[#f59e0b]", tile: "bg-[#fff3dc] text-[#b45309]" },
+} as const;
+
+function Door({ door, featured }: { door: (typeof pillars)[number]; featured: boolean }) {
+  const Icon = door.icon;
+  const inside = SITE_NAV.find((n) => n.href === door.href)?.children ?? [];
+  const tone = DOOR_TONE[door.tone];
+  return (
+    <Link
+      href={door.href}
+      className={`group relative flex h-full flex-col overflow-hidden rounded-3xl border p-7 transition-all duration-300 hover:-translate-y-1 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#73e89c]/50 sm:p-8 ${
+        featured
+          ? "border-[#1d3578] bg-gradient-to-br from-[#3359b4] via-[#294898] to-[#1d3578] text-white shadow-[0_30px_60px_-30px_rgba(29,53,120,0.7)]"
+          : "border-[#d4dcef] bg-white shadow-[0_20px_45px_-35px_rgba(29,53,120,0.5)] hover:border-[#294898]/30 hover:shadow-[0_30px_60px_-35px_rgba(29,53,120,0.55)]"
+      }`}
+    >
+      {featured ? (
+        <div aria-hidden className="pointer-events-none absolute inset-0 site-circuit-lines opacity-40" />
+      ) : (
+        <span aria-hidden className={`absolute inset-x-0 top-0 h-1 ${tone.line}`} />
+      )}
+
+      <div className="relative flex items-start gap-4">
+        <span
+          className={`grid size-14 shrink-0 place-items-center rounded-2xl ${
+            featured ? "bg-white/15 text-[#73e89c] ring-1 ring-white/20" : tone.tile
+          }`}
+        >
+          <Icon className="size-7" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <h3
+            className={`font-[family-name:var(--font-display)] text-[1.45rem] font-bold leading-tight ${
+              featured ? "text-white" : "text-[#1d3578]"
+            }`}
+          >
+            {door.title}
+          </h3>
+          <p className={`mt-2 text-[15px] leading-relaxed ${featured ? "text-blue-100/90" : "text-slate-600"}`}>{door.text}</p>
+        </div>
+        <span
+          aria-hidden
+          className={`hidden size-10 shrink-0 place-items-center rounded-full transition-all duration-300 group-hover:translate-x-0.5 sm:grid ${
+            featured ? "bg-[#73e89c] text-[#1d3578]" : "bg-[#f3f6fc] text-[#294898] group-hover:bg-[#294898] group-hover:text-white"
+          }`}
+        >
+          <ArrowUpRight className="size-5" />
+        </span>
+      </div>
+
+      {inside.length > 0 && (
+        <ul className="relative mt-6 flex flex-wrap gap-2">
+          {inside.map(({ label, icon: ItemIcon }) => (
+            <li
+              key={label}
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] font-medium ${
+                featured ? "bg-white/10 text-white ring-1 ring-white/15" : "border border-[#e3e9f5] bg-[#f8faff] text-[#1d3578]"
+              }`}
+            >
+              <ItemIcon className={`size-3.5 ${featured ? "text-[#73e89c]" : "text-[#294898]"}`} />
+              {label}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <span
+        className={`relative mt-auto flex items-center gap-1.5 pt-7 text-sm font-semibold ${
+          featured ? "text-[#73e89c]" : "text-[#294898]"
+        }`}
+      >
+        {door.cta}
+        <ArrowRight className="size-4 transition-transform group-hover:translate-x-1" />
+      </span>
+    </Link>
   );
 }

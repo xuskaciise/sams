@@ -369,3 +369,37 @@
 @media (prefers-reduced-motion: reduce) {
   .site-fan-inner { transition: none; }
 }
+
+/* Custom cursor on the public FECT site (app/(site)/site-cursor.tsx).
+   Brand colours; turns white over sections marked data-cursor-dark. */
+html.site-cursor-on, html.site-cursor-on * { cursor: none !important; }
+html.site-cursor-on input, html.site-cursor-on textarea { cursor: text !important; }
+.site-cursor-ring, .site-cursor-dot {
+  position: fixed; left: 0; top: 0; z-index: 9999; pointer-events: none;
+  border-radius: 9999px; opacity: 0;
+}
+.site-cursor-ring[data-show="1"], .site-cursor-dot[data-show="1"] { opacity: 1; }
+.site-cursor-ring {
+  width: 54px; height: 54px;
+  border: 2px solid rgba(41, 72, 152, 0.85);
+  box-shadow: 0 0 0 4px rgba(41, 72, 152, 0.08);
+  transition: opacity 0.25s ease, width 0.3s cubic-bezier(0.2, 0.7, 0.2, 1),
+    height 0.3s cubic-bezier(0.2, 0.7, 0.2, 1), background-color 0.3s ease,
+    border-color 0.3s ease, box-shadow 0.3s ease;
+}
+.site-cursor-ring[data-dark="1"] { border-color: rgba(255, 255, 255, 0.9); box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.08); }
+.site-cursor-ring[data-hot="1"] {
+  width: 86px; height: 86px;
+  border-color: #2fa866;
+  background-color: rgba(115, 232, 156, 0.16);
+  box-shadow: 0 0 30px 4px rgba(115, 232, 156, 0.35);
+}
+.site-cursor-ring[data-down="1"] { width: 40px; height: 40px; }
+.site-cursor-ring[data-hot="1"][data-down="1"] { width: 66px; height: 66px; }
+.site-cursor-ring[data-text="1"] { width: 4px; height: 30px; border-radius: 2px; border-width: 0; background-color: #294898; box-shadow: none; }
+.site-cursor-dot {
+  width: 9px; height: 9px; background: #2fa866;
+  box-shadow: 0 0 0 2px #fff;
+  transition: opacity 0.25s ease, width 0.2s ease, height 0.2s ease;
+}
+.site-cursor-dot[data-text="1"] { opacity: 0; }

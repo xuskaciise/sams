@@ -143,6 +143,7 @@ export function SiteHeader() {
 function TopBar({ hidden }: { hidden: boolean }) {
   return (
     <div
+      data-cursor-dark
       className={`overflow-hidden bg-[#294898] text-[12px] text-blue-50 transition-all duration-300 ${
         hidden ? "max-h-0" : "max-h-10"
       }`}

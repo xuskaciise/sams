@@ -3,6 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { Bricolage_Grotesque } from "next/font/google";
 import { Mail, MapPin, Phone } from "lucide-react";
+import { SiteCursor } from "./site-cursor";
 import { SiteHeader } from "./site-header";
 import { SITE_NAV } from "./site-nav";
 
@@ -25,6 +26,7 @@ export const metadata: Metadata = {
 export default function SiteLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className={`${display.variable} site-root flex min-h-screen flex-col bg-white text-slate-900 [scroll-behavior:smooth]`}>
+      <SiteCursor />
       <SiteHeader />
       <main className="flex-1">{children}</main>
       <SiteFooter />
@@ -34,7 +36,7 @@ export default function SiteLayout({ children }: { children: React.ReactNode }) 
 
 function SiteFooter() {
   return (
-    <footer className="relative overflow-hidden bg-[#1a2f6b] text-slate-300">
+    <footer data-cursor-dark className="relative overflow-hidden bg-[#1a2f6b] text-slate-300">
       <div className="pointer-events-none absolute -left-24 -top-24 size-72 rounded-full bg-[#2fa866]/15 blur-3xl" />
       <div className="pointer-events-none absolute -right-20 bottom-0 size-80 rounded-full bg-[#4f7fd1]/20 blur-3xl" />
       <div className="relative mx-auto grid max-w-7xl gap-10 px-4 py-14 sm:px-6 md:grid-cols-[1.4fr_repeat(3,1fr)] lg:px-8">

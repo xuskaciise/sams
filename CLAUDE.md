@@ -10627,5 +10627,14 @@ New feature — public FECT website (branch `feature/fect-landing`):
     everything stays on one screen. Hover pushes a card forward. Phones:
     plain slanted cards overlapping a little, no sticky. Reduced motion:
     --p = 1. `tilt.tsx` was removed.
+  - Follow-up 10: custom cursor on the public site only
+    (`(site)/site-cursor.tsx`, mounted in `(site)/layout.tsx`): a 54px ring
+    that glides after the mouse (lerp in rAF) + a green dot on the exact
+    point; over links/buttons the ring grows with a green glow, pressing
+    squeezes it, over inputs it becomes a text bar. Brand blue on light
+    areas, white over elements marked `data-cursor-dark` (top bar, the
+    leadership section, CTA band, footer). Only for `pointer: fine`; adds
+    `html.site-cursor-on` (hides the native cursor) while the site layout is
+    mounted, so SAMS pages keep the normal cursor. Styles in globals.css.
 
 Update this section whenever a phase is completed.

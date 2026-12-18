@@ -13,9 +13,9 @@ const PUBLIC_PATHS = new Set(["/login"]);
 // session (and even mid forced-password-change). No DB lookup needed.
 const ALWAYS_PUBLIC_PATHS = new Set(["/privacy", "/flashback-2026"]);
 
-// The public FECT website (app/(site)): Home, Virtual Labs, Events,
-// Research, Tools. Static pages, no data — open to everyone.
-const SITE_PATHS = new Set(["/home", "/labs", "/events", "/research", "/tools"]);
+// The public FECT website (app/(site)): Home, About Faculty, Virtual Labs,
+// Events, Research, Tools. Static pages, no data — open to everyone.
+const SITE_PATHS = new Set(["/home", "/about", "/labs", "/events", "/research", "/tools"]);
 
 // Hosts where "/" shows the public website (/home) to visitors who are not
 // signed in, instead of redirecting to /login. Signed-in users still get

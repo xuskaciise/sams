@@ -218,7 +218,7 @@ describe("proxy — public FECT website", () => {
     return new NextRequest(`http://${host}${path}`, { headers });
   }
 
-  it.each(["/home", "/labs", "/events", "/research", "/tools"])(
+  it.each(["/home", "/about", "/labs", "/events", "/research", "/tools"])(
     "lets %s through with no session and no DB lookup",
     async (path) => {
       const response = await proxy(makeRequest(path));

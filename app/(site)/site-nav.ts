@@ -9,7 +9,8 @@ import {
   FileCode2,
   FlaskConical,
   GraduationCap,
-  Home,
+  Award,
+  Building2,
   LayoutGrid,
   LibraryBig,
   Network,
@@ -17,7 +18,9 @@ import {
   PartyPopper,
   ShieldCheck,
   Store,
+  Target,
   Trophy,
+  UsersRound,
   Wrench,
   type LucideIcon,
 } from "lucide-react";
@@ -35,7 +38,25 @@ export type NavItem = {
 };
 
 export const SITE_NAV: NavItem[] = [
-  { label: "Home", href: "/home", icon: Home },
+  {
+    label: "About Faculty",
+    href: "/about",
+    icon: Building2,
+    blurb: "Who leads the faculty, what it stands for and how to join.",
+    children: [
+      { label: "Leadership", href: "/about#leadership", icon: UsersRound, text: "The dean and heads of department" },
+      { label: "Mission & vision", href: "/about#mission", icon: Target, text: "Why the faculty exists" },
+      { label: "Core values", href: "/about#values", icon: Award, text: "Principles we work by" },
+      { label: "Programmes & admission", href: "/about#programmes", icon: GraduationCap, text: "Civil Engineering and how to apply" },
+    ],
+    feature: {
+      eyebrow: "Dean's message",
+      title: "Who will build the Somalia of the next twenty years?",
+      text: "A word from Eng. Abdullahi Mohamud Amir.",
+      href: "/about#leadership",
+      cta: "Read it",
+    },
+  },
   {
     label: "Virtual Labs",
     href: "/labs",

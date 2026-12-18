@@ -50,6 +50,7 @@ function SiteFooter() {
         </div>
 
         <FooterCol title="Explore">
+          <FooterLink href="/home">Home</FooterLink>
           {SITE_NAV.map((n) => (
             <FooterLink key={n.href} href={n.href}>
               {n.label}

@@ -23,8 +23,6 @@ import {
 } from "lucide-react";
 import { Reveal } from "../reveal";
 import { CircuitHero } from "../circuit-hero";
-import { AboutFaculty } from "./about-faculty";
-import { DeanMessage } from "./dean-message";
 import { CtaBand, IconBadge, SectionHeading } from "../site-ui";
 
 export const metadata: Metadata = {
@@ -120,8 +118,6 @@ export default function HomePage() {
   return (
     <>
       <Hero />
-      <DeanMessage />
-      <AboutFaculty />
 
       {/* Marquee of disciplines */}
       <div className="relative overflow-hidden border-y border-slate-200/70 bg-white py-4">

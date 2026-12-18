@@ -70,7 +70,7 @@ const DOCUMENTS = [
 
 export function AboutFaculty() {
   return (
-    <section id="about" className="scroll-mt-24 bg-[#f3f6fc] py-20 sm:py-24">
+    <section id="overview" className="scroll-mt-24 bg-[#f3f6fc] py-20 sm:py-24">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <Reveal className="max-w-3xl">
           <p className="text-sm font-semibold text-[#2fa866]">About the faculty</p>
@@ -86,7 +86,7 @@ export function AboutFaculty() {
         </Reveal>
 
         {/* Mission & vision */}
-        <div className="mt-12 grid gap-5 lg:grid-cols-[1.15fr_1fr]">
+        <div id="mission" className="mt-12 grid scroll-mt-28 gap-5 lg:grid-cols-[1.15fr_1fr]">
           <Reveal>
             <article className="relative h-full overflow-hidden rounded-3xl bg-[#294898] p-8 text-white sm:p-10">
               <div className="pointer-events-none absolute -right-16 -top-16 size-56 rounded-full border-[28px] border-white/5" />
@@ -113,7 +113,7 @@ export function AboutFaculty() {
         </div>
 
         {/* Core values */}
-        <div className="mt-16 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div id="values" className="mt-16 grid scroll-mt-28 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <Reveal>
             <div className="flex h-full flex-col justify-end rounded-2xl bg-[#1d3578] p-6 text-white">
               <h3 className="font-[family-name:var(--font-display)] text-2xl font-bold">Core values</h3>
@@ -136,7 +136,7 @@ export function AboutFaculty() {
         </div>
 
         {/* Goals */}
-        <div className="mt-16 grid gap-10 lg:grid-cols-[320px_1fr]">
+        <div id="goals" className="mt-16 grid scroll-mt-28 gap-10 lg:grid-cols-[320px_1fr]">
           <Reveal>
             <h3 className="font-[family-name:var(--font-display)] text-2xl font-bold text-[#1d3578]">Our goals</h3>
             <p className="mt-2 text-sm leading-relaxed text-slate-500">
@@ -158,7 +158,7 @@ export function AboutFaculty() {
         </div>
 
         {/* Programme + admission */}
-        <div className="mt-16 grid items-start gap-5 lg:grid-cols-[1.1fr_1fr]">
+        <div id="programmes" className="mt-16 grid scroll-mt-28 items-start gap-5 lg:grid-cols-[1.1fr_1fr]">
           <Reveal>
             <article className="overflow-hidden rounded-3xl border border-[#d4dcef] bg-white">
               <div className="flex items-center gap-4 border-b border-[#d4dcef] bg-[#e9eef9] px-7 py-5">

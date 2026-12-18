@@ -10636,4 +10636,14 @@ New feature — public FECT website (branch `feature/fect-landing`):
     text cursor. The earlier ring cursor (components/brand-cursor.tsx,
     data-cursor-dark) was removed.
 
+Follow-up — "About Faculty" page (branch `feature/about-faculty-page`):
+  the faculty content moved off Home into `/about` (`app/(site)/about/`:
+  `page.tsx`, `leadership.tsx` = the Dean/HOD stacked cards, export
+  `Leadership`, id `leadership`; `about-faculty.tsx` = mission/vision,
+  values, goals, programmes + how to apply, anchors `#mission`/`#values`/
+  `#goals`/`#programmes`). In `site-nav.ts` "About Faculty" (mega menu with
+  those four anchors + a Dean's-message feature card) took Home's place;
+  the logo and a new footer "Home" link still go to `/home`. `/about` is in
+  `proxy.ts`'s SITE_PATHS (public).
+
 Update this section whenever a phase is completed.

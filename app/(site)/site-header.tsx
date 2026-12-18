@@ -16,7 +16,7 @@ import {
 import { SITE_NAV, type NavItem } from "./site-nav";
 
 function isActive(pathname: string, href: string) {
-  return pathname === href || (href === "/home" && pathname === "/");
+  return pathname === href;
 }
 
 export function SiteHeader() {

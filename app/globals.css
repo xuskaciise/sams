@@ -351,17 +351,17 @@
   .site-fan-a {
     z-index: 1;
     transform:
-      translateY(calc(-50% - 72px - var(--p) * 58px))
-      translateZ(calc((1 - var(--p)) * -90px))
-      rotateX(calc((1 - var(--p)) * 22deg))
-      rotate(calc(-3.5deg + var(--p) * 2deg));
+      translateY(calc(-50% - 126px - var(--p) * 4px))
+      translateZ(calc((1 - var(--p)) * -50px))
+      rotateX(calc((1 - var(--p)) * 14deg))
+      rotate(calc(-2deg + var(--p) * 0.5deg));
   }
   .site-fan-b {
     z-index: 2;
     transform:
-      translateY(calc(-50% + 52px + var(--p) * 116px))
-      rotateX(calc((1 - var(--p)) * 22deg))
-      rotate(calc(2.5deg - var(--p) * 1.2deg));
+      translateY(calc(-50% + 130px + var(--p) * 38px))
+      rotateX(calc((1 - var(--p)) * 14deg))
+      rotate(calc(1.6deg - var(--p) * 0.3deg));
   }
   .site-fan-a .site-fan-inner, .site-fan-b .site-fan-inner { transform: none; }
   .site-fan-card:hover .site-fan-inner { transform: translateZ(40px) scale(1.015); }

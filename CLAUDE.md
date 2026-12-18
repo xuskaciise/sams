@@ -10576,5 +10576,13 @@ New feature — public FECT website (branch `feature/fect-landing`):
     Top bar is `#294898`. Hero is ONE centered column: headline, copy,
     buttons, then a wide circuit board (viewBox 1000x400, modules left and
     right of the chip; phones get a 2x2 list of the same links instead).
+  - Follow-up 4: home now has, right after the hero, the Dean's message
+    (`home/dean-message.tsx`, photo `public/images/dean-fect.jpg` supplied by
+    the owner, "Read the full message" expander) and "About the faculty"
+    (`home/about-faculty.tsx`: mission, vision, 7 core values, 7 goals,
+    Bachelor of Civil Engineering facts, how to apply). ALL of that text, the
+    dean's name (Eng. Abdullahi Mohamud Amir) and the contact
+    (fect@siu.edu.so, +252 61 3999945 — also in the footer now) are copied
+    from siu.edu.so/faculty/FACULTY-OF-ENGINEERING; update both together.
 
 Update this section whenever a phase is completed.

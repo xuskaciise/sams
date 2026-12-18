@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { Bricolage_Grotesque } from "next/font/google";
-import { Globe, GraduationCap, MapPin } from "lucide-react";
+import { Mail, MapPin, Phone } from "lucide-react";
 import { SiteHeader } from "./site-header";
 import { SITE_NAV } from "./site-nav";
 
@@ -70,12 +70,12 @@ function SiteFooter() {
             Somali International University, Mogadishu
           </li>
           <li className="flex items-center gap-2 text-sm">
-            <Globe className="size-4 shrink-0 text-[#73e89c]" />
-            fect.siu.edu.so
+            <Mail className="size-4 shrink-0 text-[#73e89c]" />
+            <a href="mailto:fect@siu.edu.so" className="hover:text-[#73e89c]">fect@siu.edu.so</a>
           </li>
           <li className="flex items-center gap-2 text-sm">
-            <GraduationCap className="size-4 shrink-0 text-[#73e89c]" />
-            FECT Dean&apos;s Office
+            <Phone className="size-4 shrink-0 text-[#73e89c]" />
+            <a href="tel:+252613999945" className="hover:text-[#73e89c]">+252 61 3999945</a>
           </li>
         </FooterCol>
       </div>

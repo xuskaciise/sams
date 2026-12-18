@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { useState } from "react";
-import { ChevronDown, Mail, MapPin, Phone, Quote } from "lucide-react";
+import { ChevronDown, HardHat, Mail, MapPin, Phone, Quote } from "lucide-react";
 import { Reveal } from "../reveal";
 
 // Dean's message — text from siu.edu.so/faculty/FACULTY-OF-ENGINEERING.
@@ -14,6 +14,10 @@ const MORE = [
   "We are proud of a teaching team that combines academic qualification with real professional experience, and of a learning environment that puts students in laboratories, on construction sites and surveying camps rather than leaving them with theory alone. Our students are encouraged to think independently, work in teams, compete, publish, and take part in the wider scientific, cultural and sporting life of the University.",
   "We work continuously with employers in both the public and private sectors to secure internships and employment opportunities for our graduates, and we welcome partnerships with any institution that shares our commitment to quality technical education.",
 ];
+
+// Civil Engineering head's message — the faculty is sending it; until then
+// the card shows a short "will appear here soon" line.
+const HOD_MESSAGE: string | null = null;
 
 export function DeanMessage() {
   const [open, setOpen] = useState(false);
@@ -29,7 +33,7 @@ export function DeanMessage() {
             <div className="relative overflow-hidden rounded-[28px] bg-[#e9eef9] shadow-[0_30px_60px_-30px_rgba(41,72,152,0.55)]">
               <Image
                 src="/images/dean-fect-portrait.jpg"
-                alt="Eng. Abdullahi Mohamud Amir, Dean of the Faculty of Engineering"
+                alt="Eng. Abdullahi Mohamud Amir, Dean of the Faculty of Engineering & Computer Technology"
                 width={1254}
                 height={1254}
                 sizes="(min-width: 1024px) 420px, 90vw"
@@ -56,7 +60,7 @@ export function DeanMessage() {
 
           <Reveal delay={160}>
             <div className="mt-6 max-w-2xl space-y-4 text-[16px] leading-relaxed text-slate-600">
-              <p>Welcome to the Faculty of Engineering at Somali International University.</p>
+              <p>Welcome to the Faculty of Engineering &amp; Computer Technology at Somali International University.</p>
               <p>{MORE[0]}</p>
               <div
                 className={`grid transition-[grid-template-rows,opacity] duration-500 ease-out ${
@@ -91,7 +95,7 @@ export function DeanMessage() {
                 <p className="font-[family-name:var(--font-display)] text-lg font-bold text-[#1d3578]">
                   Eng. Abdullahi Mohamud Amir
                 </p>
-                <p className="text-sm text-slate-500">Dean, Faculty of Engineering</p>
+                <p className="text-sm text-slate-500">Dean, Faculty of Engineering &amp; Computer Technology</p>
               </div>
               <div className="flex flex-wrap gap-2">
                 <a href="mailto:fect@siu.edu.so" className="inline-flex items-center gap-2 rounded-full border border-[#d4dcef] bg-white px-4 py-2 text-sm font-medium text-[#1d3578] transition-colors hover:border-[#294898]/40">
@@ -110,6 +114,42 @@ export function DeanMessage() {
             </div>
           </Reveal>
         </div>
+      </div>
+
+      {/* Head of Department, Civil Engineering — under the dean, same section. */}
+      <div className="mx-auto mt-16 max-w-7xl px-4 sm:px-6 lg:px-8">
+        <Reveal>
+          <div className="grid items-center gap-6 rounded-3xl border border-[#d4dcef] bg-[#f3f6fc] p-5 sm:grid-cols-[auto_1fr] sm:p-6 lg:grid-cols-[auto_minmax(0,280px)_1fr] lg:gap-8">
+            <Image
+              src="/images/hod-civil.jpg"
+              alt="Osman Abdi Kulane, Head of the Department of Civil Engineering"
+              width={1254}
+              height={1254}
+              sizes="112px"
+              className="mx-auto size-28 rounded-2xl object-cover object-[50%_20%] shadow-[0_12px_24px_-14px_rgba(41,72,152,0.6)] sm:mx-0"
+            />
+            <div className="text-center sm:text-left">
+              <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#2fa866]">
+                <HardHat className="size-3.5" />
+                Head of Department
+              </p>
+              <p className="mt-1 font-[family-name:var(--font-display)] text-xl font-bold text-[#1d3578]">
+                Osman Abdi Kulane
+              </p>
+              <p className="text-sm text-slate-500">Department of Civil Engineering</p>
+            </div>
+            <blockquote className="relative rounded-2xl bg-white p-5 sm:col-span-2 lg:col-span-1">
+              <Quote className="absolute right-4 top-4 size-5 -scale-x-100 text-[#294898]/15" />
+              {HOD_MESSAGE ? (
+                <p className="pr-6 text-[15px] leading-relaxed text-slate-700">{HOD_MESSAGE}</p>
+              ) : (
+                <p className="pr-6 text-sm leading-relaxed text-slate-400">
+                  A message from the head of department will appear here soon.
+                </p>
+              )}
+            </blockquote>
+          </div>
+        </Reveal>
       </div>
     </section>
   );

@@ -140,6 +140,7 @@ export function AppShell({ user, children }: AppShellProps) {
       )}
 
       <aside
+        data-cursor-dark
         className={cn(
           "fixed inset-y-0 left-0 z-50 flex w-[236px] flex-col overflow-hidden bg-gradient-to-b from-[#204788] via-[#1c3f7a] to-[#132e5a] text-white shadow-2xl shadow-[#163563]/30 transition-transform duration-300 ease-out md:sticky md:top-0 md:h-screen md:translate-x-0 md:shadow-none",
           sidebarOpen ? "translate-x-0" : "-translate-x-full"

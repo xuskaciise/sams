@@ -13,7 +13,7 @@ export type EnrollmentStatus = "ACTIVE" | "TRANSFERRED" | "DROPPED" | "COMPLETED
 export type LookupRowAction =
   // No result, assessment DRAFT -> inline entry via saveResult.
   | { kind: "ENTER" }
-  // No result, assessment PUBLISHED -> addLateResult (lands as DRAFT).
+  // No result, assessment PUBLISHED -> addLateResult (published at once).
   | { kind: "LATE_ADD" }
   // Existing DRAFT result -> inline edit via saveResult. `canPublish` is
   // true only for a late-added draft on an already-PUBLISHED assessment

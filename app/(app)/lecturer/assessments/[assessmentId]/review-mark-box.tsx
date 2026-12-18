@@ -11,9 +11,10 @@ const AUTOSAVE_DELAY_MS = 900;
 
 // Mark entry inside the coding Review when it's opened from a page that has
 // no marks grid (the student monitor). Same server actions and rules as the
-// grid: DRAFT assessment -> saveResult; PUBLISHED -> first save is a late
-// DRAFT result (addLateResult), later edits saveResult; an already
-// published result is read-only (use Correct in the grid).
+// grid: DRAFT assessment -> saveResult; PUBLISHED -> the first save creates
+// the result already PUBLISHED (addLateResult, no autosave: Enter or leaving
+// the box), an old late DRAFT row still edits via saveResult; a published
+// result is read-only (use Correct in the grid).
 export function ReviewMarkBox({
   assessmentId,
   enrollmentId,
@@ -88,7 +89,7 @@ export function ReviewMarkBox({
           });
       const next = {
         resultId: res.resultId,
-        status: late ? ("DRAFT" as const) : (cur.status ?? ("DRAFT" as const)),
+        status: late ? ("PUBLISHED" as const) : (cur.status ?? ("DRAFT" as const)),
         mark,
         updatedAt: res.updatedAt,
       };
@@ -130,6 +131,9 @@ export function ReviewMarkBox({
           {review.assessmentStatus === "CLOSED" ? "Semester closed — marks are locked." : "Published — use Correct in the marks grid."}
         </span>
       )}
+      {published && state.resultId === null && text.trim() !== "" && !error && (
+        <span className="text-xs text-slate-400">Enter = publish</span>
+      )}
       {published && state.status === "DRAFT" && (
         <span className="rounded-md bg-amber-500/20 px-2 py-1 text-[11px] font-semibold text-amber-300">Draft</span>
       )}
@@ -156,7 +160,10 @@ export function ReviewMarkBox({
             setError("");
             if (timer.current) clearTimeout(timer.current);
             const n = Number(v.trim());
-            if (v.trim() !== "" && !Number.isNaN(n) && n >= 0 && n <= max) {
+            // A new mark on a published assessment goes to the student at
+            // once, so it waits for Enter instead of autosaving.
+            const publishesNow = published && stateRef.current.resultId === null;
+            if (!publishesNow && v.trim() !== "" && !Number.isNaN(n) && n >= 0 && n <= max) {
               timer.current = setTimeout(save, AUTOSAVE_DELAY_MS);
             }
           }}

@@ -1451,7 +1451,16 @@ Restated in permission terms — the seed grants in `lib/permissions.ts`
       shapes don't carry it) rather than trusted from the client.
 - Result entry uses optimistic locking: compare updated_at before writing;
   reject stale writes with a clear error.
-- **Late-add a result to an already-PUBLISHED assessment** — distinct from
+- **Late-add a result to an already-PUBLISHED assessment** — **UPDATED
+  (app owner's decision): the new result is now created already PUBLISHED**
+  (`addLateResult` also requires `assessment.publish`, sets
+  `publishedBy`/`publishedAt`, audits `LATE_RESULT_ADDED` + `LATE_RESULT_PUBLISHED`
+  with `automatic: true`) — no per-row Publish click; the grid / Review mark
+  box / Student Lookup don't autosave such a row (Enter, Tab or leaving the
+  box saves = publishes), and changing it later is the correction flow.
+  `publishLateResult` + the row Publish button remain only for late rows
+  created as DRAFT before this change. The original description below is
+  otherwise unchanged history. — distinct from
   the correction flow (which changes an EXISTING published mark with a
   mandatory reason): this is for a student who is actively enrolled in the
   assessment's course/class/semester but currently has NO result row on it
@@ -10493,5 +10502,12 @@ Follow-up — lecturer reports: "Missing at least N" + by-class missing list
   name, "N of M" and the titles of the assignments not handed in
   (`missingTitles`), most missing first; respects class/assignment/group/
   search and the picked N (1 when not on "Not submitted").
+
+Change — late marks on a PUBLISHED assessment publish immediately (branch
+  `feature/late-marks-auto-publish`, app owner chose it over a "publish all
+  new marks" button): see the updated "Late-add" business rule. Rule 4
+  (students see only PUBLISHED) and rule 5 (published marks change only via
+  correction) are unchanged — the mark simply goes straight to PUBLISHED.
+  No WhatsApp/email is sent for these, same as before.
 
 Update this section whenever a phase is completed.

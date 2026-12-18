@@ -191,6 +191,10 @@ export function ResultGrid({
     const trimmed = text.trim();
     const parsed = Number(trimmed);
     if (trimmed === "" || Number.isNaN(parsed) || parsed < 0 || parsed > maximumMarks) return;
+    // A new mark on a published assessment is published (seen by the
+    // student) as soon as it is saved, so it waits for Enter / Tab / leaving
+    // the box instead of a half-typed number going out.
+    if (canLateAdd && rowsRef.current[index]?.resultId === null) return;
     autosaveTimers.current.set(
       enrollmentId,
       setTimeout(() => {
@@ -279,9 +283,9 @@ export function ResultGrid({
     setSaving((prev) => ({ ...prev, [row.enrollmentId]: true }));
     try {
       // On a PUBLISHED assessment a student with no result yet is typed in
-      // inline like any other row: the first save creates their late DRAFT
-      // result (addLateResult), later edits go through saveResult, and the
-      // row's own Publish button publishes it.
+      // inline like any other row: saving it creates their result already
+      // PUBLISHED (addLateResult) — the student sees it at once; changing it
+      // later is a correction.
       const isLateCreate = canLateAdd && row.resultId === null;
       const result = isLateCreate
         ? await addLateResult(assessmentId, {
@@ -302,12 +306,13 @@ export function ResultGrid({
         attendanceStatus,
         resultId: result.resultId,
         updatedAt: result.updatedAt,
-        ...(isLateCreate ? { resultStatus: "DRAFT" as const } : {}),
+        ...(isLateCreate ? { resultStatus: "PUBLISHED" as const } : {}),
       };
       updateRow(index, patch);
       rowsRef.current = rowsRef.current.map((r, i) => (i === index ? { ...r, ...patch } : r));
       flashSaved(row.enrollmentId);
       onResultRecorded?.(row.enrollmentId);
+      if (isLateCreate) toast.success(`Published — ${row.studentName} can see it now.`);
     } catch (error) {
       if (error instanceof Error && error.message === "STALE_WRITE") {
         toast.error(
@@ -630,10 +635,16 @@ export function ResultGrid({
                         )}
                       </span>
                     </div>
-                    {error && (
+                    {error ? (
                       <span className="flex items-center gap-1 text-xs text-destructive">
                         <AlertCircle className="size-3.5" /> {error}
                       </span>
+                    ) : (
+                      isLateNew &&
+                      !markDisabled &&
+                      (markText[row.enrollmentId] ?? "").trim() !== "" && (
+                        <span className="text-xs text-muted-foreground">Press Enter to publish</span>
+                      )
                     )}
                   </div>
                 </TableCell>

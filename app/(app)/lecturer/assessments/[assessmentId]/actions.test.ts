@@ -329,7 +329,7 @@ describe("addLateResult", () => {
     expect(prisma.assessmentResult.create).not.toHaveBeenCalled();
   });
 
-  it("creates a new DRAFT result and audits LATE_RESULT_ADDED, without touching any other result", async () => {
+  it("creates the result already PUBLISHED and audits it, without touching any other result", async () => {
     const result = await addLateResult("assessment-1", {
       enrollmentId: "enr-1",
       mark: 87,
@@ -342,11 +342,15 @@ describe("addLateResult", () => {
         enrollmentId: "enr-1",
         mark: 87,
         attendanceStatus: "PRESENT",
-        status: "DRAFT",
+        status: "PUBLISHED",
         enteredBy: "user-1",
+        publishedBy: "user-1",
+        publishedAt: expect.any(Date),
         groupId: null,
       },
     });
+    expect(requirePermission).toHaveBeenCalledWith("results.enter");
+    expect(requirePermission).toHaveBeenCalledWith("assessment.publish");
     expect(prisma.assessmentResult.updateMany).not.toHaveBeenCalled();
     expect(prisma.assessmentResult.update).not.toHaveBeenCalled();
     expect(audit).toHaveBeenCalledWith(
@@ -362,9 +366,13 @@ describe("addLateResult", () => {
         }),
       })
     );
+    expect(audit).toHaveBeenCalledWith(
+      expect.objectContaining({ action: "LATE_RESULT_PUBLISHED", entityId: "result-new" })
+    );
     expect(result).toEqual({
       resultId: "result-new",
       updatedAt: "2026-01-01T00:00:00.000Z",
+      status: "PUBLISHED",
     });
   });
 

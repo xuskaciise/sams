@@ -97,18 +97,19 @@ export async function saveResult(assessmentId: string, input: ResultInput) {
   return { resultId: fresh.id, updatedAt: fresh.updatedAt.toISOString() };
 }
 
-// Late-add: creates a NEW DRAFT result row for a student who is actively
-// enrolled in this assessment's course/class/semester but has no result row
-// yet — a late enrollment, a class transfer, or a repeater added after the
-// original publish. Distinct from both saveResult (which only ever edits an
-// EXISTING draft) and correctResult (which changes an EXISTING published
-// mark with a mandatory reason): this is for a student who currently has NO
-// result at all. Goes through the normal draft flow — entered here as
-// DRAFT, then must be explicitly published via publishLateResult below —
-// never bypasses draft-then-publish, and never touches any other student's
-// already-published result.
+// Late-add: creates a NEW result row for a student who is actively enrolled
+// in this assessment's course/class/semester but has no result row yet — a
+// late enrollment, a class transfer, a repeater, or simply someone marked
+// after the publish. The assessment is already PUBLISHED, so the mark is
+// PUBLISHED straight away (app owner's decision): the student sees it at
+// once, with no separate per-row Publish click. Changing it afterwards goes
+// through correctResult (reason required) like any published mark. Never
+// touches any other student's result. publishLateResult below stays only for
+// late rows created as DRAFT before this change.
 export async function addLateResult(assessmentId: string, input: LateResultInput) {
   await requirePermission("results.enter");
+  // It publishes, so it needs the publish key too.
+  await requirePermission("assessment.publish");
   const { user, assessment } = await requireAssessmentOwner(assessmentId);
   if (assessment.status !== "PUBLISHED") {
     throw new Error("NOT_PUBLISHED");
@@ -161,8 +162,10 @@ export async function addLateResult(assessmentId: string, input: LateResultInput
       enrollmentId: data.enrollmentId,
       mark,
       attendanceStatus: data.attendanceStatus,
-      status: "DRAFT",
+      status: "PUBLISHED",
       enteredBy: user.id,
+      publishedBy: user.id,
+      publishedAt: new Date(),
       groupId: data.groupId ?? null,
     },
   });
@@ -178,12 +181,20 @@ export async function addLateResult(assessmentId: string, input: LateResultInput
       enrollmentId: data.enrollmentId,
       mark,
       attendanceStatus: data.attendanceStatus,
+      published: true,
     },
+  });
+  await audit({
+    userId: user.id,
+    action: "LATE_RESULT_PUBLISHED",
+    entity: "AssessmentResult",
+    entityId: created.id,
+    newValue: { assessmentId, mark, automatic: true },
   });
 
   revalidatePath(`/lecturer/assessments/${assessmentId}`);
 
-  return { resultId: created.id, updatedAt: created.updatedAt.toISOString() };
+  return { resultId: created.id, updatedAt: created.updatedAt.toISOString(), status: "PUBLISHED" as const };
 }
 
 // Publishes exactly ONE late-added draft result — the "must be explicitly

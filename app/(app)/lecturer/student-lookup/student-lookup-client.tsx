@@ -185,7 +185,7 @@ export function StudentLookupClient({
         attendanceStatus: lateAttendance,
         groupId: lateRow.groupId,
       });
-      toast.success("Added as a draft result — publish it when ready.");
+      toast.success("Published — the student can see it now.");
       setLateRow(null);
       await refresh();
     } catch (error) {
@@ -457,8 +457,8 @@ export function StudentLookupClient({
           <div className="flex flex-col gap-4">
             <p className="text-sm text-muted-foreground">
               &ldquo;{lateRow?.title}&rdquo; is already published and {data?.student.fullName} has
-              no result for it. This creates a new DRAFT result for this student only — every other
-              student&apos;s published mark is untouched. Publish it separately when ready.
+              no result for it. This adds their mark and publishes it right away — the student sees it
+              at once, and changing it later is a correction. Every other student&apos;s mark is untouched.
             </p>
             <div className="flex flex-col gap-1">
               <Label htmlFor="late-attendance">Attendance</Label>
@@ -496,7 +496,7 @@ export function StudentLookupClient({
               />
             </div>
             <Button onClick={submitLateAdd} disabled={lateSubmitting}>
-              {lateSubmitting ? "Adding…" : "Add as draft"}
+              {lateSubmitting ? "Publishing…" : "Add & publish"}
             </Button>
           </div>
         </DialogContent>

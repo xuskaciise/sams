@@ -5,6 +5,7 @@ import { formatCarriedOverMark } from "@/lib/carry-over-format";
 import {
   cellText,
   formatNumber,
+  missingTitles,
   submissionLists,
   type ReportCell,
   type ReportColumn,
@@ -106,13 +107,14 @@ export async function buildReportWorkbook(d: ReportExport, logoUrl: string | nul
   const ws = sheet(
     "Results",
     "Class results report",
-    [16, 32, 24, 14, 12, ...d.columns.map(() => 22), 12, 12, 10, ...(carried ? [44, 16] : [])],
+    [16, 32, 24, 14, 12, 12, ...d.columns.map(() => 22), 12, 12, 10, ...(carried ? [44, 16] : [])],
     [
       "Student ID",
       "Student name",
       "Class",
       "Group",
       "Submitted",
+      "Not submitted",
       ...d.columns.map((c) => `${c.title}\n${phaseName(c)} /${c.maximum}`),
       "Total",
       "Out of",
@@ -127,6 +129,7 @@ export async function buildReportWorkbook(d: ReportExport, logoUrl: string | nul
       r.classLabel,
       r.student.groupName ?? "",
       r.due ? `${r.submitted} of ${r.due}` : "",
+      r.missing,
       ...d.columns.map((c) => {
         const cell = r.cells[c.key];
         return cell.state === "submitted" && cell.mark !== null ? cell.mark : cellText(cell);
@@ -149,10 +152,11 @@ export async function buildReportWorkbook(d: ReportExport, logoUrl: string | nul
       cell.border = { bottom: { style: "thin", color: { argb: "FFE3E9F2" } } };
       cell.alignment = { vertical: "middle", horizontal: i <= 4 ? "left" : "center", wrapText: i > 4 };
     });
+    if (r.missing) row.getCell(6).font = { name: "Calibri", size: 11, bold: true, color: { argb: "FFB91C1C" } };
     d.columns.forEach((c, i) => {
       const t = tone(r.cells[c.key]);
       if (!t) return;
-      const cell = row.getCell(6 + i);
+      const cell = row.getCell(7 + i);
       cell.fill = fill(t.fill);
       cell.font = { name: "Calibri", size: 11, color: { argb: `FF${t.text}` }, bold: true };
     });
@@ -194,30 +198,48 @@ export async function downloadReportExcel(d: ReportExport) {
 
 const rgb = (hex: string): [number, number, number] => [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16)) as [number, number, number];
 
+type Doc = InstanceType<typeof import("jspdf").jsPDF>;
+const M = 32;
+const BAND = 70;
+
+// Navy band with the SIU logo, course and class on every page.
+function frame(doc: Doc, d: ReportExport, logoUrl: string | null, label: string, classLabel = d.classLabel) {
+  const W = doc.internal.pageSize.getWidth();
+  doc.setFillColor(...rgb(NAVY)).rect(0, 0, W, BAND, "F");
+  doc.setFillColor(...rgb(GREEN)).rect(0, BAND, W, 3, "F");
+  if (logoUrl) {
+    doc.setFillColor(255, 255, 255).roundedRect(M, 11, 48, 48, 8, 8, "F");
+    doc.addImage(logoUrl, "PNG", M + 4, 15, 40, 40, "siu", "FAST");
+  }
+  const x = logoUrl ? M + 62 : M;
+  doc.setTextColor(255, 255, 255).setFont("helvetica", "bold").setFontSize(15);
+  doc.text(doc.splitTextToSize(d.courseName, W - x - 190)[0], x, 32);
+  doc.setFont("helvetica", "normal").setFontSize(9).setTextColor(220, 230, 245);
+  doc.text(`${classLabel}  |  ${d.semester}  |  ${d.lecturerName}`, x, 48);
+  doc.setFont("helvetica", "bold").setFontSize(10).setTextColor(...rgb(GREEN));
+  doc.text(label, W - M, 32, { align: "right" });
+}
+
+function footer(doc: Doc) {
+  const W = doc.internal.pageSize.getWidth();
+  const H = doc.internal.pageSize.getHeight();
+  const pages = doc.getNumberOfPages();
+  const printed = new Date().toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+  for (let p = 1; p <= pages; p++) {
+    doc.setPage(p);
+    doc.setFont("helvetica", "normal").setFontSize(8).setTextColor(130, 140, 160);
+    doc.text(`Somali International University | SAMS | ${printed}`, M, H - 14);
+    doc.text(`Page ${p} of ${pages}`, W - M, H - 14, { align: "right" });
+  }
+}
+
 export async function buildReportPdf(d: ReportExport, logoUrl: string | null) {
   const { jsPDF } = await import("jspdf");
   const autoTable = (await import("jspdf-autotable")).default;
   const doc = new jsPDF({ orientation: "landscape", unit: "pt", format: "a4" });
   const W = doc.internal.pageSize.getWidth();
-  const H = doc.internal.pageSize.getHeight();
-  const M = 32;
-  const BAND = 70;
 
-  const drawFrame = () => {
-    doc.setFillColor(...rgb(NAVY)).rect(0, 0, W, BAND, "F");
-    doc.setFillColor(...rgb(GREEN)).rect(0, BAND, W, 3, "F");
-    if (logoUrl) {
-      doc.setFillColor(255, 255, 255).roundedRect(M, 11, 48, 48, 8, 8, "F");
-      doc.addImage(logoUrl, "PNG", M + 4, 15, 40, 40, "siu", "FAST");
-    }
-    const x = logoUrl ? M + 62 : M;
-    doc.setTextColor(255, 255, 255).setFont("helvetica", "bold").setFontSize(15);
-    doc.text(doc.splitTextToSize(d.courseName, W - x - 170)[0], x, 32);
-    doc.setFont("helvetica", "normal").setFontSize(9).setTextColor(220, 230, 245);
-    doc.text(`${d.classLabel}  |  ${d.semester}  |  ${d.lecturerName}`, x, 48);
-    doc.setFont("helvetica", "bold").setFontSize(10).setTextColor(...rgb(GREEN));
-    doc.text("RESULTS REPORT", W - M, 32, { align: "right" });
-  };
+  const drawFrame = () => frame(doc, d, logoUrl, "RESULTS REPORT");
   const margin = { left: M, right: M, top: BAND + 18, bottom: 34 };
 
   const s = d.stats;
@@ -277,15 +299,85 @@ export async function buildReportPdf(d: ReportExport, logoUrl: string | null) {
     willDrawPage: drawFrame,
   });
 
-  const pages = doc.getNumberOfPages();
-  const printed = new Date().toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
-  for (let p = 1; p <= pages; p++) {
-    doc.setPage(p);
-    doc.setFont("helvetica", "normal").setFontSize(8).setTextColor(130, 140, 160);
-    doc.text(`Somali International University | SAMS | ${printed}`, M, H - 14);
-    doc.text(`Page ${p} of ${pages}`, W - M, H - 14, { align: "right" });
-  }
+  footer(doc);
   return doc;
+}
+
+/* ───────────── Missing list (PDF, one class per page) ───────────── */
+
+export interface MissingExport extends ReportExport {
+  minMissing: number;
+}
+
+// Students who didn't hand in at least `minMissing` assignments, grouped by
+// class (each class starts a new page), with how many and which ones.
+export async function buildMissingPdf(d: MissingExport, logoUrl: string | null) {
+  const { jsPDF } = await import("jspdf");
+  const autoTable = (await import("jspdf-autotable")).default;
+  const doc = new jsPDF({ orientation: "portrait", unit: "pt", format: "a4" });
+  const W = doc.internal.pageSize.getWidth();
+  const title = d.minMissing > 1 ? `MISSING ${d.minMissing}+ ASSIGNMENTS` : "NOT SUBMITTED";
+
+  const classes = new Map<string, ReportRow[]>();
+  for (const r of d.rows) classes.set(r.classLabel, [...(classes.get(r.classLabel) ?? []), r]);
+  const ordered = [...classes.entries()].sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }));
+
+  ordered.forEach(([classLabel, rows], i) => {
+    if (i > 0) doc.addPage();
+    // Drawn again by autoTable on each page it starts (harmless on the first).
+    const draw = () => frame(doc, d, logoUrl, title, classLabel);
+    draw();
+    let y = BAND + 24;
+    doc.setTextColor(...rgb(NAVY)).setFont("helvetica", "bold").setFontSize(13);
+    doc.text(classLabel, M, y);
+    y += 15;
+    doc.setFont("helvetica", "normal").setFontSize(9).setTextColor(70, 85, 110);
+    const note = [
+      `${rows.length} student${rows.length === 1 ? "" : "s"} ${
+        d.minMissing > 1 ? `missing ${d.minMissing} or more assignments` : "with at least one assignment not submitted"
+      }`,
+      `${d.columns.length} assignment${d.columns.length === 1 ? "" : "s"} counted`,
+      d.filters.length ? `Filters: ${d.filters.join(", ")}` : null,
+    ]
+      .filter(Boolean)
+      .join("   |   ");
+    const lines: string[] = doc.splitTextToSize(note, W - 2 * M);
+    doc.text(lines, M, y);
+    y += lines.length * 11 + 4;
+
+    autoTable(doc, {
+      startY: y,
+      margin: { left: M, right: M, top: BAND + 18, bottom: 34 },
+      head: [["#", "Student ID", "Student name", "Not submitted", "Assignments not submitted"]],
+      body: rows.map((r, n) => [
+        String(n + 1),
+        r.student.studentNo,
+        r.student.studentName + (r.student.groupName ? `\n${r.student.groupName}` : ""),
+        `${r.missing} of ${r.due}`,
+        missingTitles(r, d.columns).join(", "),
+      ]),
+      styles: { fontSize: 9, cellPadding: 5, valign: "middle", lineColor: [227, 233, 242], lineWidth: 0.5 },
+      headStyles: { fillColor: rgb("EAF0F8"), textColor: rgb(NAVY), fontStyle: "bold" },
+      alternateRowStyles: { fillColor: [248, 250, 253] },
+      columnStyles: {
+        0: { cellWidth: 24, halign: "center" },
+        1: { cellWidth: 70 },
+        2: { cellWidth: 140 },
+        3: { cellWidth: 62, halign: "center", fontStyle: "bold", textColor: rgb("B91C1C") },
+      },
+      rowPageBreak: "avoid",
+      willDrawPage: draw,
+    });
+  });
+
+  footer(doc);
+  return doc;
+}
+
+export async function downloadMissingPdf(d: MissingExport) {
+  const doc = await buildMissingPdf(d, await logo());
+  const name = `${d.courseName}-missing-${d.minMissing}plus`;
+  downloadBlob(doc.output("blob"), `${name.replace(/[^a-z0-9.-]+/gi, "_").replace(/^_+|_+$/g, "")}.pdf`);
 }
 
 export async function downloadReportPdf(d: ReportExport) {

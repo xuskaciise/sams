@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useDeferredValue, useMemo, useState, useTransition } from "react";
-import { BookOpenCheck, Copy, FileSpreadsheet, FileText, Loader2, RotateCcw } from "lucide-react";
+import { BookOpenCheck, Copy, FileSpreadsheet, FileText, FileWarning, Loader2, RotateCcw } from "lucide-react";
 import { toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
 import { SearchableSelect } from "@/components/ui/searchable-select";
@@ -54,7 +54,7 @@ export function ReportsClient({
   const [loading, startLoading] = useTransition();
   const [filters, setFilters] = useState<ReportFilters>(DEFAULT_FILTERS);
   const [sort, setSort] = useState<Sort>({ key: "name", desc: false });
-  const [exporting, setExporting] = useState<"excel" | "pdf" | null>(null);
+  const [exporting, setExporting] = useState<"excel" | "pdf" | "missing" | null>(null);
   const deferred = useDeferredValue(filters);
 
   const patch = (p: Partial<ReportFilters>) => setFilters((f) => ({ ...f, ...p }));
@@ -83,7 +83,13 @@ export function ReportsClient({
   const pickedColumn = data.allColumns.find((c) => c.key === filters.column) ?? null;
   const pickedClass = classes.find((c) => c.assignmentId === filters.classId) ?? null;
   const classLabel = pickedClass?.classLabel ?? (classes.length === 1 ? classes[0].classLabel : "All classes");
-  const statusLabel = STATUSES.find((s) => s.value === filters.status)!.label;
+  const statusLabel =
+    filters.status === "missing" && filters.minMissing > 1
+      ? `${filters.minMissing}+ not submitted`
+      : STATUSES.find((s) => s.value === filters.status)!.label;
+  // "At least N" choices: up to the number of assignments in view (max 10).
+  const maxMissing = Math.min(10, Math.max(1, data.columns.length));
+  const missingCount = (n: number) => data.found.filter((r) => matchesStatus(r, "missing", n)).length;
   const filtered = (Object.keys(DEFAULT_FILTERS) as (keyof ReportFilters)[]).some(
     (k) => filters[k] !== DEFAULT_FILTERS[k]
   );
@@ -112,10 +118,10 @@ export function ReportsClient({
     }
   }
 
-  async function onExport(kind: "excel" | "pdf") {
+  async function onExport(kind: "excel" | "pdf" | "missing") {
     setExporting(kind);
     try {
-      const { downloadReportExcel, downloadReportPdf } = await import("./report-export");
+      const { downloadMissingPdf, downloadReportExcel, downloadReportPdf } = await import("./report-export");
       const payload = {
         courseName: course.name,
         semester: course.semester,
@@ -131,7 +137,19 @@ export function ReportsClient({
         rows,
         stats: summarize(data.scope),
       };
-      await (kind === "excel" ? downloadReportExcel(payload) : downloadReportPdf(payload));
+      if (kind === "missing") {
+        // Always the "not submitted" list, whatever the status buttons show.
+        const min = filters.status === "missing" ? Math.max(1, filters.minMissing) : 1;
+        const list = sortRows(
+          data.found.filter((r) => matchesStatus(r, "missing", min)),
+          { key: "missing", desc: true }
+        );
+        if (list.length === 0) {
+          toast.info("No student is missing that many assignments.");
+          return;
+        }
+        await downloadMissingPdf({ ...payload, rows: list, minMissing: min });
+      } else await (kind === "excel" ? downloadReportExcel(payload) : downloadReportPdf(payload));
     } catch {
       toast.error("Could not create the file. Please try again.");
     } finally {
@@ -159,7 +177,7 @@ export function ReportsClient({
           />
           {loading && <Loader2 className="size-5 shrink-0 animate-spin text-primary" />}
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button variant="outline" onClick={copyNames} disabled={rows.length === 0}>
             <Copy className="size-4" /> Copy names
           </Button>
@@ -174,6 +192,16 @@ export function ReportsClient({
               {label}
             </Button>
           ))}
+          <Button
+            variant="outline"
+            onClick={() => onExport("missing")}
+            disabled={exporting !== null}
+            title="PDF of students who didn't hand in, one page per class"
+            className="border-red-200 text-red-700 hover:bg-red-50 hover:text-red-800"
+          >
+            {exporting === "missing" ? <Loader2 className="size-4 animate-spin" /> : <FileWarning className="size-4" />}
+            Missing list
+          </Button>
         </div>
       </div>
 
@@ -232,7 +260,7 @@ export function ReportsClient({
                 key={s.value}
                 type="button"
                 aria-pressed={on}
-                onClick={() => patch({ status: s.value })}
+                onClick={() => patch({ status: s.value, minMissing: 1 })}
                 className={cn(
                   "flex h-8 flex-1 items-center justify-center gap-1.5 rounded-md px-2.5 text-sm whitespace-nowrap transition-colors sm:flex-none sm:px-3",
                   on ? "bg-primary/10 font-medium text-primary" : "text-muted-foreground hover:text-foreground"
@@ -241,12 +269,44 @@ export function ReportsClient({
                 {s.dot && <span className={cn("size-1.5 rounded-full", s.dot)} />}
                 {s.label}
                 <span className="text-xs tabular-nums opacity-70">
-                  {data.found.filter((r) => matchesStatus(r, s.value)).length}
+                  {s.value === "missing"
+                    ? missingCount(filters.status === "missing" ? filters.minMissing : 1)
+                    : data.found.filter((r) => matchesStatus(r, s.value)).length}
                 </span>
               </button>
             );
           })}
         </div>
+        {data.columns.length > 1 && (
+          <div
+            className={cn(
+              "flex w-full items-center gap-1 rounded-lg border bg-card p-0.5 sm:w-auto",
+              filters.status === "missing" && filters.minMissing > 1 ? "border-red-300" : "border-border"
+            )}
+            role="group"
+            aria-label="Missing at least"
+          >
+            <span className="px-2 text-xs whitespace-nowrap text-muted-foreground">Missing at least</span>
+            {Array.from({ length: maxMissing }, (_, i) => i + 1).map((n) => {
+              const on = filters.status === "missing" && filters.minMissing === n;
+              return (
+                <button
+                  key={n}
+                  type="button"
+                  aria-pressed={on}
+                  title={`${missingCount(n)} students missing ${n} or more`}
+                  onClick={() => patch({ status: "missing", minMissing: n })}
+                  className={cn(
+                    "h-8 min-w-8 rounded-md px-2 text-sm tabular-nums transition-colors",
+                    on ? "bg-red-50 font-semibold text-red-700" : "text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  {n}+
+                </button>
+              );
+            })}
+          </div>
+        )}
         {filtered && (
           <Button
             variant="ghost"

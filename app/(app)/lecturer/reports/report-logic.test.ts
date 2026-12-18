@@ -4,6 +4,7 @@ import {
   DEFAULT_FILTERS,
   applyFilters,
   buildColumns,
+  missingTitles,
   sortRows,
   submissionLists,
   summarize,
@@ -142,5 +143,24 @@ describe("report logic", () => {
     expect(names(sortRows(scope, { key: "percent", desc: true }))).toEqual(["Ali", "Cige", "Deeqa", "Bilan"]);
     expect(names(sortRows(scope, { key: "percent", desc: false })).at(-1)).toBe("Bilan");
     expect(names(sortRows(scope, { key: "name", desc: true }))[0]).toBe("Deeqa");
+  });
+
+  it("finds students missing at least N assignments and names them", () => {
+    // Bilan: Assignment 1 missing + Site only started = 2; Cige: Site = 1.
+    const { scope, columns } = run();
+    expect(scope.map((r) => [r.student.studentName, r.missing])).toEqual([
+      ["Ali", 0],
+      ["Bilan", 2],
+      ["Cige", 1],
+      ["Deeqa", 0],
+    ]);
+    expect(names(run({ status: "missing", minMissing: 1 }).rows)).toEqual(["Bilan", "Cige"]);
+    expect(names(run({ status: "missing", minMissing: 2 }).rows)).toEqual(["Bilan"]);
+    expect(run({ status: "missing", minMissing: 3 }).rows).toEqual([]);
+    // Ignored unless "Not submitted" is picked.
+    expect(run({ status: "all", minMissing: 3 }).rows).toHaveLength(4);
+    const bilan = scope.find((r) => r.student.studentName === "Bilan")!;
+    expect(missingTitles(bilan, columns)).toEqual(["Assignment 1", "Site"]);
+    expect(names(sortRows(scope, { key: "missing", desc: true }))[0]).toBe("Bilan");
   });
 });

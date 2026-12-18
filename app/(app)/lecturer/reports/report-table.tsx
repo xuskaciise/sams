@@ -119,6 +119,7 @@ export function ReportTable({
               {th("name", "Student", false, "left-0 z-30 min-w-44 text-left sm:min-w-56")}
               {showClass && th("class", "Class", false, "text-left whitespace-nowrap")}
               {showSubmitted && th("submitted", "Submitted", true, "text-center")}
+              {showSubmitted && th("missing", "Missing", true, "text-center")}
               {columns.map((c) =>
                 th(
                   `col:${c.key}`,
@@ -173,6 +174,23 @@ export function ReportTable({
                     >
                       {r.due ? `${r.submitted} / ${r.due}` : "—"}
                     </span>
+                  </Td>
+                )}
+                {showSubmitted && (
+                  <Td className="text-center">
+                    {r.missing ? (
+                      <span
+                        className={cn(
+                          "inline-flex h-6 min-w-6 items-center justify-center rounded-full px-1.5 text-xs font-bold tabular-nums",
+                          r.missing >= 3 ? "bg-red-600 text-white" : "bg-red-50 text-red-700 ring-1 ring-red-200 ring-inset"
+                        )}
+                        title={`${r.missing} assignment${r.missing === 1 ? "" : "s"} not submitted`}
+                      >
+                        {r.missing}
+                      </span>
+                    ) : (
+                      <span className="text-xs text-muted-foreground">0</span>
+                    )}
                   </Td>
                 )}
                 {columns.map((c) => (

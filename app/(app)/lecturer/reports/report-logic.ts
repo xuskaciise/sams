@@ -212,6 +212,9 @@ export interface ReportFilters {
   status: StatusFilter;
   group: string;
   search: string;
+  // With "Not submitted": only students missing at least this many
+  // assignments (1 = any missing).
+  minMissing: number;
 }
 
 export const DEFAULT_FILTERS: ReportFilters = {
@@ -220,12 +223,18 @@ export const DEFAULT_FILTERS: ReportFilters = {
   status: ALL,
   group: ALL,
   search: "",
+  minMissing: 1,
 };
 
-export function matchesStatus(row: ReportRow, status: StatusFilter): boolean {
+export function matchesStatus(row: ReportRow, status: StatusFilter, minMissing = 1): boolean {
   if (status === "all") return true;
   if (status === "submitted") return row.submitted > 0 && row.missing === 0;
-  return row.missing > 0;
+  return row.missing >= Math.max(1, minMissing);
+}
+
+// Titles of the assignments this student has not handed in.
+export function missingTitles(row: ReportRow, columns: ReportColumn[]): string[] {
+  return columns.filter((c) => isNotSubmitted(row.cells[c.key].state)).map((c) => c.title);
 }
 
 function matchesSearch(row: ReportRow, search: string): boolean {
@@ -251,7 +260,7 @@ export function applyFilters(classes: ClassReport[], f: ReportFilters) {
       (f.column === ALL || columns.some((c) => r.cells[c.key].state !== "none"))
   );
   const found = scope.filter((r) => matchesSearch(r, f.search));
-  return { allColumns, columns, scope, found, rows: found.filter((r) => matchesStatus(r, f.status)) };
+  return { allColumns, columns, scope, found, rows: found.filter((r) => matchesStatus(r, f.status, f.minMissing)) };
 }
 
 export function summarize(rows: ReportRow[]) {
@@ -269,7 +278,7 @@ export function summarize(rows: ReportRow[]) {
   };
 }
 
-export type SortKey = "name" | "id" | "class" | "submitted" | "percent" | `col:${string}`;
+export type SortKey = "name" | "id" | "class" | "submitted" | "missing" | "percent" | `col:${string}`;
 export interface Sort {
   key: SortKey;
   desc: boolean;
@@ -280,6 +289,7 @@ export function sortRows(rows: ReportRow[], sort: Sort): ReportRow[] {
   const num = (r: ReportRow): number | null => {
     if (sort.key === "percent") return r.percent;
     if (sort.key === "submitted") return r.due ? r.submitted / r.due : null;
+    if (sort.key === "missing") return r.missing;
     return r.cells[sort.key.slice(4)]?.mark ?? null;
   };
   return [...rows].sort((a, b) => {

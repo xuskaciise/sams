@@ -10482,4 +10482,16 @@ Coding follow-up 21 — **code that wasn't typed: blocked + warnings**
   - "0 devices" = work done before 18 Dec 2026 on a device already recorded
     for another student (the old per-task unique index).
 
+Follow-up — lecturer reports: "Missing at least N" + by-class missing list
+  (branch `feature/reports-missing-list`): `ReportFilters.minMissing`
+  (default 1) — "Missing at least 1+/2+/3+…" buttons (up to the number of
+  assignments in view, max 10) pick "Not submitted" and keep only students
+  missing that many (`matchesStatus(row, "missing", n)`); All/Submitted reset
+  it. The table gains a sortable "Missing" count column (solid red at 3+);
+  Excel's Results sheet gains a "Not submitted" count. New "Missing list"
+  button -> `buildMissingPdf` (portrait, one page per class, branded): #, ID,
+  name, "N of M" and the titles of the assignments not handed in
+  (`missingTitles`), most missing first; respects class/assignment/group/
+  search and the picked N (1 when not on "Not submitted").
+
 Update this section whenever a phase is completed.

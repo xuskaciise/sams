@@ -10657,4 +10657,14 @@ Follow-up — Home: the hero's sample stats (12 labs / 40+ events / …) are
   (Labs / Events / Research / SAMS chips) and "Read the full message" ->
   /about#leadership. (A tilted 3D version was tried first and dropped.)
 
+Follow-up — Home hero: the circuit board (`circuit-hero.tsx`, deleted) is
+  replaced by `app/(site)/lab-emulator.tsx` — a "live" virtual-lab window
+  about Virtual Labs only: tabs Networking / Programming / Cybersecurity /
+  AI Lab auto-cycle (pause on hover, a green time-left bar on the active
+  tab); each shows a picture (topology with moving packets, code editor,
+  scan sweep, training chart) and a terminal whose lines appear one by one,
+  plus "Open the … lab" -> /labs#<lab>. Decoration only — nothing runs.
+  CSS: `.site-term-line`, `.site-lab-progress`, `.site-radar` in globals.css
+  (all off with reduced motion).
+
 Update this section whenever a phase is completed.

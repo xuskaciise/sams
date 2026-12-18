@@ -343,6 +343,17 @@
   .site-fan-inner { transition: none; }
 }
 
+/* Home: virtual lab window — terminal lines appear one by one, the active
+   tab shows a time-left bar, the scan sweep turns. */
+@keyframes site-line-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@keyframes site-progress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes site-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: no-preference) {
+  .site-term-line { opacity: 0; animation: site-line-in 0.35s ease forwards; }
+  .site-lab-progress { transform-origin: left; animation: site-progress linear forwards; }
+  .site-radar { animation: site-spin 3.2s linear infinite; }
+}
+
 /* App-wide cursor: the normal arrow and hand, just bigger and SIU blue
    (white outline so they show on dark backgrounds too). SVGs live in
    public/cursors/. Text fields keep the native text cursor. */

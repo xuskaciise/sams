@@ -23,7 +23,7 @@ import {
   Wrench,
 } from "lucide-react";
 import { Reveal } from "../reveal";
-import { CircuitHero } from "../circuit-hero";
+import { LabEmulator } from "../lab-emulator";
 import { CtaBand, IconBadge, SectionHeading } from "../site-ui";
 
 export const metadata: Metadata = {
@@ -376,7 +376,7 @@ function Hero() {
         </div>
 
         <div className="mt-12">
-          <CircuitHero />
+          <LabEmulator />
         </div>
 
         <DeanWelcome />

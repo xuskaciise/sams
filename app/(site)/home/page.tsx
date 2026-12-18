@@ -25,6 +25,7 @@ import { Reveal } from "../reveal";
 import { CircuitHero } from "../circuit-hero";
 import { AboutFaculty } from "./about-faculty";
 import { DeanMessage } from "./dean-message";
+import { Departments } from "./departments";
 import { CtaBand, IconBadge, SectionHeading } from "../site-ui";
 
 export const metadata: Metadata = {
@@ -121,6 +122,7 @@ export default function HomePage() {
     <>
       <Hero />
       <DeanMessage />
+      <Departments />
       <AboutFaculty />
 
       {/* Marquee of disciplines */}

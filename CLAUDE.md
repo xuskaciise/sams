@@ -10584,5 +10584,13 @@ New feature — public FECT website (branch `feature/fect-landing`):
     dean's name (Eng. Abdullahi Mohamud Amir) and the contact
     (fect@siu.edu.so, +252 61 3999945 — also in the footer now) are copied
     from siu.edu.so/faculty/FACULTY-OF-ENGINEERING; update both together.
+  - Follow-up 5: "Our departments" (`home/departments.tsx`, after the
+    dean): the faculty has TWO departments, Computing and Civil
+    Engineering. Each card = blue header (department + one line) + head of
+    department (photo, name, title) + a message slot. Data in `DEPARTMENTS`:
+    Civil head = Osman Abdi Kulane (`public/images/hod-civil.jpg`, from the
+    owner); Computing head not given yet (name/photo null -> "To be
+    announced" + placeholder). `message: null` shows "will appear here
+    soon" until the faculty sends the messages.
 
 Update this section whenever a phase is completed.

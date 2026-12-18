@@ -323,23 +323,26 @@
   .site-module { animation: site-module-in 0.5s ease both; }
 }
 
-/* 3D tilt cards (app/(site)/tilt.tsx) */
-.site-tilt {
-  --rx: 0deg; --ry: 0deg; --gx: 50%; --gy: 50%; --glare: 0;
-  transform: rotateX(var(--rx)) rotateY(var(--ry));
-  transition: transform 0.5s cubic-bezier(0.2, 0.7, 0.2, 1);
-}
-.site-tilt:hover { transition: transform 0.12s ease-out; }
-.site-tilt-glare {
-  background: radial-gradient(circle at var(--gx) var(--gy), rgba(255, 255, 255, 0.38), transparent 55%);
-  opacity: var(--glare);
-  transition: opacity 0.4s ease;
-  mix-blend-mode: soft-light;
-}
 .site-circuit-lines {
   background-image:
     linear-gradient(to right, rgba(255, 255, 255, 0.07) 1px, transparent 1px),
     linear-gradient(to bottom, rgba(255, 255, 255, 0.07) 1px, transparent 1px);
   background-size: 22px 22px;
 }
-@media (prefers-reduced-motion: reduce) { .site-tilt { transform: none !important; } }
+
+
+/* Leadership cards stacked like messages: slanted, straighten on hover,
+   sink back as the next card slides over them (--sink 0..1 set in JS). */
+.site-stack-card {
+  --sink: 0;
+  transform: rotate(var(--tilt, 0deg)) scale(calc(1 - var(--sink) * 0.06)) translateY(calc(var(--sink) * -14px));
+  filter: brightness(calc(1 - var(--sink) * 0.25));
+  transition: transform 0.5s cubic-bezier(0.2, 0.7, 0.2, 1), filter 0.3s ease, box-shadow 0.4s ease;
+  will-change: transform;
+}
+[data-stack-card] { --sink: 0; }
+[data-stack-card] .site-stack-card { --sink: inherit; }
+.site-stack-card:hover { transform: rotate(0deg) translateY(-6px) scale(1.01); filter: none; }
+@media (prefers-reduced-motion: reduce) {
+  .site-stack-card, .site-stack-card:hover { transform: none; transition: none; }
+}

@@ -10604,5 +10604,16 @@ New feature — public FECT website (branch `feature/fect-landing`):
     is clipped on its own because overflow-hidden on the 3D parent would
     flatten it. Message box sits under the stage. `.site-tilt*` and
     `.site-circuit-lines` styles are in globals.css.
+  - Follow-up 8: portraits are now CUT-OUTS (`public/images/dean-cutout.webp`,
+    `hod-civil-cutout.webp` — grey studio background removed with a
+    PIL/numpy flood-fill from the image edges; to replace a photo, redo the
+    cut-out the same way or supply a transparent PNG). The 3D look is visible
+    without hovering: two stacked, rotated plates behind the frame, a big
+    faint word (DEAN / CIVIL), and the portrait clipped ONLY at the bottom
+    (`clip-path: inset(-40% 0 0 0 ...)`) so the head rises above the frame.
+    Per-person `cutout.style` (height/bottom) keeps both heads the same size.
+    HOD card shows `about` (a role description) until his message arrives,
+    plus civil@siu.edu.so and the faculty phone; dean card uses
+    fect@siu.edu.so.
 
 Update this section whenever a phase is completed.

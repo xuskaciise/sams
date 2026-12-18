@@ -9,7 +9,7 @@ import { Tilt } from "../tilt";
 // Faculty leadership: the Dean (whole faculty) and the Head of the Civil
 // Engineering department, as two matching cards. The dean's message text is
 // from siu.edu.so/faculty/FACULTY-OF-ENGINEERING. The HOD's message is being
-// sent by the faculty; until then (null) the card shows a short line.
+// sent by the faculty; until then (null) the card shows `about` instead.
 
 const DEAN_MESSAGE = [
   "Welcome to the Faculty of Engineering & Computer Technology at Somali International University. Our Faculty exists to answer a practical question: who will build the Somalia of the next twenty years? The answer is our students.",
@@ -30,9 +30,13 @@ type Leader = {
   photo: string;
   alt: string;
   message: string[] | null;
-  contact?: boolean;
-  /** Zoom/position so every portrait shows head and shoulders alike. */
-  photoClass: string;
+  /** Shown in the message box while there's no message yet. */
+  about?: string;
+  email: string;
+  /** Background word behind the cut-out portrait. */
+  word: string;
+  /** Size/position of the cut-out inside the stage so heads come out alike. */
+  cutout: { src: string; width: number; height: number; style: React.CSSProperties };
 };
 
 const LEADERS: Leader[] = [
@@ -45,8 +49,9 @@ const LEADERS: Leader[] = [
     photo: "/images/dean-fect-portrait.jpg",
     alt: "Eng. Abdullahi Mohamud Amir, Dean of the Faculty of Engineering & Computer Technology",
     message: DEAN_MESSAGE,
-    contact: true,
-    photoClass: "scale-[1.4] origin-[50%_14%] object-[50%_20%]",
+    email: "fect@siu.edu.so",
+    word: "DEAN",
+    cutout: { src: "/images/dean-cutout.webp", width: 1078, height: 1083, style: { height: "128%", bottom: "-28%" } },
   },
   {
     key: "hod-civil",
@@ -57,7 +62,11 @@ const LEADERS: Leader[] = [
     photo: "/images/hod-civil.jpg",
     alt: "Osman Abdi Kulane, Head of the Department of Civil Engineering",
     message: HOD_MESSAGE,
-    photoClass: "object-[50%_15%]",
+    about:
+      "Leads the Department of Civil Engineering and its five-year Bachelor of Civil Engineering — the labs, site visits and surveying camps, and the internships that connect students with construction firms, consulting engineers and government ministries.",
+    email: "civil@siu.edu.so",
+    word: "CIVIL",
+    cutout: { src: "/images/hod-civil-cutout.webp", width: 948, height: 1228, style: { height: "104%", bottom: "-4%" } },
   },
 ];
 
@@ -90,33 +99,42 @@ function LeaderCard({ l }: { l: Leader }) {
 
   return (
     <article className="flex h-full flex-col">
-      {/* 3D portrait stage */}
-      <Tilt className="rounded-[28px]">
-        <div className="relative aspect-square rounded-[28px] sm:aspect-[5/4] shadow-[0_40px_70px_-35px_rgba(29,53,120,0.75)] [transform-style:preserve-3d]">
-          {/* back layer — clipped on its own so the card can keep real depth */}
-          <div className="absolute inset-0 overflow-hidden rounded-[28px] bg-gradient-to-br from-[#294898] via-[#22408a] to-[#1a2f6b]">
+      {/* 3D portrait stage: stacked plates, a big word, and the cut-out
+          portrait breaking out above the top of the frame. */}
+      <Tilt className="rounded-[28px]" max={7}>
+        <div className="relative aspect-[5/4.3] [transform-style:preserve-3d]">
+          {/* stacked plates behind the frame */}
+          <div className="absolute inset-x-6 bottom-6 top-[10%] rounded-[28px] bg-[#73e89c]/35 [transform:translateZ(-40px)_rotate(-3deg)]" />
+          <div className="absolute inset-x-3 bottom-3 top-[13%] rounded-[28px] bg-[#9fb3e3]/60 [transform:translateZ(-20px)_rotate(2deg)]" />
+          {/* frame */}
+          <div className="absolute inset-x-0 bottom-0 top-[16%] overflow-hidden rounded-[28px] bg-gradient-to-br from-[#294898] via-[#22408a] to-[#1a2f6b] shadow-[0_40px_70px_-35px_rgba(29,53,120,0.8)]">
             <div className="site-circuit-lines absolute inset-0" />
-            <div className="absolute -right-16 -top-16 size-64 rounded-full bg-[#73e89c]/20 blur-3xl" />
+            <div className="absolute -right-16 -top-16 size-64 rounded-full bg-[#73e89c]/25 blur-3xl" />
+            <span className="absolute -right-2 top-3 select-none font-[family-name:var(--font-display)] text-[5.5rem] font-extrabold leading-none tracking-tight text-white/[0.06] sm:text-[7rem]">
+              {l.word}
+            </span>
           </div>
-          {/* portrait, floating slightly forward */}
-          <div className="absolute inset-x-[7%] bottom-0 top-[8%] overflow-hidden rounded-t-[22px] [transform:translateZ(30px)]">
+          {/* cut-out portrait: clipped only at the bottom so the head rises above the frame */}
+          <div
+            className="absolute inset-0 [transform:translateZ(35px)]"
+            style={{ clipPath: "inset(-40% 0 0 0 round 0 0 28px 28px)" }}
+          >
             <Image
-              src={l.photo}
+              src={l.cutout.src}
               alt={l.alt}
-              width={1254}
-              height={1254}
+              width={l.cutout.width}
+              height={l.cutout.height}
               sizes="(min-width: 1024px) 520px, 90vw"
-              className={`size-full object-cover ${l.photoClass}`}
+              style={l.cutout.style}
+              className="absolute left-1/2 w-auto max-w-none -translate-x-1/2 drop-shadow-[0_25px_30px_rgba(15,30,70,0.45)]"
             />
-            <div className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-[#1a2f6b] via-[#1a2f6b]/60 to-transparent" />
+            <div className="absolute inset-x-0 bottom-0 h-[38%] rounded-b-[28px] bg-gradient-to-t from-[#1a2f6b] via-[#1a2f6b]/70 to-transparent" />
           </div>
-          {/* role chip, nearest layer */}
-          <span className="absolute left-5 top-5 inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-[#294898] shadow-lg [transform:translateZ(70px)]">
+          {/* role chip and name, nearest layers */}
+          <span className="absolute left-5 top-[19%] inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-[#294898] shadow-lg [transform:translateZ(70px)]">
             <RoleIcon className="size-3.5" />
             {l.role}
           </span>
-          <span className="absolute right-5 top-5 size-14 rounded-2xl border-2 border-[#73e89c]/80 [transform:translateZ(50px)]" />
-          {/* name plate */}
           <div className="absolute inset-x-5 bottom-5 [transform:translateZ(60px)]">
             <h3 className="font-[family-name:var(--font-display)] text-2xl font-bold leading-tight text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.35)] sm:text-[1.7rem]">
               {l.name}
@@ -158,15 +176,13 @@ function LeaderCard({ l }: { l: Leader }) {
             )}
           </div>
         ) : (
-          <p className="pr-6 text-sm leading-relaxed text-slate-400">
-            A message from the head of department will appear here soon.
-          </p>
+          <p className="pr-6 text-[15px] leading-relaxed text-slate-700">{l.about}</p>
         )}
-        {l.contact && (
+        {(
           <div className="mt-5 flex flex-wrap gap-2 border-t border-[#e3e9f5] pt-4">
-            <a href="mailto:fect@siu.edu.so" className="inline-flex items-center gap-1.5 rounded-full bg-[#f3f6fc] px-3 py-1.5 text-[13px] font-medium text-[#1d3578] transition-colors hover:bg-[#e9eef9]">
+            <a href={`mailto:${l.email}`} className="inline-flex items-center gap-1.5 rounded-full bg-[#f3f6fc] px-3 py-1.5 text-[13px] font-medium text-[#1d3578] transition-colors hover:bg-[#e9eef9]">
               <Mail className="size-3.5 text-[#2fa866]" />
-              fect@siu.edu.so
+              {l.email}
             </a>
             <a href="tel:+252613999945" className="inline-flex items-center gap-1.5 rounded-full bg-[#f3f6fc] px-3 py-1.5 text-[13px] font-medium text-[#1d3578] transition-colors hover:bg-[#e9eef9]">
               <Phone className="size-3.5 text-[#2fa866]" />

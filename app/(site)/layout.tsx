@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
+import { Bricolage_Grotesque } from "next/font/google";
 import { Globe, GraduationCap, MapPin } from "lucide-react";
 import { SiteHeader } from "./site-header";
 import { SITE_NAV } from "./site-nav";
@@ -9,6 +10,8 @@ import { SITE_NAV } from "./site-nav";
 // Every route here is listed in proxy.ts's public site paths, and on a
 // landing host (fect.siu.edu.so) "/" shows /home to visitors who aren't
 // signed in. Static content only — no database reads, no session needed.
+
+const display = Bricolage_Grotesque({ subsets: ["latin"], variable: "--font-display" });
 
 export const metadata: Metadata = {
   title: {
@@ -21,7 +24,7 @@ export const metadata: Metadata = {
 
 export default function SiteLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex min-h-screen flex-col bg-white text-slate-900 [scroll-behavior:smooth]">
+    <div className={`${display.variable} site-root flex min-h-screen flex-col bg-white text-slate-900 [scroll-behavior:smooth]`}>
       <SiteHeader />
       <main className="flex-1">{children}</main>
       <SiteFooter />

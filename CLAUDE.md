@@ -10559,5 +10559,16 @@ New feature — public FECT website (branch `feature/fect-landing`):
     data pulses, pulls toward the mouse, pauses when hidden, still frame with
     reduced motion), moving grid, light beams, orbit rings, rotating headline
     word (`rotating-word.tsx`), floating chips (xl only).
+  - Follow-up 2 (owner: "looks AI-made"): header shows ONLY the FECT logo
+    (no SIU mark) with "FECT / Faculty of Engineering & Computer
+    Technology" aligned beside it; display font Bricolage Grotesque
+    (`--font-display`, set in `(site)/layout.tsx`). Hero redone as a
+    printed circuit board (`circuit-hero.tsx`): FECT chip in the middle,
+    copper traces to four module links (Labs/Events/Research/Tools), traces
+    draw in once, then green signals travel along them (SVG animateMotion,
+    off with reduced motion); left-aligned headline on graph paper
+    (`.site-paper`). Removed: canvas network, rotating word, gradient text,
+    floating chips, glass stat cards (rotating-word.tsx / tech-background.tsx
+    deleted).
 
 Update this section whenever a phase is completed.

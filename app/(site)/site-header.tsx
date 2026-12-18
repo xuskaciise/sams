@@ -69,13 +69,19 @@ export function SiteHeader() {
         }`}
       >
         <div className="mx-auto flex h-[68px] max-w-7xl items-center gap-4 px-4 sm:px-6 lg:px-8">
-          <Link href="/home" className="group flex shrink-0 items-center gap-2.5">
-            <Image src="/siu_logo_mark.png" alt="SIU" width={38} height={38} className="size-[38px] transition-transform duration-500 group-hover:rotate-[8deg]" />
-            <span className="h-8 w-px bg-slate-200" />
-            <Image src="/fect_logo.png" alt="FECT" width={38} height={38} className="size-[38px] rounded-full" />
-            <span className="hidden leading-tight sm:block">
-              <span className="block text-[15px] font-bold tracking-tight text-[#163563]">FECT Hub</span>
-              <span className="block text-[11px] text-slate-500">Somali International University</span>
+          <Link href="/home" className="flex shrink-0 items-center gap-3" aria-label="FECT home">
+            <span className="grid size-12 shrink-0 place-items-center overflow-hidden rounded-full bg-white ring-1 ring-slate-200">
+              <Image src="/fect_logo.png" alt="" width={64} height={64} priority className="size-full scale-[1.32] object-cover" />
+            </span>
+            <span className="flex flex-col justify-center border-l border-slate-200 pl-3">
+              <span className="font-[family-name:var(--font-display)] text-[19px] font-bold leading-none tracking-tight text-[#163563]">
+                FECT
+              </span>
+              <span className="mt-1 hidden text-[11.5px] leading-tight text-slate-500 sm:block">
+                Faculty of Engineering &amp;
+                <br />
+                Computer Technology
+              </span>
             </span>
           </Link>
 
@@ -144,7 +150,7 @@ function TopBar({ hidden }: { hidden: boolean }) {
       <div className="relative mx-auto flex h-9 max-w-7xl items-center gap-4 px-4 sm:px-6 lg:px-8">
         <span className="hidden items-center gap-1.5 text-blue-200/90 md:flex">
           <GraduationCap className="size-3.5 text-[#73e89c]" />
-          Faculty of Engineering &amp; Computer Technology
+          Somali International University
         </span>
         <Link
           href="/events#expo"
@@ -154,7 +160,7 @@ function TopBar({ hidden }: { hidden: boolean }) {
             New
           </span>
           <Sparkles className="hidden size-3.5 text-[#73e89c] sm:block" />
-          <span className="truncate">Commerce Expo 2027 · 7 January</span>
+          <span className="truncate">Commerce Expo 2027, 7 January</span>
           <ArrowRight className="size-3.5 shrink-0 transition-transform group-hover:translate-x-0.5" />
         </Link>
         <span className="hidden h-4 w-px bg-white/15 lg:block" />

@@ -10597,5 +10597,12 @@ New feature — public FECT website (branch `feature/fect-landing`):
     chip, name, title, message box (dean: first paragraph + "Read the full
     message"), dean card also has email/phone. Data = `LEADERS` in
     `home/dean-message.tsx`; HOD text goes in `HOD_MESSAGE`.
+  - Follow-up 7: each leader card's portrait is a 3D stage (`tilt.tsx`:
+    leans toward the mouse with perspective + a light that follows it;
+    mouse only, off with reduced motion). Layers sit at different depths
+    (translateZ: portrait 30px, name 60px, role chip 70px) — the back layer
+    is clipped on its own because overflow-hidden on the 3D parent would
+    flatten it. Message box sits under the stage. `.site-tilt*` and
+    `.site-circuit-lines` styles are in globals.css.
 
 Update this section whenever a phase is completed.

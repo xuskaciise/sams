@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useState } from "react";
 import { ChevronDown, GraduationCap, HardHat, Mail, Phone, Quote, type LucideIcon } from "lucide-react";
 import { Reveal } from "../reveal";
+import { Tilt } from "../tilt";
 
 // Faculty leadership: the Dean (whole faculty) and the Head of the Civil
 // Engineering department, as two matching cards. The dean's message text is
@@ -45,7 +46,7 @@ const LEADERS: Leader[] = [
     alt: "Eng. Abdullahi Mohamud Amir, Dean of the Faculty of Engineering & Computer Technology",
     message: DEAN_MESSAGE,
     contact: true,
-    photoClass: "scale-[1.75] origin-[50%_26%]",
+    photoClass: "scale-[1.4] origin-[50%_14%] object-[50%_20%]",
   },
   {
     key: "hod-civil",
@@ -56,7 +57,7 @@ const LEADERS: Leader[] = [
     photo: "/images/hod-civil.jpg",
     alt: "Osman Abdi Kulane, Head of the Department of Civil Engineering",
     message: HOD_MESSAGE,
-    photoClass: "scale-[1.08] origin-[50%_30%]",
+    photoClass: "object-[50%_15%]",
   },
 ];
 
@@ -88,38 +89,48 @@ function LeaderCard({ l }: { l: Leader }) {
   const [first, ...rest] = l.message ?? [];
 
   return (
-    <article className="relative flex h-full flex-col overflow-hidden rounded-3xl border border-[#d4dcef] bg-white p-6 shadow-[0_24px_50px_-36px_rgba(41,72,152,0.5)] sm:p-7">
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#294898] to-[#2fa866]" />
-      <div className="flex items-center gap-5">
-        <div className="relative shrink-0">
-          <div className="absolute -bottom-1.5 -right-1.5 size-full rounded-2xl bg-[#294898]" />
-          <div className="relative size-24 overflow-hidden rounded-2xl bg-[#e9eef9] sm:size-28">
+    <article className="flex h-full flex-col">
+      {/* 3D portrait stage */}
+      <Tilt className="rounded-[28px]">
+        <div className="relative aspect-square rounded-[28px] sm:aspect-[5/4] shadow-[0_40px_70px_-35px_rgba(29,53,120,0.75)] [transform-style:preserve-3d]">
+          {/* back layer — clipped on its own so the card can keep real depth */}
+          <div className="absolute inset-0 overflow-hidden rounded-[28px] bg-gradient-to-br from-[#294898] via-[#22408a] to-[#1a2f6b]">
+            <div className="site-circuit-lines absolute inset-0" />
+            <div className="absolute -right-16 -top-16 size-64 rounded-full bg-[#73e89c]/20 blur-3xl" />
+          </div>
+          {/* portrait, floating slightly forward */}
+          <div className="absolute inset-x-[7%] bottom-0 top-[8%] overflow-hidden rounded-t-[22px] [transform:translateZ(30px)]">
             <Image
               src={l.photo}
               alt={l.alt}
               width={1254}
               height={1254}
-              sizes="200px"
+              sizes="(min-width: 1024px) 520px, 90vw"
               className={`size-full object-cover ${l.photoClass}`}
             />
+            <div className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-[#1a2f6b] via-[#1a2f6b]/60 to-transparent" />
           </div>
-        </div>
-        <div className="min-w-0">
-          <p className="inline-flex items-center gap-1.5 rounded-full bg-[#e9eef9] px-2.5 py-1 text-[11px] font-semibold text-[#294898]">
+          {/* role chip, nearest layer */}
+          <span className="absolute left-5 top-5 inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-[#294898] shadow-lg [transform:translateZ(70px)]">
             <RoleIcon className="size-3.5" />
             {l.role}
-          </p>
-          <h3 className="mt-2 font-[family-name:var(--font-display)] text-lg font-bold leading-tight text-[#1d3578] sm:text-xl">
-            {l.name}
-          </h3>
-          <p className="mt-0.5 text-[13px] leading-snug text-slate-500">{l.title}</p>
+          </span>
+          <span className="absolute right-5 top-5 size-14 rounded-2xl border-2 border-[#73e89c]/80 [transform:translateZ(50px)]" />
+          {/* name plate */}
+          <div className="absolute inset-x-5 bottom-5 [transform:translateZ(60px)]">
+            <h3 className="font-[family-name:var(--font-display)] text-2xl font-bold leading-tight text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.35)] sm:text-[1.7rem]">
+              {l.name}
+            </h3>
+            <p className="mt-1 text-sm text-blue-50/90">{l.title}</p>
+          </div>
         </div>
-      </div>
+      </Tilt>
 
-      <blockquote className="relative mt-6 flex-1 rounded-2xl bg-[#f3f6fc] p-5">
-        <Quote className="absolute right-4 top-4 size-5 -scale-x-100 text-[#294898]/20" />
+      {/* message */}
+      <blockquote className="relative mt-5 flex-1 rounded-3xl border border-[#d4dcef] bg-white p-6">
+        <Quote className="absolute right-5 top-5 size-6 -scale-x-100 text-[#294898]/15" />
         {first ? (
-          <div className="space-y-3 pr-6 text-[14.5px] leading-relaxed text-slate-700">
+          <div className="space-y-3 pr-6 text-[15px] leading-relaxed text-slate-700">
             <p>{first}</p>
             {rest.length > 0 && (
               <>
@@ -151,20 +162,19 @@ function LeaderCard({ l }: { l: Leader }) {
             A message from the head of department will appear here soon.
           </p>
         )}
+        {l.contact && (
+          <div className="mt-5 flex flex-wrap gap-2 border-t border-[#e3e9f5] pt-4">
+            <a href="mailto:fect@siu.edu.so" className="inline-flex items-center gap-1.5 rounded-full bg-[#f3f6fc] px-3 py-1.5 text-[13px] font-medium text-[#1d3578] transition-colors hover:bg-[#e9eef9]">
+              <Mail className="size-3.5 text-[#2fa866]" />
+              fect@siu.edu.so
+            </a>
+            <a href="tel:+252613999945" className="inline-flex items-center gap-1.5 rounded-full bg-[#f3f6fc] px-3 py-1.5 text-[13px] font-medium text-[#1d3578] transition-colors hover:bg-[#e9eef9]">
+              <Phone className="size-3.5 text-[#2fa866]" />
+              +252 61 3999945
+            </a>
+          </div>
+        )}
       </blockquote>
-
-      {l.contact && (
-        <div className="mt-4 flex flex-wrap gap-2">
-          <a href="mailto:fect@siu.edu.so" className="inline-flex items-center gap-1.5 rounded-full border border-[#d4dcef] px-3 py-1.5 text-[13px] font-medium text-[#1d3578] transition-colors hover:border-[#294898]/40">
-            <Mail className="size-3.5 text-[#2fa866]" />
-            fect@siu.edu.so
-          </a>
-          <a href="tel:+252613999945" className="inline-flex items-center gap-1.5 rounded-full border border-[#d4dcef] px-3 py-1.5 text-[13px] font-medium text-[#1d3578] transition-colors hover:border-[#294898]/40">
-            <Phone className="size-3.5 text-[#2fa866]" />
-            +252 61 3999945
-          </a>
-        </div>
-      )}
     </article>
   );
 }

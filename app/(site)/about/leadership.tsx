@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
-import { BadgeCheck, GraduationCap, HardHat, Mail, Phone, Sparkle, X, type LucideIcon } from "lucide-react";
+import { BadgeCheck, GraduationCap, HardHat, Mail, Phone, X, type LucideIcon } from "lucide-react";
 
 // Faculty leadership: the Dean (whole faculty) and the Head of the Civil
 // Engineering department, as two matching cards. The dean's message text is
@@ -117,18 +117,13 @@ export function Leadership() {
     <section
       ref={section}
       id="leadership"
-      className="relative bg-[radial-gradient(ellipse_at_50%_40%,#2f55b0_0%,#1d3578_48%,#142a62_100%)] text-white md:h-[200vh]"
+      className="relative bg-white text-white md:h-[200vh]"
     >
       <div className="relative overflow-hidden py-16 md:sticky md:top-[68px] md:flex md:h-[calc(100vh-68px)] md:flex-col md:justify-center md:py-6">
-        <div className="pointer-events-none absolute inset-0 site-circuit-lines opacity-60" />
-        <Sparkle className="pointer-events-none absolute left-[8%] top-[16%] size-8 fill-white text-white" />
-        <Sparkle className="pointer-events-none absolute right-[9%] top-[62%] size-5 fill-[#73e89c] text-[#73e89c]" />
-        <Sparkle className="pointer-events-none absolute bottom-[8%] left-[15%] size-4 fill-white/70 text-white/70" />
-
         <div className="relative mx-auto w-full max-w-4xl px-4 sm:px-6">
           <div className="text-center">
-            <p className="text-sm font-semibold text-[#73e89c]">Faculty leadership</p>
-            <h2 className="mt-1.5 font-[family-name:var(--font-display)] text-3xl font-bold tracking-tight sm:text-4xl">
+            <p className="text-sm font-semibold text-[#2fa866]">Faculty leadership</p>
+            <h2 className="mt-1.5 font-[family-name:var(--font-display)] text-3xl font-bold tracking-tight text-[#1d3578] sm:text-4xl">
               A word from the people who lead FECT
             </h2>
           </div>
@@ -184,7 +179,7 @@ function LeaderCard({ l, onRead }: { l: Leader; onRead: () => void }) {
   const hasMore = (l.message?.length ?? 0) > 1;
 
   return (
-    <article className="site-fan-inner group relative grid grid-cols-[120px_1fr] overflow-visible rounded-[26px] border border-white/20 bg-gradient-to-br from-[#3359b4]/95 via-[#264a9f]/95 to-[#1d3578]/95 shadow-[0_40px_80px_-30px_rgba(5,15,45,0.85),inset_0_1px_0_rgba(255,255,255,0.18)] backdrop-blur-md sm:grid-cols-[190px_1fr]">
+    <article className="site-fan-inner group relative grid grid-cols-[120px_1fr] overflow-visible rounded-[26px] border border-white/20 bg-gradient-to-br from-[#3359b4]/95 via-[#264a9f]/95 to-[#1d3578]/95 shadow-[0_40px_70px_-30px_rgba(29,53,120,0.55),inset_0_1px_0_rgba(255,255,255,0.18)] backdrop-blur-md sm:grid-cols-[190px_1fr]">
       {/* cut-out rises above the top edge */}
       <div className="relative">
         <div className="absolute inset-0" style={{ clipPath: "inset(-40% 0 0 0 round 0 0 0 26px)" }}>

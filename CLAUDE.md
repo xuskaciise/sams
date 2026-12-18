@@ -10644,6 +10644,8 @@ Follow-up — "About Faculty" page (branch `feature/about-faculty-page`):
   `#goals`/`#programmes`). In `site-nav.ts` "About Faculty" (mega menu with
   those four anchors + a Dean's-message feature card) took Home's place;
   the logo and a new footer "Home" link still go to `/home`. `/about` is in
-  `proxy.ts`'s SITE_PATHS (public).
+  `proxy.ts`'s SITE_PATHS (public). The leadership section on /about is
+  now on a plain WHITE background (no dark gradient, circuit lines or
+  sparkles) — only the two blue Dean/HOD cards and their scroll effect.
 
 Update this section whenever a phase is completed.

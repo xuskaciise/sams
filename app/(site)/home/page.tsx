@@ -15,6 +15,7 @@ import {
   Network,
   Palette,
   PartyPopper,
+  Quote,
   ShieldCheck,
   Sparkles,
   Store,
@@ -384,68 +385,83 @@ function Hero() {
   );
 }
 
-// Under the circuit board: one 3D card that says what this platform is and
-// carries a few words from the Dean (full message on /about#leadership).
+// Under the circuit board: the Dean's welcome — his portrait standing in a
+// navy panel, one line of his message, and what FECT Hub gives students.
+// Full message on /about#leadership.
+const HUB_PARTS = [
+  { icon: FlaskConical, label: "Virtual labs" },
+  { icon: PartyPopper, label: "Events" },
+  { icon: LibraryBig, label: "Research" },
+  { icon: GraduationCap, label: "SAMS" },
+];
+
 function DeanWelcome() {
   return (
-    <div className="site-welcome mx-auto mt-16 max-w-5xl text-left sm:mt-20">
-      <div className="site-welcome-card relative">
-        {/* plates behind the card give it depth */}
-        <div aria-hidden className="absolute inset-0 translate-x-3 translate-y-3 rotate-[1.2deg] rounded-[28px] bg-[#73e89c]/50" />
-        <div aria-hidden className="absolute inset-0 -translate-x-2 translate-y-1.5 -rotate-[1deg] rounded-[28px] bg-[#c9d5ef]" />
-
-        <article className="relative grid overflow-visible rounded-[28px] bg-gradient-to-br from-[#3359b4] via-[#294898] to-[#1d3578] text-white shadow-[0_45px_80px_-35px_rgba(29,53,120,0.75),inset_0_1px_0_rgba(255,255,255,0.2)] md:grid-cols-[250px_1fr]">
-          <div aria-hidden className="pointer-events-none absolute inset-0 rounded-[28px] site-circuit-lines opacity-40" />
-
-          {/* cut-out portrait rises above the card's top edge */}
-          <div className="relative hidden md:block">
-            <div className="absolute inset-0" style={{ clipPath: "inset(-45% 0 0 0 round 0 0 0 28px)" }}>
-              <Image
-                src="/images/dean-cutout.webp"
-                alt="Eng. Abdullahi Mohamud Amir, Dean of the Faculty of Engineering & Computer Technology"
-                width={1078}
-                height={1083}
-                sizes="260px"
-                className="absolute bottom-[-24%] left-1/2 h-[124%] w-auto max-w-none -translate-x-1/2 drop-shadow-[0_22px_26px_rgba(5,15,45,0.55)]"
-              />
-            </div>
+    <Reveal className="mx-auto mt-20 max-w-5xl text-left sm:mt-24">
+      <article className="grid overflow-visible rounded-[28px] border border-[#d4dcef] bg-white shadow-[0_30px_70px_-40px_rgba(29,53,120,0.55)] md:grid-cols-[340px_1fr]">
+        {/* portrait panel: the cut-out stands on the panel and rises above it */}
+        <div className="relative h-72 rounded-t-[28px] bg-gradient-to-b from-[#3359b4] to-[#1d3578] md:h-auto md:rounded-l-[28px] md:rounded-tr-none">
+          <div aria-hidden className="absolute inset-0 overflow-hidden rounded-[inherit]">
+            <div className="absolute inset-0 site-circuit-lines opacity-50" />
+            <div className="absolute left-1/2 top-[54%] size-[250px] -translate-x-1/2 -translate-y-1/2 rounded-full border border-white/15 bg-white/[0.06]" />
+            <div className="absolute left-1/2 top-[54%] size-[330px] -translate-x-1/2 -translate-y-1/2 rounded-full border border-dashed border-[#73e89c]/30" />
           </div>
-
-          <div className="relative px-6 py-8 sm:px-10 sm:py-10">
-            <div className="flex items-center gap-3 md:hidden">
-              <Image
-                src="/images/dean-fect-portrait.jpg"
-                alt=""
-                width={56}
-                height={56}
-                className="size-14 rounded-full object-cover object-top ring-2 ring-white/40"
-              />
-              <span className="text-sm font-semibold text-[#73e89c]">A word from the Dean</span>
-            </div>
-            <p className="hidden text-sm font-semibold text-[#73e89c] md:block">A word from the Dean</p>
-            <blockquote className="mt-3 font-[family-name:var(--font-display)] text-[1.45rem] font-semibold leading-snug sm:text-[1.75rem]">
-              &ldquo;Who will build the Somalia of the next twenty years? The answer is our students.&rdquo;
-            </blockquote>
-            <p className="mt-4 max-w-2xl text-[15px] leading-relaxed text-blue-100/90">
-              FECT Hub is where they do it: virtual labs to practise in, faculty events to join, a library of
-              past research, and SAMS for their marks and timetable &mdash; all in one place.
+          <div className="absolute inset-0" style={{ clipPath: "inset(-30% 0 0 0 round 0 0 0 28px)" }}>
+            <Image
+              src="/images/dean-cutout.webp"
+              alt="Eng. Abdullahi Mohamud Amir, Dean of the Faculty of Engineering & Computer Technology"
+              width={1078}
+              height={1083}
+              sizes="340px"
+              className="absolute bottom-0 left-1/2 h-[112%] w-auto max-w-none -translate-x-1/2 drop-shadow-[0_18px_24px_rgba(5,15,45,0.5)]"
+            />
+          </div>
+          <div className="absolute inset-x-4 bottom-4 rounded-2xl bg-white/95 px-4 py-3 shadow-lg backdrop-blur">
+            <p className="font-[family-name:var(--font-display)] text-[15px] font-bold leading-tight text-[#1d3578]">
+              Eng. Abdullahi Mohamud Amir
             </p>
-            <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-4">
-              <div>
-                <p className="font-semibold">Eng. Abdullahi Mohamud Amir</p>
-                <p className="text-[13px] text-blue-100/75">Dean, Faculty of Engineering &amp; Computer Technology</p>
-              </div>
-              <Link
-                href="/about#leadership"
-                className="inline-flex items-center gap-2 rounded-full bg-[#73e89c] px-4 py-2 text-sm font-semibold text-[#1d3578] transition-transform hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-white/40"
-              >
-                Read the full message
-                <ArrowRight className="size-4" />
-              </Link>
-            </div>
+            <p className="mt-0.5 text-[12px] text-slate-500">Dean, Faculty of Engineering &amp; Computer Technology</p>
           </div>
-        </article>
-      </div>
-    </div>
+        </div>
+
+        <div className="relative px-6 py-9 sm:px-11 sm:py-12">
+          <Quote aria-hidden className="absolute right-8 top-8 size-16 fill-[#e9eef9] text-[#e9eef9] sm:size-20" />
+          <p className="relative text-sm font-semibold text-[#2fa866]">A word from the Dean</p>
+          <blockquote className="relative mt-3 font-[family-name:var(--font-display)] text-[1.6rem] font-bold leading-[1.2] tracking-[-0.01em] text-[#1d3578] sm:text-[2.1rem]">
+            Who will build the Somalia of the next twenty years? The answer is our students.
+          </blockquote>
+          <div className="mt-5 h-1 w-14 rounded-full bg-[#73e89c]" />
+          <p className="mt-5 max-w-xl text-[15.5px] leading-relaxed text-slate-600">
+            FECT Hub is where they get there &mdash; everything the faculty offers its students, in one place.
+          </p>
+          <ul className="mt-5 flex flex-wrap gap-2">
+            {HUB_PARTS.map(({ icon: Icon, label }) => (
+              <li
+                key={label}
+                className="inline-flex items-center gap-2 rounded-full border border-[#d4dcef] bg-[#f6f8fd] px-3.5 py-1.5 text-[13px] font-medium text-[#1d3578]"
+              >
+                <Icon className="size-4 text-[#294898]" />
+                {label}
+              </li>
+            ))}
+          </ul>
+          <div className="mt-8 flex flex-wrap items-center gap-3">
+            <Link
+              href="/about#leadership"
+              className="inline-flex items-center gap-2 rounded-xl bg-[#294898] px-5 py-3 text-sm font-semibold text-white shadow-[0_3px_0_0_#1d3578] transition-all hover:-translate-y-0.5 hover:bg-[#22408a] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#73e89c]/50"
+            >
+              Read the full message
+              <ArrowRight className="size-4" />
+            </Link>
+            <Link
+              href="/about"
+              className="inline-flex items-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold text-[#294898] hover:bg-[#f3f6fc] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#73e89c]/50"
+            >
+              About the faculty
+            </Link>
+          </div>
+        </div>
+      </article>
+    </Reveal>
   );
 }

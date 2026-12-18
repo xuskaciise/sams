@@ -10651,9 +10651,10 @@ Follow-up — "About Faculty" page (branch `feature/about-faculty-page`):
   slightly slanted, lift on hover).
 
 Follow-up — Home: the hero's sample stats (12 labs / 40+ events / …) are
-  gone; under the circuit board is `DeanWelcome` (`home/page.tsx`): a 3D
-  blue card (leans back, stands up on hover — `.site-welcome*` in
-  globals.css) with the Dean's cut-out, one line of his message, a sentence
-  on what FECT Hub is, and "Read the full message" -> /about#leadership.
+  gone; under the circuit board is `DeanWelcome` (`home/page.tsx`): a white
+  card — left a navy panel with the Dean's cut-out rising above it and a
+  name plate, right his one-line message, what FECT Hub gives students
+  (Labs / Events / Research / SAMS chips) and "Read the full message" ->
+  /about#leadership. (A tilted 3D version was tried first and dropped.)
 
 Update this section whenever a phase is completed.

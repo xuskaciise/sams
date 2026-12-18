@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { BadgeCheck, GraduationCap, HardHat, Mail, Phone, X, type LucideIcon } from "lucide-react";
 
 // Faculty leadership: the Dean (whole faculty) and the Head of the Civil
@@ -69,42 +69,7 @@ const LEADERS: Leader[] = [
 ];
 
 export function Leadership() {
-  const section = useRef<HTMLElement>(null);
-  const stage = useRef<HTMLDivElement>(null);
   const [reading, setReading] = useState<Leader | null>(null);
-
-  // Scroll-linked 3D: --p goes 0 -> 1 while the section scrolls past. At 0
-  // the cards sit stacked and tipped back in 3D; at 1 they've spread apart
-  // and stand up flat. The stage is sticky, so everything stays in view.
-  useEffect(() => {
-    const sec = section.current;
-    const st = stage.current;
-    if (!sec || !st) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      st.style.setProperty("--p", "1");
-      return;
-    }
-    let raf = 0;
-    const update = () => {
-      raf = 0;
-      const r = sec.getBoundingClientRect();
-      const travel = r.height - window.innerHeight;
-      const raw = travel > 0 ? -r.top / travel : 1;
-      const p = Math.min(1, Math.max(0, raw / 0.75));
-      st.style.setProperty("--p", p.toFixed(3));
-    };
-    const onScroll = () => {
-      if (!raf) raf = requestAnimationFrame(update);
-    };
-    update();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", onScroll);
-    return () => {
-      cancelAnimationFrame(raf);
-      window.removeEventListener("scroll", onScroll);
-      window.removeEventListener("resize", onScroll);
-    };
-  }, []);
 
   useEffect(() => {
     if (!reading) return;
@@ -115,11 +80,10 @@ export function Leadership() {
 
   return (
     <section
-      ref={section}
       id="leadership"
-      className="relative bg-white text-white md:h-[200vh]"
+      className="relative bg-white text-white"
     >
-      <div className="relative overflow-hidden py-16 md:sticky md:top-[68px] md:flex md:h-[calc(100vh-68px)] md:flex-col md:justify-center md:py-6">
+      <div className="relative py-16 sm:py-20">
         <div className="relative mx-auto w-full max-w-4xl px-4 sm:px-6">
           <div className="text-center">
             <p className="text-sm font-semibold text-[#2fa866]">Faculty leadership</p>
@@ -128,7 +92,7 @@ export function Leadership() {
             </h2>
           </div>
 
-          <div ref={stage} className="site-fan relative mt-10 md:mt-8 md:h-[480px] md:[perspective:1400px]">
+          <div className="site-fan relative mt-10">
             {LEADERS.map((l, i) => (
               <div key={l.key} className={`site-fan-card ${i === 0 ? "site-fan-a" : "site-fan-b"}`}>
                 <LeaderCard l={l} onRead={() => setReading(l)} />

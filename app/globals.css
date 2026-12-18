@@ -331,41 +331,14 @@
 }
 
 
-/* Leadership: Dean + HOD cards. Phones: two slanted cards overlapping a
-   little. md+: a sticky 3D stage — --p (0..1, from scroll) takes them from
-   stacked and tipped back to spread apart and upright. */
-.site-fan { --p: 1; }
+/* Leadership: Dean + HOD cards, a normal section (no scroll effect):
+   two slightly slanted cards, one under the other; hover lifts a card. */
 .site-fan-card { position: relative; }
-.site-fan-a .site-fan-inner { transform: rotate(-2deg); }
-.site-fan-b { margin-top: -14px; }
-.site-fan-b .site-fan-inner { transform: rotate(1.8deg); }
+.site-fan-b { margin-top: 28px; }
+.site-fan-a .site-fan-inner { transform: rotate(-1.2deg); }
+.site-fan-b .site-fan-inner { transform: rotate(1deg); }
 .site-fan-inner { transition: transform 0.4s cubic-bezier(0.2, 0.7, 0.2, 1); }
-@media (min-width: 768px) {
-  .site-fan { --p: 0; transform-style: preserve-3d; }
-  .site-fan-card {
-    position: absolute; inset-inline: 0; top: 50%;
-    transform-style: preserve-3d;
-    will-change: transform;
-  }
-  .site-fan-b { margin-top: 0; }
-  .site-fan-a {
-    z-index: 1;
-    transform:
-      translateY(calc(-50% - 126px - var(--p) * 4px))
-      translateZ(calc((1 - var(--p)) * -50px))
-      rotateX(calc((1 - var(--p)) * 14deg))
-      rotate(calc(-2deg + var(--p) * 0.5deg));
-  }
-  .site-fan-b {
-    z-index: 2;
-    transform:
-      translateY(calc(-50% + 130px + var(--p) * 38px))
-      rotateX(calc((1 - var(--p)) * 14deg))
-      rotate(calc(1.6deg - var(--p) * 0.3deg));
-  }
-  .site-fan-a .site-fan-inner, .site-fan-b .site-fan-inner { transform: none; }
-  .site-fan-card:hover .site-fan-inner { transform: translateZ(40px) scale(1.015); }
-}
+.site-fan-card:hover .site-fan-inner { transform: translateY(-4px) rotate(0deg); }
 @media (prefers-reduced-motion: reduce) {
   .site-fan-inner { transition: none; }
 }

@@ -10646,6 +10646,8 @@ Follow-up — "About Faculty" page (branch `feature/about-faculty-page`):
   the logo and a new footer "Home" link still go to `/home`. `/about` is in
   `proxy.ts`'s SITE_PATHS (public). The leadership section on /about is
   now on a plain WHITE background (no dark gradient, circuit lines or
-  sparkles) — only the two blue Dean/HOD cards and their scroll effect.
+  sparkles) — only the two blue Dean/HOD cards, as a normal section: the sticky
+  scroll/3D effect was removed by request (cards sit one under the other,
+  slightly slanted, lift on hover).
 
 Update this section whenever a phase is completed.

@@ -108,7 +108,7 @@ export function CtaBand({
   return (
     <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
       <Reveal>
-        <div data-cursor-dark className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#1d3578] via-[#22408a] to-[#294898] px-6 py-12 text-white shadow-2xl shadow-[#1d3578]/25 sm:px-12">
+        <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#1d3578] via-[#22408a] to-[#294898] px-6 py-12 text-white shadow-2xl shadow-[#1d3578]/25 sm:px-12">
           <div className="site-blob pointer-events-none absolute -right-16 -top-16 size-72 rounded-full bg-[#73e89c]/25 blur-3xl" />
           <div className="pointer-events-none absolute inset-0 opacity-[0.07] [background-image:radial-gradient(#fff_1px,transparent_1px)] [background-size:18px_18px]" />
           <div className="relative flex flex-col items-start justify-between gap-6 md:flex-row md:items-center">

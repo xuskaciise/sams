@@ -370,46 +370,12 @@
   .site-fan-inner { transition: none; }
 }
 
-/* App-wide brand cursor (components/brand-cursor.tsx, mounted in
-   app/layout.tsx): SIU blue #294898; light blue over dark backgrounds. */
-html.brand-cursor-on, html.brand-cursor-on * { cursor: none !important; }
-html.brand-cursor-on :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, [contenteditable="true"]),
-html.brand-cursor-on .monaco-editor, html.brand-cursor-on .monaco-editor * { cursor: text !important; }
-.brand-cursor-ring, .brand-cursor-dot {
-  position: fixed; left: 0; top: 0; z-index: 2147483647; pointer-events: none;
-  border-radius: 9999px; opacity: 0;
+/* App-wide cursor: the normal arrow and hand, just bigger and SIU blue
+   (white outline so they show on dark backgrounds too). SVGs live in
+   public/cursors/. Text fields keep the native text cursor. */
+html { cursor: url("/cursors/arrow.svg") 5 3, auto; }
+:where(a[href], button:not(:disabled), [role="button"], [role="menuitem"], [role="option"], [role="tab"], summary, label[for], select, [data-slot="select-trigger"]),
+.cursor-pointer {
+  cursor: url("/cursors/hand.svg") 12 2, pointer !important;
 }
-.brand-cursor-ring[data-show="1"], .brand-cursor-dot[data-show="1"] { opacity: 1; }
-.brand-cursor-ring {
-  width: 64px; height: 64px;
-  border: 2.5px solid #294898;
-  background: radial-gradient(circle, rgba(41, 72, 152, 0.10) 0%, rgba(41, 72, 152, 0.02) 70%);
-  box-shadow: 0 0 0 6px rgba(41, 72, 152, 0.08), 0 8px 24px -8px rgba(41, 72, 152, 0.45);
-  transition: opacity 0.25s ease, width 0.35s cubic-bezier(0.2, 0.7, 0.2, 1),
-    height 0.35s cubic-bezier(0.2, 0.7, 0.2, 1), background 0.3s ease,
-    border-color 0.3s ease, box-shadow 0.3s ease, border-radius 0.3s ease;
-}
-.brand-cursor-ring[data-dark="1"] {
-  border-color: #9fbcff;
-  background: radial-gradient(circle, rgba(159, 188, 255, 0.16) 0%, rgba(159, 188, 255, 0.02) 70%);
-  box-shadow: 0 0 0 6px rgba(159, 188, 255, 0.10), 0 0 24px rgba(159, 188, 255, 0.35);
-}
-.brand-cursor-ring[data-hot="1"] {
-  width: 104px; height: 104px;
-  border-color: #294898;
-  background: rgba(41, 72, 152, 0.14);
-  box-shadow: 0 0 0 8px rgba(41, 72, 152, 0.10), 0 0 40px 6px rgba(41, 72, 152, 0.35);
-}
-.brand-cursor-ring[data-hot="1"][data-dark="1"] {
-  border-color: #9fbcff;
-  background: rgba(159, 188, 255, 0.18);
-  box-shadow: 0 0 0 8px rgba(159, 188, 255, 0.12), 0 0 40px 6px rgba(159, 188, 255, 0.4);
-}
-.brand-cursor-ring[data-down="1"] { width: 46px; height: 46px; }
-.brand-cursor-ring[data-hot="1"][data-down="1"] { width: 80px; height: 80px; }
-.brand-cursor-ring[data-text="1"], .brand-cursor-dot[data-text="1"] { opacity: 0; }
-.brand-cursor-dot {
-  width: 11px; height: 11px; background: #294898;
-  box-shadow: 0 0 0 2.5px #fff, 0 0 12px rgba(41, 72, 152, 0.6);
-}
-.brand-cursor-dot[data-dark="1"] { background: #9fbcff; box-shadow: 0 0 0 2.5px #1d3578, 0 0 12px rgba(159, 188, 255, 0.7); }
+:where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="button"]):not([type="submit"]), textarea, [contenteditable="true"]) { cursor: text; }

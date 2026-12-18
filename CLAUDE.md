@@ -10627,17 +10627,13 @@ New feature — public FECT website (branch `feature/fect-landing`):
     everything stays on one screen. Hover pushes a card forward. Phones:
     plain slanted cards overlapping a little, no sticky. Reduced motion:
     --p = 1. `tilt.tsx` was removed.
-  - Follow-up 10: APP-WIDE brand cursor (`components/brand-cursor.tsx`,
-    mounted once in `app/layout.tsx`, so it covers SAMS and the public
-    site): 64px SIU-blue (#294898) ring gliding after the mouse (lerp in
-    rAF) + blue dot on the exact point; over links/buttons/menu items it
-    grows to 104px with a blue glow, pressing squeezes it; over text
-    fields and the Monaco editor it hides and the native text cursor shows.
-    Light blue (#9fbcff) over dark backgrounds — detected from the computed
-    background colour under the pointer, or forced with `data-cursor-dark`
-    (app sidebar, site top bar, leadership section, CTA band, footer).
-    Hides when leaving the window or entering an iframe (live previews).
-    Only for `pointer: fine`; adds `html.brand-cursor-on`. Styles in
-    globals.css (`.brand-cursor-*`).
+  - Follow-up 10 (owner: "no ring — the normal cursor, bigger and blue"):
+    app-wide CSS cursor only, no JS. `public/cursors/arrow.svg` (default)
+    and `hand.svg` (links/buttons/menu items/selects/`.cursor-pointer`),
+    36px, SIU blue #294898 with a white outline so they show on dark
+    backgrounds. Rules at the top of the cursor block in globals.css
+    (`html { cursor: url(...) 5 3, auto }`); text fields keep the native
+    text cursor. The earlier ring cursor (components/brand-cursor.tsx,
+    data-cursor-dark) was removed.
 
 Update this section whenever a phase is completed.

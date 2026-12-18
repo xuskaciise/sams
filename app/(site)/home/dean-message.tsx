@@ -116,7 +116,6 @@ export function DeanMessage() {
   return (
     <section
       ref={section}
-      data-cursor-dark
       className="relative bg-[radial-gradient(ellipse_at_50%_40%,#2f55b0_0%,#1d3578_48%,#142a62_100%)] text-white md:h-[200vh]"
     >
       <div className="relative overflow-hidden py-16 md:sticky md:top-[68px] md:flex md:h-[calc(100vh-68px)] md:flex-col md:justify-center md:py-6">

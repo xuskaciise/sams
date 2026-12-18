@@ -10577,7 +10577,7 @@ New feature — public FECT website (branch `feature/fect-landing`):
     buttons, then a wide circuit board (viewBox 1000x400, modules left and
     right of the chip; phones get a 2x2 list of the same links instead).
   - Follow-up 4: home now has, right after the hero, the Dean's message
-    (`home/dean-message.tsx`, photo `public/images/dean-fect.jpg` supplied by
+    (`home/dean-message.tsx`, photo `public/images/dean-fect-portrait.jpg` supplied by
     the owner, "Read the full message" expander) and "About the faculty"
     (`home/about-faculty.tsx`: mission, vision, 7 core values, 7 goals,
     Bachelor of Civil Engineering facts, how to apply). ALL of that text, the

@@ -28,13 +28,15 @@ export function DeanMessage() {
             <div className="absolute -left-2 -top-2 size-20 rounded-2xl sm:-left-4 sm:-top-4 sm:size-24 border-2 border-[#73e89c]" />
             <div className="relative overflow-hidden rounded-[28px] bg-[#e9eef9] shadow-[0_30px_60px_-30px_rgba(41,72,152,0.55)]">
               <Image
-                src="/images/dean-fect.jpg"
+                src="/images/dean-fect-portrait.jpg"
                 alt="Eng. Abdullahi Mohamud Amir, Dean of the Faculty of Engineering"
-                width={900}
-                height={904}
+                width={1254}
+                height={1254}
                 sizes="(min-width: 1024px) 420px, 90vw"
-                className="aspect-[4/4.4] w-full object-cover object-top"
+                className="aspect-[4/4.5] w-full object-cover object-[50%_15%]"
               />
+              {/* soft brand tint at the bottom so the portrait sits on the blue block */}
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-[#1d3578]/35 to-transparent" />
             </div>
           </figure>
         </Reveal>

@@ -5,6 +5,7 @@ import {
   ArrowRight,
   ArrowUpRight,
   Bot,
+  BrainCircuit,
   CalendarDays,
   CheckCircle2,
   Code2,
@@ -22,6 +23,8 @@ import {
   Wrench,
 } from "lucide-react";
 import { Reveal } from "../reveal";
+import { RotatingWord } from "../rotating-word";
+import { TechBackground } from "../tech-background";
 import { CtaBand, IconBadge, SectionHeading } from "../site-ui";
 
 export const metadata: Metadata = {
@@ -133,7 +136,7 @@ export default function HomePage() {
       </div>
 
       {/* Pillars */}
-      <section className="mx-auto max-w-7xl px-4 py-20 sm:px-6 lg:px-8">
+      <section id="explore" className="mx-auto max-w-7xl scroll-mt-24 px-4 py-20 sm:px-6 lg:px-8">
         <SectionHeading
           center
           eyebrow="Everything in one place"
@@ -355,117 +358,133 @@ export default function HomePage() {
 
 function Hero() {
   return (
-    <section className="relative overflow-hidden bg-gradient-to-b from-[#f4f7fc] via-white to-white">
-      <div className="site-grid-bg pointer-events-none absolute inset-0" />
-      <div className="site-blob pointer-events-none absolute -left-32 -top-32 size-[28rem] rounded-full bg-[#4f7fd1]/20 blur-3xl" />
-      <div className="site-blob pointer-events-none absolute -right-24 top-20 size-96 rounded-full bg-[#73e89c]/25 blur-3xl" />
-
-      <div className="relative mx-auto grid max-w-7xl items-center gap-14 px-4 pb-20 pt-14 sm:px-6 sm:pt-20 lg:grid-cols-[1.1fr_1fr] lg:px-8">
-        <div>
-          <Reveal>
-            <span className="inline-flex items-center gap-2 rounded-full border border-[#204788]/15 bg-white/80 px-3 py-1.5 text-xs font-semibold text-[#204788] shadow-sm">
-              <span className="site-live-dot size-2 rounded-full bg-emerald-500" />
-              Faculty of Engineering &amp; Computer Technology
-            </span>
-          </Reveal>
-          <Reveal delay={80}>
-            <h1 className="mt-6 text-4xl font-bold leading-[1.08] tracking-tight text-slate-900 sm:text-6xl">
-              Learn by building.
-              <br />
-              <span className="site-gradient-text">Lead by innovating.</span>
-            </h1>
-          </Reveal>
-          <Reveal delay={160}>
-            <p className="mt-6 max-w-xl text-base leading-relaxed text-slate-600 sm:text-lg">
-              One home for FECT&apos;s virtual labs, campus events, research and the tools our students
-              build — at Somali International University.
-            </p>
-          </Reveal>
-          <Reveal delay={240}>
-            <div className="mt-8 flex flex-wrap gap-3">
-              <Link
-                href="/labs"
-                className="inline-flex items-center gap-2 rounded-full bg-[#163563] px-6 py-3.5 text-sm font-semibold text-white shadow-xl shadow-[#163563]/25 transition-all hover:-translate-y-0.5 hover:bg-[#204788]"
-              >
-                <FlaskConical className="size-4" />
-                Explore Virtual Labs
-              </Link>
-              <Link
-                href="/login"
-                className="inline-flex items-center gap-2 rounded-full border border-slate-300 bg-white px-6 py-3.5 text-sm font-semibold text-slate-800 shadow-sm transition-all hover:-translate-y-0.5 hover:border-[#204788]/40"
-              >
-                Sign in to SAMS
-                <ArrowRight className="size-4" />
-              </Link>
-            </div>
-          </Reveal>
-          <Reveal delay={320}>
-            <dl className="mt-12 grid max-w-xl grid-cols-2 gap-6 sm:grid-cols-4">
-              {stats.map((s) => (
-                <div key={s.label}>
-                  <dt className="text-2xl font-bold text-[#163563] sm:text-3xl">{s.value}</dt>
-                  <dd className="mt-1 text-xs text-slate-500">{s.label}</dd>
-                </div>
-              ))}
-            </dl>
-          </Reveal>
+    <section className="relative isolate flex min-h-[calc(100dvh-104px)] items-center overflow-hidden bg-[radial-gradient(ellipse_at_top,#eef3fb_0%,#ffffff_60%)]">
+      {/* Moving tech background */}
+      <div className="site-grid-move absolute inset-0 -z-10" />
+      <TechBackground className="-z-10" />
+      <div className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
+        <span className="site-beam-x left-0 top-[22%]" />
+        <span className="site-beam-x left-0 top-[68%] [animation-delay:-3.5s]" />
+        <span className="site-beam-y left-[18%] top-0 [animation-delay:-2s]" />
+        <span className="site-beam-y left-[82%] top-0 [animation-delay:-6s]" />
+      </div>
+      <div className="site-blob pointer-events-none absolute -left-40 top-10 -z-10 size-[30rem] rounded-full bg-[#4f7fd1]/15 blur-3xl" />
+      <div className="site-blob pointer-events-none absolute -right-32 bottom-0 -z-10 size-[28rem] rounded-full bg-[#73e89c]/20 blur-3xl [animation-delay:-7s]" />
+      {/* Orbit rings */}
+      <div className="pointer-events-none absolute left-1/2 top-1/2 -z-10 size-[44rem] -translate-x-1/2 -translate-y-1/2 max-sm:size-[30rem]">
+        <div className="site-spin-slow absolute inset-0 rounded-full border border-dashed border-[#204788]/15" />
+        <div className="site-spin-slow absolute inset-16 rounded-full border border-[#2fa866]/15 [animation-direction:reverse]">
+          <span className="absolute -top-1.5 left-1/2 size-3 -translate-x-1/2 rounded-full bg-[#73e89c] shadow-[0_0_16px_4px_rgba(115,232,156,0.6)]" />
         </div>
+        <div className="site-spin-slow absolute inset-32 rounded-full border border-[#204788]/10 [animation-duration:28s]">
+          <span className="absolute -bottom-1 left-1/2 size-2 -translate-x-1/2 rounded-full bg-[#204788] shadow-[0_0_12px_3px_rgba(32,71,136,0.45)]" />
+        </div>
+      </div>
 
-        {/* Collage */}
-        <Reveal delay={200} className="relative mx-auto w-full max-w-lg">
-          <div className="relative aspect-[4/4.2]">
-            <div className="absolute inset-x-6 top-4 bottom-10 overflow-hidden rounded-[2rem] shadow-2xl shadow-[#163563]/25">
-              <Image
-                src="/images/Digital-marketing.jpg"
-                alt="FECT students presenting their project"
-                fill
-                priority
-                sizes="(min-width: 1024px) 40vw, 90vw"
-                className="object-cover"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-[#0f2547]/50 via-transparent to-transparent" />
-            </div>
+      {/* Floating tech chips (large screens) */}
+      <FloatChip className="site-float left-[6%] top-[22%]" icon={Network} title="Networking Lab" sub="32 online" live />
+      <FloatChip className="site-float-slow right-[6%] top-[18%]" icon={Code2} title="</> index.html" sub="Live preview" />
+      <FloatChip className="site-float-slow bottom-[18%] left-[9%]" icon={BrainCircuit} title="AI Lab" sub="Train a model" />
+      <FloatChip className="site-float bottom-[22%] right-[8%]" icon={CalendarDays} title="Commerce Expo" sub="7 Jan 2027" />
 
-            <div className="site-float absolute -left-2 top-10 w-52 rounded-2xl border border-slate-200 bg-white/95 p-4 shadow-xl backdrop-blur">
-              <div className="flex items-center gap-3">
-                <IconBadge icon={Network} />
-                <div>
-                  <p className="text-sm font-semibold">Networking Lab</p>
-                  <p className="flex items-center gap-1.5 text-xs text-emerald-600">
-                    <span className="site-live-dot size-1.5 rounded-full bg-emerald-500" />
-                    32 students online
-                  </p>
-                </div>
-              </div>
-            </div>
+      <div className="mx-auto w-full max-w-5xl px-4 py-20 text-center sm:px-6">
+        <Reveal>
+          <span className="inline-flex items-center gap-2 rounded-full border border-[#204788]/15 bg-white/80 px-4 py-1.5 text-xs font-semibold text-[#204788] shadow-sm backdrop-blur">
+            <span className="site-live-dot size-2 rounded-full bg-emerald-500" />
+            <span className="hidden sm:inline">Somali International University · </span>
+            Faculty of Engineering &amp; Computer Technology
+          </span>
+        </Reveal>
 
-            <div className="site-float-slow absolute -right-2 top-1/3 w-56 rounded-2xl border border-slate-200 bg-white/95 p-4 shadow-xl backdrop-blur">
-              <p className="flex items-center gap-2 text-xs font-semibold text-slate-500">
-                <Code2 className="size-3.5 text-[#204788]" />
-                index.html
-              </p>
-              <pre className="mt-2 overflow-hidden rounded-lg bg-[#0f2547] p-3 font-mono text-[11px] leading-relaxed text-blue-100">
-                <span className="text-[#73e89c]">&lt;h1&gt;</span>Hello FECT<span className="text-[#73e89c]">&lt;/h1&gt;</span>
-                {"\n"}
-                <span className="text-amber-300">const</span> ideas = <span className="text-sky-300">Infinity</span>;
-              </pre>
-            </div>
+        <Reveal delay={100}>
+          <h1 className="mt-8 text-[2.6rem] font-extrabold leading-[1.05] tracking-tight text-slate-900 sm:text-6xl lg:text-7xl">
+            Where ideas become
+            <br />
+            <RotatingWord words={["code.", "networks.", "startups.", "research.", "the future."]} />
+          </h1>
+        </Reveal>
 
-            <div className="site-float absolute bottom-0 left-8 flex w-60 items-center gap-3 rounded-2xl border border-slate-200 bg-white/95 p-4 shadow-xl backdrop-blur">
-              <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-[#163563] text-center leading-none text-white">
-                <span>
-                  <span className="block text-[10px] font-medium text-blue-200">JAN</span>
-                  <span className="block text-base font-bold">7</span>
-                </span>
-              </span>
-              <div>
-                <p className="text-sm font-semibold">Commerce Expo 2027</p>
-                <p className="text-xs text-slate-500">Registration open</p>
-              </div>
-            </div>
+        <Reveal delay={200}>
+          <p className="mx-auto mt-7 max-w-2xl text-base leading-relaxed text-slate-600 sm:text-lg">
+            Virtual labs you can open from anywhere, events that bring the faculty together, research
+            that&apos;s shared — and the tools FECT students build and use every day.
+          </p>
+        </Reveal>
+
+        <Reveal delay={300}>
+          <div className="mt-10 flex flex-wrap items-center justify-center gap-3">
+            <Link
+              href="/labs"
+              className="group relative inline-flex items-center gap-2 overflow-hidden rounded-full bg-[#163563] px-7 py-4 text-sm font-semibold text-white shadow-2xl shadow-[#163563]/30 transition-all hover:-translate-y-0.5 hover:bg-[#204788]"
+            >
+              <span className="absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/25 to-transparent transition-transform duration-700 group-hover:translate-x-full" />
+              <FlaskConical className="size-4" />
+              Explore Virtual Labs
+            </Link>
+            <Link
+              href="/events"
+              className="inline-flex items-center gap-2 rounded-full border border-slate-300 bg-white/80 px-7 py-4 text-sm font-semibold text-slate-800 shadow-sm backdrop-blur transition-all hover:-translate-y-0.5 hover:border-[#204788]/40"
+            >
+              <PartyPopper className="size-4 text-[#2fa866]" />
+              See events
+            </Link>
           </div>
         </Reveal>
+
+        <Reveal delay={400}>
+          <dl className="mx-auto mt-14 grid max-w-3xl grid-cols-2 gap-3 sm:grid-cols-4">
+            {stats.map((s) => (
+              <div
+                key={s.label}
+                className="rounded-2xl border border-white bg-white/70 px-4 py-4 shadow-[0_10px_30px_-18px_rgba(22,53,99,0.45)] backdrop-blur-md"
+              >
+                <dt className="site-shine-text text-3xl font-extrabold">{s.value}</dt>
+                <dd className="mt-1 text-xs font-medium text-slate-500">{s.label}</dd>
+              </div>
+            ))}
+          </dl>
+        </Reveal>
+
+        <a
+          href="#explore"
+          aria-label="Scroll down"
+          className="mx-auto mt-12 flex h-10 w-6 justify-center rounded-full border-2 border-slate-300 pt-2"
+        >
+          <span className="site-float size-1.5 rounded-full bg-[#204788]" />
+        </a>
       </div>
     </section>
+  );
+}
+
+function FloatChip({
+  className,
+  icon: Icon,
+  title,
+  sub,
+  live = false,
+}: {
+  className: string;
+  icon: typeof Network;
+  title: string;
+  sub: string;
+  live?: boolean;
+}) {
+  return (
+    <div
+      aria-hidden
+      className={`absolute hidden items-center gap-3 rounded-2xl border border-white bg-white/80 py-3 pl-3 pr-5 shadow-[0_20px_40px_-20px_rgba(22,53,99,0.45)] backdrop-blur-md xl:flex ${className}`}
+    >
+      <span className="grid size-10 place-items-center rounded-xl bg-gradient-to-br from-[#163563] to-[#204788] text-white">
+        <Icon className="size-5" />
+      </span>
+      <span className="text-left">
+        <span className="block text-sm font-semibold text-slate-900">{title}</span>
+        <span className="flex items-center gap-1.5 text-xs text-slate-500">
+          {live && <span className="site-live-dot size-1.5 rounded-full bg-emerald-500" />}
+          {sub}
+        </span>
+      </span>
+    </div>
   );
 }

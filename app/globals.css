@@ -268,3 +268,40 @@
 @media (prefers-reduced-motion: reduce) {
   .site-reveal { opacity: 1; transform: none; }
 }
+
+/* Mega menu items fade in one after another */
+@keyframes site-mega-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.site-mega-item { animation: site-mega-in 0.35s ease both; }
+
+/* Home hero: moving grid + light beams travelling along it */
+.site-grid-move {
+  background-image:
+    linear-gradient(to right, rgba(32, 71, 136, 0.07) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(32, 71, 136, 0.07) 1px, transparent 1px);
+  background-size: 56px 56px;
+  mask-image: radial-gradient(ellipse 75% 65% at 50% 45%, #000 30%, transparent 100%);
+}
+@keyframes site-grid-pan { from { background-position: 0 0; } to { background-position: 56px 56px; } }
+@keyframes site-beam-x { from { transform: translateX(-30vw); } to { transform: translateX(130vw); } }
+@keyframes site-beam-y { from { transform: translateY(-40vh); } to { transform: translateY(140vh); } }
+@keyframes site-spin { to { transform: rotate(360deg); } }
+@keyframes site-shine { from { background-position: 200% center; } to { background-position: -200% center; } }
+.site-beam-x { position: absolute; height: 1px; width: 22vw; background: linear-gradient(90deg, transparent, rgba(47, 168, 102, 0.9), transparent); }
+.site-beam-y { position: absolute; width: 1px; height: 26vh; background: linear-gradient(180deg, transparent, rgba(32, 71, 136, 0.7), transparent); }
+.site-shine-text {
+  background: linear-gradient(110deg, #163563 35%, #73e89c 50%, #163563 65%);
+  background-size: 250% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .site-grid-move { animation: site-grid-pan 6s linear infinite; }
+  .site-beam-x { animation: site-beam-x 7s linear infinite; }
+  .site-beam-y { animation: site-beam-y 9s linear infinite; }
+  .site-spin-slow { animation: site-spin 40s linear infinite; }
+  .site-shine-text { animation: site-shine 6s linear infinite; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .site-beam-x, .site-beam-y { display: none; }
+}

@@ -10549,5 +10549,15 @@ New feature — public FECT website (branch `feature/fect-landing`):
     /login. Private pages stay private on every host. `/events` is now a
     public page (the old look-alike test uses `/event`, `/events/x`).
   - Tests: proxy.test.ts "public FECT website" block.
+  - Follow-up: navy top bar (faculty name, "New: Commerce Expo" link, quick
+    links; collapses on scroll), full-width MEGA MENU on desktop (each section
+    = title/blurb + item grid + navy feature card, data in `site-nav.ts`'s
+    `blurb`/`children`/`feature`), Virtual Labs submenu: Networking /
+    Programming / Cybersecurity / AI Lab (`/labs#networking` etc. — the grid
+    reads the hash and opens that area). Home hero is centered text, no photo:
+    animated canvas network (`tech-background.tsx`: drifting nodes, links,
+    data pulses, pulls toward the mouse, pauses when hidden, still frame with
+    reduced motion), moving grid, light beams, orbit rings, rotating headline
+    word (`rotating-word.tsx`), floating chips (xl only).
 
 Update this section whenever a phase is completed.

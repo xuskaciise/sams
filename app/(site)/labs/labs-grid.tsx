@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowRight,
   BrainCircuit,
@@ -43,12 +43,22 @@ const LABS: Lab[] = [
   { icon: Globe, tone: "rose", name: "Web Security", area: "Cybersecurity", text: "OWASP Top 10 in practice — injection, XSS and broken authentication.", tools: ["Burp Suite", "DVWA"], level: "Intermediate", status: "Open 24/7" },
   { icon: Cpu, tone: "amber", name: "Digital Electronics", area: "Electronics", text: "Logic gates, flip-flops and counters on a virtual breadboard.", tools: ["Logisim", "Tinkercad"], level: "Beginner", status: "Open 24/7" },
   { icon: Workflow, tone: "amber", name: "IoT & Microcontrollers", area: "Electronics", text: "Program Arduino sensors and actuators, then connect them to the cloud.", tools: ["Arduino", "Wokwi"], level: "Intermediate", status: "Open 24/7" },
-  { icon: Database, tone: "violet", name: "Databases & SQL", area: "Data & AI", text: "Design schemas, write queries and tune them on real-world datasets.", tools: ["PostgreSQL", "MySQL"], level: "Beginner", status: "Open 24/7" },
-  { icon: BrainCircuit, tone: "violet", name: "Machine Learning", area: "Data & AI", text: "Train and evaluate models — from linear regression to neural networks.", tools: ["Python", "scikit-learn"], level: "Advanced", status: "Scheduled" },
+  { icon: Database, tone: "violet", name: "Databases & SQL", area: "AI", text: "Design schemas, write queries and tune them on real-world datasets.", tools: ["PostgreSQL", "MySQL"], level: "Beginner", status: "Open 24/7" },
+  { icon: BrainCircuit, tone: "violet", name: "Machine Learning", area: "AI", text: "Train and evaluate models — from linear regression to neural networks.", tools: ["Python", "scikit-learn"], level: "Advanced", status: "Scheduled" },
   { icon: Cloud, tone: "cyan", name: "Cloud & DevOps", area: "Cloud", text: "Deploy apps with containers, CI/CD pipelines and a Linux server.", tools: ["Docker", "Linux"], level: "Advanced", status: "Scheduled" },
 ];
 
 const AREAS = ["All", ...Array.from(new Set(LABS.map((l) => l.area)))];
+
+// Menu links like /labs#networking open the grid on that area.
+const HASH_AREA: Record<string, string> = {
+  networking: "Networking",
+  programming: "Programming",
+  cybersecurity: "Cybersecurity",
+  ai: "AI",
+  electronics: "Electronics",
+  cloud: "Cloud",
+};
 
 const LEVEL_STYLE = {
   Beginner: "bg-emerald-50 text-emerald-700",
@@ -59,6 +69,19 @@ const LEVEL_STYLE = {
 export function LabsGrid() {
   const [area, setArea] = useState("All");
   const [q, setQ] = useState("");
+  const topRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const apply = () => {
+      const a = HASH_AREA[window.location.hash.slice(1).toLowerCase()];
+      if (!a) return;
+      setArea(a);
+      topRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    };
+    apply();
+    window.addEventListener("hashchange", apply);
+    return () => window.removeEventListener("hashchange", apply);
+  }, []);
 
   const shown = useMemo(() => {
     const s = q.trim().toLowerCase();
@@ -70,7 +93,7 @@ export function LabsGrid() {
   }, [area, q]);
 
   return (
-    <div>
+    <div ref={topRef} className="scroll-mt-32">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-wrap gap-2">
           {AREAS.map((a) => {

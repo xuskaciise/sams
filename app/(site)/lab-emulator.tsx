@@ -85,10 +85,10 @@ const LABS: Lab[] = [
 ];
 
 const TONE: Record<NonNullable<Line["tone"]>, string> = {
-  cmd: "text-white",
-  ok: "text-[#73e89c]",
-  warn: "text-amber-300",
-  dim: "text-blue-200/70",
+  cmd: "text-[#1d3578] font-semibold",
+  ok: "text-[#1f8f52]",
+  warn: "text-amber-600",
+  dim: "text-slate-500",
 };
 
 const STEP_MS = 420;
@@ -147,54 +147,54 @@ export function LabEmulator() {
       </div>
 
       {/* the lab window */}
-      <div className="overflow-hidden rounded-[22px] border border-[#1d3578] bg-[#0f1f4d] shadow-[0_40px_90px_-40px_rgba(15,31,77,0.8)]">
-        <div className="flex items-center gap-3 border-b border-white/10 bg-[#13265c] px-4 py-2.5">
+      <div className="overflow-hidden rounded-[22px] border border-[#d4dcef] bg-white shadow-[0_40px_90px_-45px_rgba(29,53,120,0.45)]">
+        <div className="flex items-center gap-3 border-b border-[#e3e9f5] bg-[#f6f8fd] px-4 py-2.5">
           <span className="flex gap-1.5" aria-hidden>
             <span className="size-3 rounded-full bg-[#ff6b6b]" />
             <span className="size-3 rounded-full bg-[#ffd166]" />
             <span className="size-3 rounded-full bg-[#73e89c]" />
           </span>
-          <span className="flex-1 truncate rounded-md bg-white/[0.07] px-3 py-1 text-center font-mono text-[12px] text-blue-100/80">
+          <span className="flex-1 truncate rounded-md border border-[#e3e9f5] bg-white px-3 py-1 text-center font-mono text-[12px] text-slate-500">
             {lab.url}
           </span>
-          <span className="hidden items-center gap-1.5 text-[12px] font-medium text-[#73e89c] sm:inline-flex">
-            <span className="size-2 animate-pulse rounded-full bg-[#73e89c]" />
+          <span className="hidden items-center gap-1.5 text-[12px] font-semibold text-[#1f8f52] sm:inline-flex">
+            <span className="size-2 animate-pulse rounded-full bg-[#2fa866]" />
             Live
           </span>
         </div>
 
         <div key={lab.key} className="grid md:grid-cols-[1.15fr_1fr]">
-          <div className="relative min-h-[260px] border-b border-white/10 md:min-h-[330px] md:border-b-0 md:border-r">
-            <div aria-hidden className="absolute inset-0 site-circuit-lines opacity-25" />
+          <div className="relative min-h-[260px] border-b border-[#e3e9f5] bg-[#f8faff] md:min-h-[330px] md:border-b-0 md:border-r">
+            <div aria-hidden className="absolute inset-0 site-paper opacity-60" />
             <div className="relative h-full p-4">
               <LabPicture lab={lab.key} />
             </div>
-            <p className="absolute bottom-3 left-4 rounded-full bg-white/[0.08] px-3 py-1 text-[11.5px] font-medium text-blue-100/80">
+            <p className="absolute bottom-3 left-4 rounded-full border border-[#e3e9f5] bg-white px-3 py-1 text-[11.5px] font-medium text-slate-500">
               {lab.status}
             </p>
           </div>
 
           <div className="flex flex-col p-5 font-mono text-[13px] leading-[1.75]">
-            <p className="mb-2 text-[11px] uppercase tracking-wider text-blue-200/50">Terminal</p>
+            <p className="mb-2 text-[11px] font-semibold text-slate-400">Terminal</p>
             {lab.lines.map((line, i) => (
               <p
                 key={i}
                 className={`site-term-line truncate whitespace-pre ${TONE[line.tone ?? "dim"]}`}
                 style={{ animationDelay: `${i * STEP_MS}ms` }}
               >
-                {line.tone === "cmd" && <span className="text-[#73e89c]">› </span>}
+                {line.tone === "cmd" && <span className="text-[#2fa866]">› </span>}
                 {line.text}
               </p>
             ))}
             <span
-              className="site-term-line mt-0.5 inline-block h-4 w-2 animate-pulse bg-[#73e89c]"
+              className="site-term-line mt-0.5 inline-block h-4 w-2 animate-pulse bg-[#294898]"
               style={{ animationDelay: `${lab.lines.length * STEP_MS}ms` }}
               aria-hidden
             />
             <div className="mt-auto pt-5">
               <Link
                 href={`/labs#${lab.key}`}
-                className="inline-flex items-center gap-2 rounded-xl bg-[#73e89c] px-4 py-2.5 font-sans text-sm font-semibold text-[#13265c] transition-transform hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-white/40"
+                className="inline-flex items-center gap-2 rounded-xl bg-[#294898] px-4 py-2.5 font-sans text-sm font-semibold text-white shadow-[0_3px_0_0_#1d3578] transition-all hover:-translate-y-0.5 hover:bg-[#22408a] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#73e89c]/50"
               >
                 Open the {lab.label === "AI Lab" ? "AI lab" : `${lab.label.toLowerCase()} lab`}
                 <ArrowRight className="size-4" />
@@ -224,11 +224,11 @@ function Device({ x, y, label, kind }: { x: number; y: number; label: string; ki
         width={w}
         height={34}
         rx={kind === "router" ? 17 : 8}
-        fill={kind === "router" ? "#294898" : "#1a2f6b"}
-        stroke={kind === "router" ? "#73e89c" : "rgba(255,255,255,0.25)"}
+        fill={kind === "router" ? "#294898" : "#ffffff"}
+        stroke={kind === "router" ? "#1d3578" : "#c9d5ef"}
         strokeWidth={1.5}
       />
-      <text x={x} y={y + 4} textAnchor="middle" fill="#fff" fontSize="11" fontFamily="ui-monospace, monospace">
+      <text x={x} y={y + 4} textAnchor="middle" fill={kind === "router" ? "#ffffff" : "#1d3578"} fontSize="11" fontWeight="600" fontFamily="ui-monospace, monospace">
         {label}
       </text>
     </g>
@@ -247,10 +247,10 @@ function NetworkPicture() {
   return (
     <svg viewBox="0 0 420 270" className="h-full w-full" role="img" aria-label="A network topology with a router, two switches and four PCs">
       {links.map(([x1, y1, x2, y2, id]) => (
-        <path key={id} id={`net-${id}`} d={`M${x1} ${y1} L${x2} ${y2}`} stroke="rgba(115,232,156,0.45)" strokeWidth="2" />
+        <path key={id} id={`net-${id}`} d={`M${x1} ${y1} L${x2} ${y2}`} stroke="#b8c6e6" strokeWidth="2" />
       ))}
       {links.map(([, , , , id], i) => (
-        <circle key={`p-${id}`} r="4" fill="#73e89c">
+        <circle key={`p-${id}`} r="4" fill="#2fa866">
           <animateMotion dur="1.8s" begin={`${i * 0.3}s`} repeatCount="indefinite">
             <mpath href={`#net-${id}`} />
           </animateMotion>
@@ -270,34 +270,34 @@ function NetworkPicture() {
 function CodePicture() {
   const rows = [
     <>
-      <span className="text-[#c792ea]">def</span> <span className="text-[#82aaff]">average</span>(marks):
+      <span className="text-[#7c3aed]">def</span> <span className="text-[#294898]">average</span>(marks):
     </>,
     <>
       {"    "}
-      <span className="text-[#c792ea]">return</span> <span className="text-[#82aaff]">sum</span>(marks) / <span className="text-[#82aaff]">len</span>(marks)
+      <span className="text-[#7c3aed]">return</span> <span className="text-[#294898]">sum</span>(marks) / <span className="text-[#294898]">len</span>(marks)
     </>,
     <>&nbsp;</>,
     <>
-      students = <span className="text-[#82aaff]">load</span>(<span className="text-[#73e89c]">&quot;class.csv&quot;</span>)
+      students = <span className="text-[#294898]">load</span>(<span className="text-[#1f8f52]">&quot;class.csv&quot;</span>)
     </>,
     <>
-      <span className="text-[#c792ea]">for</span> s <span className="text-[#c792ea]">in</span> students:
+      <span className="text-[#7c3aed]">for</span> s <span className="text-[#7c3aed]">in</span> students:
     </>,
     <>
       {"    "}
-      <span className="text-[#82aaff]">print</span>(s.name, <span className="text-[#82aaff]">average</span>(s.marks))
+      <span className="text-[#294898]">print</span>(s.name, <span className="text-[#294898]">average</span>(s.marks))
     </>,
   ];
   return (
-    <div className="h-full rounded-xl border border-white/10 bg-[#0b1838] font-mono text-[12.5px] leading-[1.9] text-blue-50">
-      <div className="flex gap-1 border-b border-white/10 px-3 py-1.5 text-[11px]">
-        <span className="rounded bg-white/10 px-2 py-0.5 text-white">grades.py</span>
-        <span className="px-2 py-0.5 text-blue-200/50">test_grades.py</span>
+    <div className="h-full rounded-xl border border-[#e3e9f5] bg-white font-mono text-[12.5px] leading-[1.9] text-slate-700 shadow-sm">
+      <div className="flex gap-1 border-b border-[#e3e9f5] px-3 py-1.5 text-[11px]">
+        <span className="rounded bg-[#e9eef9] px-2 py-0.5 font-semibold text-[#1d3578]">grades.py</span>
+        <span className="px-2 py-0.5 text-slate-400">test_grades.py</span>
       </div>
       <div className="px-3 py-2">
         {rows.map((r, i) => (
           <div key={i} className="site-term-line flex whitespace-pre" style={{ animationDelay: `${i * 160}ms` }}>
-            <span className="mr-4 w-4 select-none text-right text-blue-200/30">{i + 1}</span>
+            <span className="mr-4 w-4 select-none text-right text-slate-300">{i + 1}</span>
             <span className="min-w-0 truncate">{r}</span>
           </div>
         ))}
@@ -317,30 +317,30 @@ function ScanPicture() {
   return (
     <svg viewBox="0 0 420 270" className="h-full w-full" role="img" aria-label="A scan sweeping across five hosts, one flagged">
       {[40, 80, 120].map((r) => (
-        <circle key={r} cx="210" cy="135" r={r} fill="none" stroke="rgba(255,255,255,0.12)" />
+        <circle key={r} cx="210" cy="135" r={r} fill="none" stroke="#d4dcef" />
       ))}
       <g className="site-radar" style={{ transformOrigin: "210px 135px" }}>
         <path d="M210 135 L210 15 A120 120 0 0 1 314 75 Z" fill="url(#sweep)" />
       </g>
       <defs>
         <linearGradient id="sweep" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#73e89c" stopOpacity="0.45" />
-          <stop offset="1" stopColor="#73e89c" stopOpacity="0" />
+          <stop offset="0" stopColor="#2fa866" stopOpacity="0.35" />
+          <stop offset="1" stopColor="#2fa866" stopOpacity="0" />
         </linearGradient>
       </defs>
-      <circle cx="210" cy="135" r="6" fill="#73e89c" />
+      <circle cx="210" cy="135" r="6" fill="#294898" />
       {hosts.map((h, i) => (
         <g key={i}>
-          <circle cx={h.x} cy={h.y} r="7" fill={h.warn ? "#fbbf24" : "#82aaff"} />
+          <circle cx={h.x} cy={h.y} r="7" fill={h.warn ? "#f59e0b" : "#294898"} />
           {h.warn && (
-            <circle cx={h.x} cy={h.y} r="7" fill="none" stroke="#fbbf24" strokeWidth="2">
+            <circle cx={h.x} cy={h.y} r="7" fill="none" stroke="#f59e0b" strokeWidth="2">
               <animate attributeName="r" from="7" to="22" dur="1.4s" repeatCount="indefinite" />
               <animate attributeName="opacity" from="1" to="0" dur="1.4s" repeatCount="indefinite" />
             </circle>
           )}
         </g>
       ))}
-      <text x="346" y="215" fill="#fbbf24" fontSize="11" fontFamily="ui-monospace, monospace">10.10.0.5</text>
+      <text x="346" y="215" fill="#b45309" fontSize="11" fontWeight="600" fontFamily="ui-monospace, monospace">10.10.0.5</text>
     </svg>
   );
 }
@@ -351,15 +351,15 @@ function TrainPicture() {
   return (
     <svg viewBox="0 0 420 270" className="h-full w-full" role="img" aria-label="Training chart: loss falls while accuracy rises">
       {[60, 110, 160, 210].map((y) => (
-        <line key={y} x1="30" x2="395" y1={y} y2={y} stroke="rgba(255,255,255,0.08)" />
+        <line key={y} x1="30" x2="395" y1={y} y2={y} stroke="#e3e9f5" />
       ))}
-      <path d={loss} fill="none" stroke="#fbbf24" strokeWidth="3" strokeLinecap="round" className="site-trace" />
-      <path d={acc} fill="none" stroke="#73e89c" strokeWidth="3" strokeLinecap="round" className="site-trace" style={{ animationDelay: "0.3s" }} />
+      <path d={loss} fill="none" stroke="#f59e0b" strokeWidth="3" strokeLinecap="round" className="site-trace" />
+      <path d={acc} fill="none" stroke="#2fa866" strokeWidth="3" strokeLinecap="round" className="site-trace" style={{ animationDelay: "0.3s" }} />
       <g fontSize="11" fontFamily="ui-monospace, monospace">
-        <circle cx="40" cy="22" r="5" fill="#73e89c" />
-        <text x="50" y="26" fill="#d7e2ff">accuracy 0.96</text>
-        <circle cx="160" cy="22" r="5" fill="#fbbf24" />
-        <text x="170" y="26" fill="#d7e2ff">loss 0.12</text>
+        <circle cx="40" cy="22" r="5" fill="#2fa866" />
+        <text x="50" y="26" fill="#334155">accuracy 0.96</text>
+        <circle cx="160" cy="22" r="5" fill="#f59e0b" />
+        <text x="170" y="26" fill="#334155">loss 0.12</text>
       </g>
     </svg>
   );

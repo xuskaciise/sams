@@ -10663,7 +10663,8 @@ Follow-up — Home hero: the circuit board (`circuit-hero.tsx`, deleted) is
   AI Lab auto-cycle (pause on hover, a green time-left bar on the active
   tab); each shows a picture (topology with moving packets, code editor,
   scan sweep, training chart) and a terminal whose lines appear one by one,
-  plus "Open the … lab" -> /labs#<lab>. Decoration only — nothing runs.
+  plus "Open the … lab" -> /labs#<lab>. Light theme (white window, light
+  picture panel, navy/green text). Decoration only — nothing runs.
   CSS: `.site-term-line`, `.site-lab-progress`, `.site-radar` in globals.css
   (all off with reduced motion).
 

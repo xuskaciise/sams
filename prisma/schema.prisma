@@ -502,6 +502,7 @@ model Semester {
   timetableShares        ClassTimetableShare[]
   specialExamPeriods     SpecialExamPeriod[]
   resultLinks            CourseResultLink[]
+  quizzes                Quiz[]
 
   @@unique([academicYearId, name])
   @@unique([academicYearId, semesterNumber])
@@ -521,6 +522,7 @@ model Course {
   missedExamRecords     MissedExamRecord[]
   recourseRegistrations RecourseRegistration[]
   resultLinks           CourseResultLink[]
+  quizzes               Quiz[]
 
   @@map("courses")
 }
@@ -642,6 +644,7 @@ model Lecturer {
   availability           LecturerAvailability[]
   timetableNotifications LecturerTimetableNotification[]
   resultLinks            CourseResultLink[]
+  quizzes                Quiz[]
 
   @@index([departmentId])
   @@map("lecturers")
@@ -771,6 +774,7 @@ model Student {
   financeLedGroups      FinanceGroup[]            @relation("FinanceGroupLeader")
   financeMemberships    FinanceGroupMember[]
   financePayments       FinancePayment[]
+  quizPlayers           QuizPlayer[]
 
   @@index([classId])
   @@map("students")
@@ -1767,4 +1771,143 @@ model FinancePayment {
 
   @@index([collectionId, studentId])
   @@map("finance_payments")
+}
+
+// ============================================================
+// Live quizzes (Kahoot-style) — a lecturer's quiz for one course +
+// semester, open to every class that lecturer teaches the course to.
+// Questions are played live: the lecturer starts a session with a PIN,
+// students join at the public /quiz page with their student ID, and the
+// lecturer moves question to question. Marks: totalMarks is split equally
+// over the questions; a separate speed-based "points" score drives the
+// leaderboard. Results stay inside the quiz (no AssessmentResult rows).
+// ============================================================
+
+enum QuizQuestionType {
+  MULTIPLE_CHOICE
+  TRUE_FALSE
+  SHORT_ANSWER
+  FILL_BLANK
+  MATCHING
+}
+
+enum QuizSessionStatus {
+  LOBBY
+  QUESTION
+  REVEAL
+  FINISHED
+}
+
+model Quiz {
+  id          String    @id @default(uuid())
+  lecturerId  String    @map("lecturer_id")
+  courseId    String    @map("course_id")
+  semesterId  String    @map("semester_id")
+  title       String
+  totalMarks  Decimal   @map("total_marks") @db.Decimal(6, 2)
+  createdById String    @map("created_by_id")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  deletedAt   DateTime? @map("deleted_at")
+
+  lecturer  Lecturer       @relation(fields: [lecturerId], references: [id], onDelete: Cascade)
+  course    Course         @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  semester  Semester       @relation(fields: [semesterId], references: [id], onDelete: Cascade)
+  questions QuizQuestion[]
+  sessions  QuizSession[]
+
+  @@index([lecturerId, courseId, semesterId])
+  @@map("quizzes")
+}
+
+model QuizQuestion {
+  id           String           @id @default(uuid())
+  quizId       String           @map("quiz_id")
+  order        Int
+  type         QuizQuestionType
+  prompt       String
+  // MULTIPLE_CHOICE: string[] of choices. MATCHING: {left: string[], right: string[]}
+  // (pair i = left[i] <-> right[i]). Others: [].
+  options      Json             @default("[]")
+  // MULTIPLE_CHOICE: {correct: number}. TRUE_FALSE: {correct: boolean}.
+  // SHORT_ANSWER / FILL_BLANK: {accepted: string[]}. MATCHING: {}.
+  answer       Json             @default("{}")
+  timeLimitSec Int              @map("time_limit_sec")
+  createdAt    DateTime         @default(now()) @map("created_at")
+  updatedAt    DateTime         @updatedAt @map("updated_at")
+
+  quiz    Quiz         @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  answers QuizAnswer[]
+
+  @@index([quizId, order])
+  @@map("quiz_questions")
+}
+
+model QuizSession {
+  id                String            @id @default(uuid())
+  quizId            String            @map("quiz_id")
+  // 6 digits. Unique only among sessions that are still running
+  // (enforced in code: a new PIN is drawn until no open session has it).
+  pin               String
+  status            QuizSessionStatus @default(LOBBY)
+  // -1 in the lobby, then the 0-based index of the question on screen.
+  currentIndex      Int               @default(-1) @map("current_index")
+  questionStartedAt DateTime?         @map("question_started_at")
+  startedById       String            @map("started_by_id")
+  createdAt         DateTime          @default(now()) @map("created_at")
+  endedAt           DateTime?         @map("ended_at")
+
+  quiz    Quiz         @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  players QuizPlayer[]
+  answers QuizAnswer[]
+
+  @@index([pin])
+  @@index([quizId])
+  @@map("quiz_sessions")
+}
+
+model QuizPlayer {
+  id         String   @id @default(uuid())
+  sessionId  String   @map("session_id")
+  studentId  String   @map("student_id")
+  // Snapshots, so the results stay readable if the student record changes.
+  name       String
+  studentNo  String   @map("student_no")
+  classLabel String   @map("class_label")
+  emoji      String
+  // sha256 of the random key kept in the student's browser tab.
+  tokenHash  String   @map("token_hash")
+  joinedAt   DateTime @default(now()) @map("joined_at")
+
+  session QuizSession  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  student Student      @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  answers QuizAnswer[]
+
+  @@unique([sessionId, studentId])
+  @@index([tokenHash])
+  @@map("quiz_players")
+}
+
+model QuizAnswer {
+  id         String   @id @default(uuid())
+  sessionId  String   @map("session_id")
+  playerId   String   @map("player_id")
+  questionId String   @map("question_id")
+  response   Json
+  // 0..1 share of the question that was right (MATCHING can be partial).
+  fraction   Float
+  marks      Decimal  @db.Decimal(6, 2)
+  points     Int
+  timeMs     Int      @map("time_ms")
+  // true once the lecturer changed the auto result by hand.
+  overridden Boolean  @default(false)
+  answeredAt DateTime @default(now()) @map("answered_at")
+
+  session  QuizSession  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  player   QuizPlayer   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  question QuizQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@unique([playerId, questionId])
+  @@index([sessionId, questionId])
+  @@map("quiz_answers")
 }

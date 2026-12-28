@@ -11,7 +11,7 @@ const PUBLIC_PATHS = new Set(["/login"]);
 
 // Fully public static pages — reachable by anyone, with or without a
 // session (and even mid forced-password-change). No DB lookup needed.
-const ALWAYS_PUBLIC_PATHS = new Set(["/privacy", "/flashback-2026"]);
+const ALWAYS_PUBLIC_PATHS = new Set(["/privacy", "/flashback-2026", "/quiz"]);
 
 // The public FECT website (app/(site)): Home, About Faculty, Virtual Labs,
 // Events, Research, Tools. Static pages, no data — open to everyone.

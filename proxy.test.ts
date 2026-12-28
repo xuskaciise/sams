@@ -60,6 +60,16 @@ describe("proxy (session + forced password change gate)", () => {
     expect(prisma.session.findUnique).not.toHaveBeenCalled();
   });
 
+  it("allows the public live-quiz join page (/quiz) through with no session, but not /quizzes or the lecturer pages", async () => {
+    const response = await proxy(makeRequest("/quiz"));
+    expect(response.headers.get("location")).toBeNull();
+    expect(prisma.session.findUnique).not.toHaveBeenCalled();
+    for (const path of ["/quizzes", "/quiz/x", "/lecturer/quizzes"]) {
+      const r = await proxy(makeRequest(path));
+      expect(r.headers.get("location")).toContain("/login");
+    }
+  });
+
   it("does not treat look-alike paths (/event, /e, /r, /reports, /code) as public", async () => {
     for (const path of ["/event", "/events/x", "/e", "/r", "/reports", "/code", "/codes"]) {
       const response = await proxy(makeRequest(path));

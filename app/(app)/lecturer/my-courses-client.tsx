@@ -20,6 +20,7 @@ import {
   SearchX,
   Sparkles,
   UsersRound,
+  Zap,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { TableSearchInput } from "@/components/ui/table-search-input";
@@ -508,6 +509,16 @@ function CourseGroupCard({
             initial={link}
             compact
           />
+          <Button
+            size="icon-sm"
+            variant="outline"
+            title="Live quizzes"
+            aria-label="Live quizzes"
+            nativeButton={false}
+            render={<Link href={`/lecturer/quizzes?course=${encodeURIComponent(g.key)}`} />}
+          >
+            <Zap className="size-4" />
+          </Button>
           <Button
             size="icon-sm"
             variant="outline"

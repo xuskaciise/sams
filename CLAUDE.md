@@ -10685,4 +10685,55 @@ Follow-up — Home: the moving disciplines strip (marquee) is removed; "Four
   children (so the cards and the menu never drift apart). `SectionHeading`
   (site-ui.tsx) now uses the display font in navy, sentence-case eyebrow.
 
+New feature — Live quizzes, Kahoot-style (branch `feature/live-quiz`):
+  a lecturer makes a quiz for one COURSE + semester (from the course
+  card's ⚡ button on My Courses, or the "Live Quizzes" nav entry,
+  `/lecturer/quizzes`) — every class they teach that course to (A, B, C…)
+  can join the same game. Gated on `results.enter` + ownership through
+  `lecturer: { userId }` (no new permission key; never ADMIN).
+  - **Schema** (migration `20261228000000_live_quiz`): `Quiz` (title,
+    `totalMarks` Decimal, soft delete), `QuizQuestion` (type
+    MULTIPLE_CHOICE / TRUE_FALSE / SHORT_ANSWER ("Direct question") /
+    FILL_BLANK / MATCHING, `options`/`answer` JSON, `timeLimitSec` from
+    `TIME_LIMITS` 5 s–5 min, `order`), `QuizSession` (6-digit `pin`,
+    status LOBBY/QUESTION/REVEAL/FINISHED, `currentIndex`,
+    `questionStartedAt`), `QuizPlayer` (student snapshot + emoji +
+    sha256 of a per-browser key), `QuizAnswer` (`fraction` 0..1, `marks`,
+    `points`, `timeMs`, `overridden`).
+  - **Marks**: `totalMarks` is split equally over the questions
+    (`marksFor` in `lib/quiz.ts`); MATCHING gives a share per right pair.
+    The leaderboard uses a separate speed score (`pointsFor`: up to 1000,
+    half for answering at the buzzer). Results stay in the quiz — NO
+    AssessmentResult rows are written. Typed answers are auto-marked
+    (case, spaces and end punctuation ignored, any listed wording
+    accepted); the lecturer can flip any answer on the results page
+    (`overrideQuizAnswer`, audited `QUIZ_ANSWER_OVERRIDDEN`).
+  - **Play**: `startQuizSession` opens a lobby with a PIN (reuses an
+    open one); the host screen (`.../play/[sessionId]`, polls
+    `getHostState` every 1.2 s, full-screen button) shows PIN + join
+    link, players with emojis, then each question with a timer.
+    `advanceQuiz`: lobby → question → reveal (also automatic when time is
+    up or everyone answered, `effectivePhase`) → next → FINISHED podium
+    (2nd/1st/3rd with emojis). Questions can't be edited while a game is
+    open (`QUIZ_RUNNING`).
+  - **Students** use the public `/quiz` page (in `proxy.ts`'s public
+    paths; documented no-session exception like `/r` and `/code`): PIN →
+    student ID (must be ACTIVE-enrolled in the course in one of the
+    lecturer's classes, `resolveQuizStudent`) → name shown → pick an
+    emoji → play. One join per student ID per game (`ALREADY_JOINED`;
+    the lecturer can remove a player so they rejoin). The answer is never
+    sent to the phone before the reveal (`toPlayerQuestion`; the matching
+    right side is shuffled deterministically). Answers are graded on the
+    server and refused after the time limit + 2 s (`TOO_LATE`). Throttled
+    per IP with generous limits (labs share an IP).
+  - `lib/quiz-server.ts` caches questions / counts / scoreboard in memory
+    (0.7–15 s) because every phone polls every 1.2 s; writes invalidate.
+  - Audited: QUIZ_CREATED / _UPDATED / _DELETED / _QUESTIONS_CHANGED /
+    _SESSION_STARTED / _SESSION_ENDED / _PLAYER_REMOVED /
+    _ANSWER_OVERRIDDEN. Results page has a CSV download.
+  - Tests: `lib/quiz.test.ts`, `app/quiz/actions.test.ts`,
+    `lecturer/quizzes/actions.test.ts`, proxy pin. Played end-to-end in a
+    real browser (lecturer + 3 phones, all five question types) against
+    a throwaway local Postgres with the migration applied.
+
 Update this section whenever a phase is completed.

@@ -361,3 +361,20 @@ html { cursor: url("/cursors/arrow.svg") 5 3, auto; }
   cursor: url("/cursors/hand.svg") 12 2, pointer !important;
 }
 :where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="button"]):not([type="submit"]), textarea, [contenteditable="true"]) { cursor: text; }
+
+/* Live quiz (host screen + /quiz on phones) */
+@keyframes quiz-rise { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes quiz-pop { 0% { transform: scale(0.6); opacity: 0; } 70% { transform: scale(1.08); opacity: 1; } 100% { transform: scale(1); } }
+@keyframes quiz-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+@keyframes quiz-float { 0% { transform: translateY(0) rotate(0deg); opacity: 0; } 10% { opacity: 1; } 100% { transform: translateY(-115vh) rotate(25deg); opacity: 0; } }
+@keyframes quiz-slide { from { transform: translateX(-16px); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: no-preference) {
+  .quiz-rise { animation: quiz-rise 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+  .quiz-pop { animation: quiz-pop 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+  .quiz-bob { animation: quiz-bob 2.4s ease-in-out infinite; }
+  .quiz-float { animation: quiz-float 6s linear infinite; }
+  .quiz-slide { animation: quiz-slide 0.4s ease-out both; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .quiz-float { display: none; }
+}

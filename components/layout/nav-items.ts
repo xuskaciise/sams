@@ -23,6 +23,7 @@ import {
   CalendarCog,
   FileSearch,
   UserSearch,
+  Zap,
   RotateCcw,
   PartyPopper,
   Sparkles,
@@ -86,6 +87,16 @@ export const NAV_ITEMS: NavItem[] = [
   // correction actions the per-assessment grid uses, scoped to the
   // lecturer's own course assignments. Gated on results.enter (LECTURER
   // only by default — never ADMIN, per security rule 1).
+  // Live quizzes (Kahoot-style): make a quiz per course, start it in class
+  // with a PIN, students join at the public /quiz page. Same key as marks
+  // entry (results.enter — LECTURER only by default, never ADMIN).
+  {
+    label: "Live Quizzes",
+    href: "/lecturer/quizzes",
+    section: "Teaching",
+    icon: Zap,
+    permissions: ["results.enter"],
+  },
   {
     label: "Student Results Lookup",
     href: "/lecturer/student-lookup",

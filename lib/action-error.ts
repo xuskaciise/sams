@@ -26,6 +26,18 @@ export function getActionErrorMessage(
     if (error.message === "NO_FILE") {
       return "Please choose a file to upload.";
     }
+    if (error.message === "QUIZ_RUNNING") {
+      return "This quiz is being played right now. End the game first, then edit it.";
+    }
+    if (error.message === "NO_QUESTIONS") {
+      return "Add at least one question before you start the quiz.";
+    }
+    if (error.message === "TOO_MANY_QUESTIONS") {
+      return "A quiz can have at most 100 questions.";
+    }
+    if (error.message === "NO_PIN_AVAILABLE") {
+      return "Could not make a game PIN. Please try again.";
+    }
     if (error.message === "MAX_BELOW_EXISTING_MARK") {
       return "Max marks can't be lower than a mark a student already has.";
     }

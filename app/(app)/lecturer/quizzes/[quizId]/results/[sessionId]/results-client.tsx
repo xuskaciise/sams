@@ -3,13 +3,13 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Check, Download, Minus, X } from "lucide-react";
+import { ArrowLeft, Check, Download, GraduationCap, Minus, X } from "lucide-react";
 import { toast } from "@/lib/toast";
 import { getActionErrorMessage } from "@/lib/action-error";
 import { QUESTION_TYPE_LABEL, type QuestionType } from "@/lib/quiz";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { overrideQuizAnswer } from "../../../actions";
+import { overrideQuizAnswer, saveQuizToResults } from "../../../actions";
 
 export interface ResultsData {
   quizId: string;
@@ -30,6 +30,134 @@ export interface ResultsData {
     marks: number;
     answers: Record<string, { id: string; fraction: number; overridden: boolean; text: string }>;
   }[];
+  sessionId: string;
+  canSave: boolean;
+  canPublish: boolean;
+  linked: { id: string; classLabel: string; status: string; examPhase: string; results: number }[];
+}
+
+function SaveToResultsCard({ data }: { data: ResultsData }) {
+  const router = useRouter();
+  const [phase, setPhase] = useState<"MIDTERM" | "FINAL">(
+    (data.linked[0]?.examPhase as "MIDTERM" | "FINAL" | undefined) ?? "MIDTERM"
+  );
+  const [publish, setPublish] = useState(data.canPublish);
+  const [busy, setBusy] = useState(false);
+  const saved = data.linked.length > 0;
+  const allPublished = saved && data.linked.every((a) => a.status !== "DRAFT");
+
+  async function save() {
+    setBusy(true);
+    try {
+      const out = await saveQuizToResults({ sessionId: data.sessionId, examPhase: phase, publish: publish && data.canPublish });
+      const n = out.classes.length;
+      const published = out.classes.filter((c) => c.published).length;
+      if (n === 0 && out.skippedPublished > 0) {
+        toast.info("These marks are already published. Change a mark with Correct on the assessment page.");
+      } else {
+        toast.success(
+          published > 0
+            ? `Published to students' results (${n} ${n === 1 ? "class" : "classes"}).`
+            : `Saved as a draft in ${n} ${n === 1 ? "class" : "classes"}. Publish it when you're ready.`
+        );
+      }
+      router.refresh();
+    } catch (e) {
+      toast.error(getActionErrorMessage(e, "Could not add the marks to results."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!data.canSave) return null;
+
+  return (
+    <section className="flex flex-col gap-4 rounded-2xl border border-border bg-card p-5 shadow-xs">
+      <div className="flex items-start gap-3">
+        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
+          <GraduationCap className="size-5" />
+        </span>
+        <div className="min-w-0">
+          <h2 className="font-semibold">Students&apos; results</h2>
+          <p className="text-sm text-muted-foreground">
+            Adds this game to each class as a Quiz assessment out of {data.totalMarks}. Students who played get their
+            marks; students who didn&apos;t play are marked absent.
+          </p>
+        </div>
+      </div>
+
+      {saved && (
+        <ul className="flex flex-col gap-1.5">
+          {data.linked.map((a) => (
+            <li key={a.id} className="flex flex-wrap items-center gap-2 rounded-lg bg-muted/50 px-3 py-2 text-sm">
+              <span className="font-medium">{a.classLabel}</span>
+              <span
+                className={cn(
+                  "rounded-full px-2 py-0.5 text-xs font-medium",
+                  a.status === "DRAFT" ? "bg-amber-100 text-amber-800" : "bg-green-100 text-green-800"
+                )}
+              >
+                {a.status === "DRAFT" ? "Draft — students can't see it" : a.status === "PUBLISHED" ? "Published" : "Closed"}
+              </span>
+              <span className="text-xs text-muted-foreground">
+                {a.results} {a.results === 1 ? "student" : "students"} · {a.examPhase === "FINAL" ? "Final" : "Midterm"}
+              </span>
+              <Link href={`/lecturer/assessments/${a.id}`} className="ml-auto text-xs font-medium text-primary hover:underline">
+                Open assessment
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {!data.finished ? (
+        <p className="text-sm text-muted-foreground">End the game first, then add its marks here.</p>
+      ) : allPublished ? (
+        <p className="text-sm text-muted-foreground">
+          Published. To change a student&apos;s mark now, open the assessment and use Correct.
+        </p>
+      ) : (
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex rounded-lg border border-border p-0.5 text-sm" role="radiogroup" aria-label="Part">
+            {(["MIDTERM", "FINAL"] as const).map((p) => (
+              <button
+                key={p}
+                type="button"
+                role="radio"
+                aria-checked={phase === p}
+                onClick={() => setPhase(p)}
+                className={cn(
+                  "rounded-md px-3 py-1.5 font-medium",
+                  phase === p ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"
+                )}
+              >
+                {p === "MIDTERM" ? "Midterm" : "Final"}
+              </button>
+            ))}
+          </div>
+          {data.canPublish && (
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                className="size-4 accent-[var(--primary)]"
+                checked={publish}
+                onChange={(e) => setPublish(e.target.checked)}
+              />
+              Publish now so students see it
+            </label>
+          )}
+          <Button onClick={save} disabled={busy} className="ml-auto">
+            {busy ? "Saving…" : saved ? "Save again" : "Add to students' results"}
+          </Button>
+        </div>
+      )}
+      {saved && !allPublished && data.finished && (
+        <p className="text-xs text-muted-foreground">
+          Changed an answer below? Press Save again to update the draft marks.
+        </p>
+      )}
+    </section>
+  );
 }
 
 function csvCell(v: string | number) {
@@ -104,6 +232,8 @@ export function ResultsClient({ data }: { data: ResultsData }) {
           <Download className="size-4" /> Download (Excel/CSV)
         </Button>
       </section>
+
+      <SaveToResultsCard data={data} />
 
       <div className="overflow-x-auto rounded-xl border border-border bg-card">
         <table className="w-full text-sm">

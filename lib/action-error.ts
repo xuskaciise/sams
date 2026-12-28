@@ -29,6 +29,12 @@ export function getActionErrorMessage(
     if (error.message === "QUIZ_RUNNING") {
       return "This quiz is being played right now. End the game first, then edit it.";
     }
+    if (error.message === "QUIZ_NOT_FINISHED") {
+      return "End the game first, then add its marks to students' results.";
+    }
+    if (error.message === "NO_ASSESSMENT_TYPE") {
+      return "No assessment type exists yet. Ask an admin to add one (for example \"Quiz\").";
+    }
     if (error.message === "NO_QUESTIONS") {
       return "Add at least one question before you start the quiz.";
     }

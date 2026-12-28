@@ -1089,13 +1089,17 @@ model Assessment {
   updatedAt        DateTime         @updatedAt @map("updated_at")
   deletedAt        DateTime?        @map("deleted_at")
 
+  // Set when the marks came from a live quiz game ("Save to Results").
+  quizSessionId  String?                  @map("quiz_session_id")
   assignment     LecturerCourseAssignment @relation(fields: [assignmentId], references: [id])
   assessmentType AssessmentType           @relation(fields: [assessmentTypeId], references: [id])
   creator        User                     @relation("AssessmentCreator", fields: [createdBy], references: [id])
   results        AssessmentResult[]
   transfers      OwnershipTransfer[]
   codingTask     CodingTask?
+  quizSession    QuizSession?             @relation(fields: [quizSessionId], references: [id], onDelete: SetNull)
 
+  @@unique([assignmentId, quizSessionId])
   @@index([assignmentId])
   @@index([createdBy])
   @@map("assessments")
@@ -1857,9 +1861,10 @@ model QuizSession {
   createdAt         DateTime          @default(now()) @map("created_at")
   endedAt           DateTime?         @map("ended_at")
 
-  quiz    Quiz         @relation(fields: [quizId], references: [id], onDelete: Cascade)
-  players QuizPlayer[]
-  answers QuizAnswer[]
+  quiz        Quiz         @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  players     QuizPlayer[]
+  answers     QuizAnswer[]
+  assessments Assessment[]
 
   @@index([pin])
   @@index([quizId])

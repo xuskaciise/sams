@@ -1,5 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { getSessionContext } from "@/lib/auth";
+import { prisma } from "@/lib/db";
+import { formatClassLabel } from "@/lib/class-label";
 import { rankPlayers, responseText, type QuestionType, type StoredQuestion } from "@/lib/quiz";
 import { getSessionResults } from "../../../queries";
 import { ResultsClient, type ResultsData } from "./results-client";
@@ -36,6 +38,12 @@ export default async function QuizResultsPage({ params }: { params: Promise<{ qu
     }))
   );
 
+  const linked = await prisma.assessment.findMany({
+    where: { quizSessionId: session.id, deletedAt: null },
+    include: { assignment: { include: { class: true } }, _count: { select: { results: true } } },
+    orderBy: { createdAt: "asc" },
+  });
+
   const data: ResultsData = {
     quizId,
     quizTitle: session.quiz.title,
@@ -45,6 +53,16 @@ export default async function QuizResultsPage({ params }: { params: Promise<{ qu
     totalMarks: Number(session.quiz.totalMarks),
     questions: questions.map((q) => ({ id: q.id, type: q.type, prompt: q.prompt })),
     players,
+    sessionId: session.id,
+    canSave: ctx.permissions.has("assessment.create"),
+    canPublish: ctx.permissions.has("assessment.publish"),
+    linked: linked.map((a) => ({
+      id: a.id,
+      classLabel: formatClassLabel(a.assignment.class),
+      status: a.status,
+      examPhase: a.examPhase,
+      results: a._count.results,
+    })),
   };
   return <ResultsClient data={data} />;
 }

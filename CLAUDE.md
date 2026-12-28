@@ -10703,8 +10703,9 @@ New feature — Live quizzes, Kahoot-style (branch `feature/live-quiz`):
   - **Marks**: `totalMarks` is split equally over the questions
     (`marksFor` in `lib/quiz.ts`); MATCHING gives a share per right pair.
     The leaderboard uses a separate speed score (`pointsFor`: up to 1000,
-    half for answering at the buzzer). Results stay in the quiz — NO
-    AssessmentResult rows are written. Typed answers are auto-marked
+    half for answering at the buzzer). The marks go into students' Results
+    only when the lecturer presses "Add to students' results" on the game's
+    results page (see the follow-up below). Typed answers are auto-marked
     (case, spaces and end punctuation ignored, any listed wording
     accepted); the lecturer can flip any answer on the results page
     (`overrideQuizAnswer`, audited `QUIZ_ANSWER_OVERRIDDEN`).
@@ -10735,5 +10736,26 @@ New feature — Live quizzes, Kahoot-style (branch `feature/live-quiz`):
     `lecturer/quizzes/actions.test.ts`, proxy pin. Played end-to-end in a
     real browser (lecturer + 3 phones, all five question types) against
     a throwaway local Postgres with the migration applied.
+
+Follow-up — quiz marks go into students' Results (branch
+  `feature/quiz-to-results`, migration `20261228010000_quiz_results_link`:
+  `Assessment.quizSessionId`, unique per (assignment, game), SetNull):
+  a finished game's results page has a "Students' results" card — pick
+  Midterm/Final, optionally "Publish now", press "Add to students'
+  results". `saveQuizToResults` (`lecturer/quizzes/actions.ts`;
+  `results.enter` + `assessment.create`, + `assessment.publish` when
+  publishing; own game only, FINISHED only, not in a closed semester)
+  creates ONE normal Assessment per class the lecturer teaches the course
+  to (type "Quiz", max = quiz total, INDIVIDUAL, DRAFT) with a result for
+  every ACTIVE enrollment: players get the sum of their answer marks
+  (capped at the total), students who didn't play are ABSENT (null mark).
+  Saving again updates classes still in DRAFT (rows updated, never
+  deleted); a PUBLISHED one is left alone and changed only with the
+  correction flow (rule 5). Publishing calls the existing
+  `publishAssessment` per assessment, so its permission/owner check,
+  RESULTS_PUBLISHED audit and WhatsApp/email notices are the normal ones.
+  Audited `QUIZ_MARKS_SAVED_TO_RESULTS`. Quiz total marks max is now 999
+  (Decimal(5,2) on Assessment). Tests: `lecturer/quizzes/save-to-results.test.ts`.
+  Verified in a real browser on a throwaway local Postgres.
 
 Update this section whenever a phase is completed.

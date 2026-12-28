@@ -2,9 +2,10 @@
 
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
-import { prisma } from "@/lib/db";
+import { BULK_TRANSACTION_OPTIONS, prisma } from "@/lib/db";
 import { requirePermission } from "@/lib/auth";
 import { audit } from "@/lib/audit";
+import { publishAssessment } from "../assessments/[assessmentId]/actions";
 import {
   MAX_QUESTIONS,
   correctAnswerText,
@@ -36,7 +37,7 @@ import {
 const PATH = "/lecturer/quizzes";
 
 const titleSchema = z.string().trim().min(1, "Give the quiz a title").max(150);
-const marksSchema = z.coerce.number().min(0.5, "At least 0.5").max(1000);
+const marksSchema = z.coerce.number().min(0.5, "At least 0.5").max(999, "At most 999");
 
 async function ownQuiz(userId: string, quizId: string) {
   const quiz = await prisma.quiz.findFirst({
@@ -417,4 +418,181 @@ export async function overrideQuizAnswer(input: { answerId: string; correct: boo
   });
   invalidateQuizSession(answer.sessionId);
   revalidatePath(`${PATH}/${answer.session.quizId}/results/${answer.sessionId}`);
+}
+
+// ---------- marks into students' Results ----------
+
+export interface SaveToResultsOutcome {
+  classes: { classId: string; assessmentId: string; created: boolean; published: boolean; marked: number; absent: number }[];
+  skippedPublished: number;
+}
+
+/**
+ * Turns one finished game into a normal assessment per class (type "Quiz",
+ * max marks = the quiz total) with one result per ACTIVE student: their quiz
+ * marks if they played, ABSENT (no mark) if they didn't. Saving again
+ * updates classes whose assessment is still DRAFT; a PUBLISHED one is left
+ * alone (security rule 5 — change it with the correction flow). With
+ * `publish`, each DRAFT assessment goes through the normal publishAssessment
+ * (same permission, owner check, audit and notifications).
+ */
+export async function saveQuizToResults(input: {
+  sessionId: string;
+  examPhase: "MIDTERM" | "FINAL";
+  publish: boolean;
+}): Promise<SaveToResultsOutcome> {
+  const user = await requirePermission("results.enter");
+  await requirePermission("assessment.create");
+  const data = z
+    .object({ sessionId: z.string().min(1), examPhase: z.enum(["MIDTERM", "FINAL"]), publish: z.boolean() })
+    .parse(input);
+  if (data.publish) await requirePermission("assessment.publish");
+
+  const session = await ownSession(user.id, data.sessionId);
+  if (session.status !== "FINISHED") throw new Error("QUIZ_NOT_FINISHED");
+  const quiz = session.quiz;
+
+  const assignments = await prisma.lecturerCourseAssignment.findMany({
+    where: { courseId: quiz.courseId, semesterId: quiz.semesterId, lecturer: { userId: user.id } },
+    include: { semester: true },
+  });
+  if (assignments.length === 0) throw new Error("NOT_FOUND");
+  if (assignments.some((a) => a.semester.isClosed)) throw new Error("CLOSED_SEMESTER");
+
+  const type =
+    (await prisma.assessmentType.findFirst({ where: { name: { equals: "Quiz", mode: "insensitive" } } })) ??
+    (await prisma.assessmentType.findFirst({ where: { isActive: true }, orderBy: { name: "asc" } }));
+  if (!type) throw new Error("NO_ASSESSMENT_TYPE");
+
+  const players = await prisma.quizPlayer.findMany({
+    where: { sessionId: session.id },
+    include: { answers: { select: { marks: true } } },
+  });
+  const totalMarks = Number(quiz.totalMarks);
+  const markByStudent = new Map(
+    players.map((p) => [
+      p.studentId,
+      Math.min(totalMarks, Math.round(p.answers.reduce((s, a) => s + Number(a.marks), 0) * 100) / 100),
+    ])
+  );
+
+  const [enrollments, existing] = await Promise.all([
+    prisma.studentCourseEnrollment.findMany({
+      where: {
+        courseId: quiz.courseId,
+        semesterId: quiz.semesterId,
+        classId: { in: assignments.map((a) => a.classId) },
+        status: "ACTIVE",
+      },
+      select: { id: true, studentId: true, classId: true },
+    }),
+    prisma.assessment.findMany({
+      where: { quizSessionId: session.id, assignmentId: { in: assignments.map((a) => a.id) }, deletedAt: null },
+      include: { results: { select: { id: true, enrollmentId: true } } },
+    }),
+  ]);
+
+  const outcome: SaveToResultsOutcome = { classes: [], skippedPublished: 0 };
+  const toPublish: string[] = [];
+
+  await prisma.$transaction(async (tx) => {
+    for (const a of assignments) {
+      const rows = enrollments
+        .filter((e) => e.classId === a.classId)
+        .map((e) => {
+          const mark = markByStudent.get(e.studentId);
+          return mark === undefined
+            ? { enrollmentId: e.id, mark: null, attendanceStatus: "ABSENT" as const }
+            : { enrollmentId: e.id, mark, attendanceStatus: "PRESENT" as const };
+        });
+      const marked = rows.filter((r) => r.mark !== null).length;
+      const prior = existing.find((x) => x.assignmentId === a.id);
+
+      if (prior && prior.status !== "DRAFT") {
+        outcome.skippedPublished += 1;
+        continue;
+      }
+
+      let assessmentId: string;
+      if (prior) {
+        assessmentId = prior.id;
+        await tx.assessment.update({
+          where: { id: prior.id },
+          data: { title: quiz.title, maximumMarks: totalMarks, examPhase: data.examPhase, assessmentTypeId: type.id },
+        });
+        const have = new Map(prior.results.map((r) => [r.enrollmentId, r.id]));
+        for (const r of rows) {
+          const id = have.get(r.enrollmentId);
+          if (id) {
+            await tx.assessmentResult.update({
+              where: { id },
+              data: { mark: r.mark, attendanceStatus: r.attendanceStatus, enteredBy: user.id },
+            });
+          }
+        }
+        const fresh = rows.filter((r) => !have.has(r.enrollmentId));
+        if (fresh.length) {
+          await tx.assessmentResult.createMany({
+            data: fresh.map((r) => ({ ...r, assessmentId, enteredBy: user.id })),
+          });
+        }
+      } else {
+        // A deleted earlier copy keeps its link; free it so this one can take it.
+        await tx.assessment.updateMany({
+          where: { assignmentId: a.id, quizSessionId: session.id, deletedAt: { not: null } },
+          data: { quizSessionId: null },
+        });
+        const created = await tx.assessment.create({
+          data: {
+            assignmentId: a.id,
+            assessmentTypeId: type.id,
+            title: quiz.title,
+            maximumMarks: totalMarks,
+            mode: "INDIVIDUAL",
+            examPhase: data.examPhase,
+            createdBy: user.id,
+            quizSessionId: session.id,
+          },
+        });
+        assessmentId = created.id;
+        if (rows.length) {
+          await tx.assessmentResult.createMany({
+            data: rows.map((r) => ({ ...r, assessmentId, enteredBy: user.id })),
+          });
+        }
+      }
+      if (data.publish) toPublish.push(assessmentId);
+      outcome.classes.push({
+        classId: a.classId,
+        assessmentId,
+        created: !prior,
+        published: false,
+        marked,
+        absent: rows.length - marked,
+      });
+    }
+  }, BULK_TRANSACTION_OPTIONS);
+
+  await audit({
+    userId: user.id,
+    action: "QUIZ_MARKS_SAVED_TO_RESULTS",
+    entity: "QuizSession",
+    entityId: session.id,
+    newValue: {
+      quizId: quiz.id,
+      examPhase: data.examPhase,
+      assessments: outcome.classes.map((c) => ({ assessmentId: c.assessmentId, marked: c.marked, absent: c.absent, created: c.created })),
+      skippedPublished: outcome.skippedPublished,
+    },
+  });
+
+  for (const id of toPublish) {
+    await publishAssessment(id);
+    const c = outcome.classes.find((x) => x.assessmentId === id);
+    if (c) c.published = true;
+  }
+
+  revalidatePath(`${PATH}/${quiz.id}/results/${session.id}`);
+  for (const a of assignments) revalidatePath(`/lecturer/assignments/${a.id}`);
+  return outcome;
 }

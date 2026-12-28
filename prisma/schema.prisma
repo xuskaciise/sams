@@ -776,6 +776,8 @@ model Student {
   financePayments       FinancePayment[]
   quizPlayers           QuizPlayer[]
 
+  ledGroups StudentGroup[] @relation("GroupLeader")
+
   @@index([classId])
   @@map("students")
 }
@@ -811,6 +813,8 @@ model LecturerCourseAssignment {
 
   // hal course + class + semester = hal assignment — one lecturer per
   // course/class/semester, full stop (no co-teaching in V1)
+  groupSignupLink GroupSignupLink?
+
   @@unique([courseId, classId, semesterId])
   @@index([lecturerId, semesterId])
   @@map("lecturer_course_assignments")
@@ -1217,16 +1221,38 @@ model OwnershipTransfer {
 // ============================================================
 
 model StudentGroup {
-  id           String   @id @default(uuid())
-  assignmentId String   @map("assignment_id")
-  name         String // "Group A"
-  createdAt    DateTime @default(now()) @map("created_at")
+  id              String   @id @default(uuid())
+  assignmentId    String   @map("assignment_id")
+  name            String // "Group A"
+  // Most students allowed (null = no limit). Checked when a student picks
+  // this group from the sign-up link; the lecturer may still add more.
+  capacity        Int?     @map("capacity")
+  // Group leader — a student of this class, always also a member.
+  leaderStudentId String?  @map("leader_student_id")
+  createdAt       DateTime @default(now()) @map("created_at")
 
   assignment LecturerCourseAssignment @relation(fields: [assignmentId], references: [id])
+  leader     Student?                 @relation("GroupLeader", fields: [leaderStudentId], references: [id], onDelete: SetNull)
   members    GroupMember[]
 
   @@unique([assignmentId, name])
   @@map("student_groups")
+}
+
+// Public link (/g/[token]) where students of one class enter their ID and
+// pick a group themselves. One per course assignment; can be closed.
+model GroupSignupLink {
+  id           String   @id @default(uuid())
+  assignmentId String   @unique @map("assignment_id")
+  token        String   @unique
+  isOpen       Boolean  @default(true) @map("is_open")
+  createdById  String   @map("created_by_id")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  assignment LecturerCourseAssignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+
+  @@map("group_signup_links")
 }
 
 model GroupMember {

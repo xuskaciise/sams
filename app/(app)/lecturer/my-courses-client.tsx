@@ -485,9 +485,21 @@ function CourseGroupCard({
         {/* Actions */}
         <div className="flex items-center gap-2">
           {single ? (
-            <Button size="sm" className="flex-1" nativeButton={false} render={<Link href={`/lecturer/assignments/${g.classes[0].id}`} />}>
-              Open class <ArrowRight className="size-3.5" />
-            </Button>
+            <>
+              <Button size="sm" className="flex-1" nativeButton={false} render={<Link href={`/lecturer/assignments/${g.classes[0].id}`} />}>
+                Open class <ArrowRight className="size-3.5" />
+              </Button>
+              <Button
+                size="icon-sm"
+                variant="outline"
+                title="Groups"
+                aria-label="Groups"
+                nativeButton={false}
+                render={<Link href={`/lecturer/assignments/${g.classes[0].id}/groups`} />}
+              >
+                <UsersRound className="size-4" />
+              </Button>
+            </>
           ) : (
             <Button
               size="sm"
@@ -543,12 +555,12 @@ function CourseGroupCard({
           <div className="overflow-hidden">
             <div className="border-t border-border bg-muted/20">
               {g.classes.map((c) => (
-                <Link
-                  key={c.id}
-                  href={`/lecturer/assignments/${c.id}`}
-                  tabIndex={open ? 0 : -1}
-                  className="group/row flex items-center gap-2.5 border-b border-border/60 px-4 py-2.5 text-sm transition-colors last:border-0 hover:bg-primary/[0.05]"
-                >
+                <div key={c.id} className="flex items-center border-b border-border/60 last:border-0">
+                  <Link
+                    href={`/lecturer/assignments/${c.id}`}
+                    tabIndex={open ? 0 : -1}
+                    className="group/row flex min-w-0 flex-1 items-center gap-2.5 py-2.5 pr-2 pl-4 text-sm transition-colors hover:bg-primary/[0.05]"
+                  >
                   <School className="size-4 shrink-0 text-muted-foreground group-hover/row:text-primary" />
                   <span className="min-w-0 flex-1 truncate font-medium">{c.classLabel}</span>
                   <ModeBadge mode={c.studyMode} />
@@ -562,13 +574,29 @@ function CourseGroupCard({
                     </span>
                   )}
                   <ChevronRight className="size-4 text-muted-foreground transition-transform group-hover/row:translate-x-0.5 group-hover/row:text-primary" />
-                </Link>
+                  </Link>
+                  <GroupsButton assignmentId={c.id} tabIndex={open ? 0 : -1} />
+                </div>
               ))}
             </div>
           </div>
         </div>
       )}
     </article>
+  );
+}
+
+function GroupsButton({ assignmentId, tabIndex }: { assignmentId: string; tabIndex?: number }) {
+  return (
+    <Link
+      href={`/lecturer/assignments/${assignmentId}/groups`}
+      tabIndex={tabIndex}
+      title="Groups"
+      className="mr-2 flex shrink-0 items-center gap-1 rounded-md border border-border bg-card px-2 py-1 text-xs font-medium text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary"
+    >
+      <UsersRound className="size-3.5" />
+      Groups
+    </Link>
   );
 }
 
@@ -613,10 +641,10 @@ function CourseGroupList({
         />
       </div>
       {g.classes.map((c) => (
+        <div key={c.id} className="flex items-center border-b border-border/70 last:border-0">
         <Link
-          key={c.id}
           href={`/lecturer/assignments/${c.id}`}
-          className="group flex flex-wrap items-center gap-3 border-b border-border/70 px-4 py-3 last:border-0 hover:bg-primary/[0.04]"
+          className="group flex min-w-0 flex-1 flex-wrap items-center gap-3 px-4 py-3 hover:bg-primary/[0.04]"
         >
           <School className="size-4 text-muted-foreground" />
           <span className="text-sm font-medium">{c.classLabel}</span>
@@ -643,6 +671,8 @@ function CourseGroupList({
             <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5 group-hover:text-primary" />
           </div>
         </Link>
+        <GroupsButton assignmentId={c.id} />
+        </div>
       ))}
     </div>
   );

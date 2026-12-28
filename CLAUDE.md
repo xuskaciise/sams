@@ -10758,4 +10758,30 @@ Follow-up — quiz marks go into students' Results (branch
   (Decimal(5,2) on Assessment). Tests: `lecturer/quizzes/save-to-results.test.ts`.
   Verified in a real browser on a throwaway local Postgres.
 
+New feature — groups with capacity, leader and a student sign-up link
+  (branch `feature/group-signup`, migration `20261228020000_group_signup`:
+  `StudentGroup.capacity` (null = no limit) + `leaderStudentId` (SetNull),
+  new `GroupSignupLink` — one per course assignment, unique `token`,
+  `isOpen`). Every class row on My Courses has a **Groups** button ->
+  `/lecturer/assignments/[id]/groups` (rebuilt): "Create group" asks name,
+  most students, and a leader picked from the class (the leader is added
+  as a member). The "Let students choose their group" card makes the link
+  (copy / WhatsApp / open / close / new link). Public page `/g/[token]`
+  (`proxy.ts` exempts `/g/`; no-session exception like `/r` and `/quiz`):
+  the student enters their ID — only an ACTIVE enrollment in that exact
+  class/course/semester is accepted, one generic NO_MATCH otherwise — sees
+  each group (leader, members, x / capacity) and joins one. The join
+  (`lib/group-signup.ts`) locks the group row (`SELECT … FOR UPDATE`) so
+  the last place can't be taken twice; one group per student is still the
+  `group_members (assignment_id, student_id)` unique; a student can't
+  switch themselves — the lecturer moves them. Throttled per IP (60 wrong
+  IDs, 1500 calls / 15 min). Lecturer actions now also check that a group
+  / member id belongs to THAT assignment and that an added student is
+  enrolled in the class (before, a raw id from another class was
+  accepted); removing the leader clears the leader. Audited GROUP_CREATED/
+  _UPDATED/_DELETED, GROUP_SIGNUP_LINK_CREATED/_OPENED/_CLOSED/
+  _REGENERATED, GROUP_SELF_JOINED. Tests: `lib/group-signup.test.ts`,
+  `lecturer/assignments/[assignmentId]/groups/actions.test.ts`, proxy pin.
+  Verified in a real browser.
+
 Update this section whenever a phase is completed.

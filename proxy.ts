@@ -39,6 +39,7 @@ export function isAlwaysPublic(pathname: string): boolean {
     SITE_PATHS.has(pathname) ||
     pathname.startsWith("/e/") ||
     pathname.startsWith("/r/") ||
+    pathname.startsWith("/g/") ||
     pathname.startsWith("/code/")
   );
 }

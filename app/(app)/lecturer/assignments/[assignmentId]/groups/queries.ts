@@ -4,7 +4,7 @@ export async function getGroupsForAssignment(assignmentId: string) {
   return prisma.studentGroup.findMany({
     where: { assignmentId },
     include: {
-      members: { include: { student: true } },
+      members: { include: { student: true }, orderBy: { student: { fullName: "asc" } } },
     },
     orderBy: { name: "asc" },
   });

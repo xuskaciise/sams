@@ -1,3 +1,4 @@
+import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
@@ -30,10 +31,14 @@ export default async function AssignmentGroupsPage({
     notFound();
   }
 
-  const [groups, enrollments] = await Promise.all([
+  const [groups, enrollments, link] = await Promise.all([
     getGroupsForAssignment(assignmentId),
     getActiveEnrollmentsForAssignment(assignment),
+    prisma.groupSignupLink.findUnique({ where: { assignmentId } }),
   ]);
+  const h = await headers();
+  const host = h.get("x-forwarded-host") ?? h.get("host") ?? "";
+  const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
 
   return (
     <GroupsClient
@@ -43,6 +48,8 @@ export default async function AssignmentGroupsPage({
       courseName={assignment.course.name}
       className={formatClassLabel(assignment.class)}
       semesterName={`${assignment.semester.name} (${assignment.semester.academicYear.name})`}
+      origin={`${proto}://${host}`}
+      initialLink={link ? { token: link.token, isOpen: link.isOpen } : null}
     />
   );
 }

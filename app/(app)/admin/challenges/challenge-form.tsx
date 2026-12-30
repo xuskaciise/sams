@@ -1,14 +1,17 @@
 "use client";
 
 import { useState } from "react";
-import { ImagePlus, Loader2, Trash2 } from "lucide-react";
+import { Code2, Folder, ImagePlus, Loader2, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { CODING_LANGUAGES, LANGUAGE_META, type CodingLanguageValue } from "@/lib/coding";
+import { CODING_LANGUAGES, LANGUAGE_META, MAX_TASK_ASSETS, type CodingFile, type CodingLanguageValue } from "@/lib/coding";
+import { addToAssets, readImageFiles } from "@/lib/read-images";
+import { toast } from "@/lib/toast";
+import { SampleOutputEditor } from "@/components/coding/sample-output-editor";
 import { MAX_LOGO_BYTES } from "@/lib/events";
 import { challengeSchema, type ChallengeInput } from "./schema";
 
@@ -18,6 +21,8 @@ export interface ChallengeFormValues {
   language: CodingLanguageValue;
   instructions: string;
   imageDataUrl: string;
+  sampleFiles: CodingFile[];
+  assetFiles: CodingFile[];
   startsLocal: string;
   durationMinutes: string;
   maxScore: string;
@@ -29,6 +34,8 @@ export const EMPTY_CHALLENGE_FORM: ChallengeFormValues = {
   language: "HTML_CSS",
   instructions: "",
   imageDataUrl: "",
+  sampleFiles: [],
+  assetFiles: [],
   startsLocal: "",
   durationMinutes: "60",
   maxScore: "100",
@@ -80,9 +87,33 @@ export function ChallengeForm({
     reader.readAsDataURL(file);
   }
 
+  const [sampleOpen, setSampleOpen] = useState(false);
+  const [assetError, setAssetError] = useState<string | null>(null);
+  const meta = LANGUAGE_META[values.language];
+  const hasSample = values.sampleFiles.some((f) => f.content.trim() !== "");
+
+  async function addAssets(list: FileList | null) {
+    if (!list) return;
+    setAssetError(null);
+    const { images, rejected } = await readImageFiles(list);
+    const { assets, capped } = addToAssets(values.assetFiles, images);
+    const problems = [
+      rejected.length ? `Not added (image types only, max 500KB each): ${rejected.join(", ")}` : "",
+      capped ? `At most ${MAX_TASK_ASSETS} images.` : "",
+    ].filter(Boolean);
+    if (problems.length) setAssetError(problems.join(" "));
+    set("assetFiles", assets);
+  }
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    const input: ChallengeInput = { ...values, courseId: values.courseId || null };
+    const input: ChallengeInput = {
+      ...values,
+      courseId: values.courseId || null,
+      // Only what the language can use is sent (switching language keeps the draft).
+      sampleFiles: meta.run === "none" ? [] : values.sampleFiles,
+      assetFiles: meta.run === "web" ? values.assetFiles : [],
+    };
     const parsed = challengeSchema.safeParse(input);
     if (!parsed.success) {
       const next: Record<string, string> = {};
@@ -213,6 +244,108 @@ export function ChallengeForm({
           </label>
         )}
         {err("imageDataUrl")}
+      </div>
+
+      {meta.run === "web" && (
+        <div className="flex flex-col gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <Label>Images for the contestants (optional)</Label>
+            <label className="flex cursor-pointer items-center gap-1.5 rounded-md border border-border px-2.5 py-1 text-xs font-medium hover:bg-muted">
+              <ImagePlus className="size-3.5" /> Add images
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
+                multiple
+                className="hidden"
+                onChange={(e) => {
+                  void addAssets(e.target.files);
+                  e.target.value = "";
+                }}
+              />
+            </label>
+          </div>
+          <div className="rounded-xl border border-border">
+            <div className="flex items-center gap-2 border-b border-border px-3 py-2 text-xs text-muted-foreground">
+              <Folder className="size-4 text-amber-500" />
+              <span className="font-mono font-medium text-foreground">assets/</span>
+              <span>· every team gets this folder (read-only) — use e.g. src=&quot;assets/logo.png&quot;</span>
+            </div>
+            {values.assetFiles.length === 0 ? (
+              <p className="px-3 py-4 text-center text-xs text-muted-foreground">
+                No images yet — add the logos, product photos or icons the teams should use.
+              </p>
+            ) : (
+              <div className="grid grid-cols-2 gap-2 p-2 sm:grid-cols-4">
+                {values.assetFiles.map((f) => (
+                  <div key={f.name} className="group relative overflow-hidden rounded-lg border border-border">
+                    <div className="flex h-20 items-center justify-center bg-[repeating-conic-gradient(#f1f5f9_0%_25%,#fff_0%_50%)] bg-[length:16px_16px]">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={f.content} alt={f.name} className="max-h-full max-w-full object-contain" />
+                    </div>
+                    <button
+                      type="button"
+                      title="Copy path"
+                      onClick={() => {
+                        void navigator.clipboard?.writeText(f.name);
+                        toast.success(`Copied ${f.name}`);
+                      }}
+                      className="block w-full truncate px-2 py-1 text-left font-mono text-[11px] hover:bg-muted"
+                    >
+                      {f.name.replace(/^assets\//, "")}
+                    </button>
+                    <button
+                      type="button"
+                      title="Remove"
+                      onClick={() => set("assetFiles", values.assetFiles.filter((a) => a.name !== f.name))}
+                      className="absolute top-1 right-1 rounded-md bg-white/90 p-1 text-destructive opacity-0 shadow-sm transition-opacity group-hover:opacity-100"
+                    >
+                      <Trash2 className="size-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+          {assetError && <p className="text-xs text-destructive">{assetError}</p>}
+        </div>
+      )}
+
+      <div className="flex flex-col gap-2">
+        <Label>Expected design — example code (optional)</Label>
+        {meta.run === "none" ? (
+          <p className="text-xs text-muted-foreground">Not available for {meta.label} — it can&apos;t run in the browser.</p>
+        ) : (
+          <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border px-4 py-3">
+            <Code2 className="size-5 text-primary" />
+            <div className="min-w-0 flex-1 text-sm">
+              {hasSample ? (
+                <>
+                  <span className="font-medium">Example added</span>
+                  <span className="text-muted-foreground">
+                    {" "}
+                    · {values.sampleFiles.filter((f) => f.content.trim()).map((f) => f.name).join(", ")}
+                  </span>
+                </>
+              ) : (
+                <span className="text-muted-foreground">
+                  Paste your finished code — the teams see its result in an &quot;Expected design&quot; tab when the challenge starts.
+                </span>
+              )}
+            </div>
+            <Button type="button" size="sm" variant="outline" onClick={() => setSampleOpen(true)}>
+              <Code2 className="size-3.5" /> {hasSample ? "Edit code" : "Open code editor"}
+            </Button>
+          </div>
+        )}
+        <SampleOutputEditor
+          open={sampleOpen}
+          onOpenChange={setSampleOpen}
+          language={values.language}
+          files={values.sampleFiles}
+          assets={values.assetFiles}
+          onAssetsChange={(next) => set("assetFiles", next)}
+          onSave={(files) => set("sampleFiles", files)}
+        />
       </div>
 
       {started && (

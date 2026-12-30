@@ -1,13 +1,14 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { requirePermission } from "@/lib/auth";
 import { audit } from "@/lib/audit";
 import { isValidLogoDataUrl, zonedLocalToUtc } from "@/lib/events";
 import { CAMPUS_TIME_ZONE } from "@/lib/timetable-now";
 import { newCodingToken } from "@/lib/coding-server";
-import { readFiles, type CodingFile, type CodingLanguageValue } from "@/lib/coding";
+import { LANGUAGE_META, readFiles, sanitizeAssets, sanitizeFiles, withAssets, type CodingFile, type CodingLanguageValue } from "@/lib/coding";
 import { challengePhase } from "@/lib/challenge";
 import { challengeSchema, scoreSchema, teamSchema, type ChallengeInput } from "./schema";
 
@@ -33,7 +34,28 @@ function readInput(input: ChallengeInput) {
   if (!startsAt) throw new Error("INVALID_INPUT");
   if (data.imageDataUrl && !isValidLogoDataUrl(data.imageDataUrl)) throw new Error("INVALID_IMAGE");
   const endsAt = new Date(startsAt.getTime() + data.durationMinutes * 60_000);
-  return { data, startsAt, endsAt };
+  return { data, startsAt, endsAt, extras: sampleAndAssets(data) };
+}
+
+// Same rules as coding assignments: the example must be valid files for the
+// language (and runnable in the browser); images only for web languages.
+function sampleAndAssets(data: ReturnType<typeof challengeSchema.parse>) {
+  const sample = data.sampleFiles.filter((f) => f.content.trim() !== "");
+  let sampleFiles: CodingFile[] | typeof Prisma.DbNull = Prisma.DbNull;
+  if (sample.length > 0) {
+    if (LANGUAGE_META[data.language].run === "none") throw new Error("INVALID_SAMPLE");
+    const clean = sanitizeFiles(sample, data.language);
+    if (!clean) throw new Error("INVALID_SAMPLE");
+    sampleFiles = clean;
+  }
+  let assetFiles: CodingFile[] | typeof Prisma.DbNull = Prisma.DbNull;
+  if (data.assetFiles.length > 0) {
+    if (LANGUAGE_META[data.language].run !== "web") throw new Error("INVALID_ASSETS");
+    const clean = sanitizeAssets(data.assetFiles);
+    if (!clean) throw new Error("INVALID_ASSETS");
+    assetFiles = clean;
+  }
+  return { sampleFiles, assetFiles };
 }
 
 async function assertCourse(courseId: string | null) {
@@ -44,7 +66,7 @@ async function assertCourse(courseId: string | null) {
 
 export async function createChallenge(input: ChallengeInput): Promise<{ id: string }> {
   const user = await requirePermission(KEY);
-  const { data, startsAt, endsAt } = readInput(input);
+  const { data, startsAt, endsAt, extras } = readInput(input);
   if (endsAt.getTime() <= Date.now()) throw new Error("ENDS_IN_PAST");
   await assertCourse(data.courseId);
   const c = await prisma.codingChallenge.create({
@@ -54,6 +76,7 @@ export async function createChallenge(input: ChallengeInput): Promise<{ id: stri
       language: data.language,
       instructions: data.instructions,
       imageDataUrl: data.imageDataUrl || null,
+      ...extras,
       startsAt,
       endsAt,
       maxScore: data.maxScore,
@@ -75,7 +98,7 @@ export async function createChallenge(input: ChallengeInput): Promise<{ id: stri
 export async function updateChallenge(id: string, input: ChallengeInput) {
   const user = await requirePermission(KEY);
   const old = await ownChallenge(id);
-  const { data, startsAt, endsAt } = readInput(input);
+  const { data, startsAt, endsAt, extras } = readInput(input);
   await assertCourse(data.courseId);
   const started = await prisma.codingChallengeContestant.count({ where: { challengeId: id, startedAt: { not: null } } });
   if (started > 0) {
@@ -92,6 +115,7 @@ export async function updateChallenge(id: string, input: ChallengeInput) {
       language: data.language,
       instructions: data.instructions,
       imageDataUrl: data.imageDataUrl || null,
+      ...extras,
       startsAt,
       endsAt,
       maxScore: data.maxScore,
@@ -425,7 +449,8 @@ export async function getContestantWork(id: string): Promise<{
   await requirePermission(KEY);
   const c = await ownContestant(id);
   return {
-    files: readFiles(c.files),
+    // The admin's images are added back so the work's preview shows them.
+    files: withAssets(readFiles(c.files), readFiles(c.challenge.assetFiles)),
     language: c.challenge.language,
     phase: challengePhase(c.challenge.startsAt, c.challenge.endsAt),
   };

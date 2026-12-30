@@ -5,7 +5,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { createAttemptLimiter } from "@/lib/attempt-limiter";
-import { LANGUAGE_META, readFiles, sanitizeFiles, type CodingFile, type CodingLanguageValue } from "@/lib/coding";
+import { LANGUAGE_META, readFiles, sanitizeFiles, withAssets, type CodingFile, type CodingLanguageValue } from "@/lib/coding";
 import {
   SESSION_KEY_PATTERN,
   VIOLATION_REASONS,
@@ -145,6 +145,10 @@ export interface ChallengeWorkspace {
   language: CodingLanguageValue;
   className: string;
   files: CodingFile[];
+  // The admin's images (read-only, under assets/) and example code whose
+  // result is the "Expected design" tab.
+  assetNames: string[];
+  sample: CodingFile[] | null;
   endsAt: string;
   violations: number;
   locked: boolean;
@@ -232,7 +236,9 @@ export async function startChallenge(input: Identity): Promise<StartResult> {
       imageDataUrl: c.challenge.imageDataUrl,
       language: c.challenge.language,
       className: c.team.class.name,
-      files: readFiles(fresh),
+      files: withAssets(readFiles(fresh), readFiles(c.challenge.assetFiles)),
+      assetNames: readFiles(c.challenge.assetFiles).map((f) => f.name),
+      sample: readFiles(c.challenge.sampleFiles).length ? readFiles(c.challenge.sampleFiles) : null,
       endsAt: c.challenge.endsAt.toISOString(),
       violations,
       locked,
@@ -249,6 +255,16 @@ async function auditLock(challengeId: string, studentNo: string, reason: string,
     newValue: { studentNo, reason },
     ipAddress: ip,
   });
+}
+
+// The team's own files: the admin's images are never stored with their work
+// (they're added back on every open).
+function ownFiles(input: unknown, assets: unknown, language: CodingLanguageValue) {
+  const assetNames = new Set(readFiles(assets).map((f) => f.name.toLowerCase()));
+  return sanitizeFiles(
+    readFiles(input).filter((f) => !assetNames.has(f.name.toLowerCase())),
+    language
+  );
 }
 
 type WorkFail = Fail | { ok: false; reason: "NOT_CODING" | "TIME_UP" | "BAD_FILES"; state?: SeatState };
@@ -268,7 +284,7 @@ export async function saveChallengeWork(
   const r = await resolveCoding(input);
   if (!r.ok) return r;
   if (!canStillSave(r.c.challenge.endsAt)) return { ok: false, reason: "TIME_UP" };
-  const files = sanitizeFiles(input.files, r.c.challenge.language);
+  const files = ownFiles(input.files, r.c.challenge.assetFiles, r.c.challenge.language);
   if (!files) return { ok: false, reason: "BAD_FILES" };
   const now = new Date();
   await prisma.codingChallengeContestant.update({
@@ -304,7 +320,8 @@ export async function reportChallengeViolation(
   const now = new Date();
   const v = applyViolation({ violations: r.c.violations, lastViolationAt: r.c.lastViolationAt, lockedAt: r.c.lockedAt }, now);
   if (!v.counted) return { ok: true, counted: false, violations: r.c.violations, locked: false };
-  const files = v.lock && input.files !== undefined ? sanitizeFiles(input.files, r.c.challenge.language) : null;
+  const files =
+    v.lock && input.files !== undefined ? ownFiles(input.files, r.c.challenge.assetFiles, r.c.challenge.language) : null;
   const reason = VIOLATION_REASONS[kind.data];
   await prisma.codingChallengeContestant.update({
     where: { id: r.c.id },
@@ -327,7 +344,7 @@ export async function submitChallengeWork(
   const r = await resolveCoding(input);
   if (!r.ok) return r;
   if (!canStillSave(r.c.challenge.endsAt)) return { ok: false, reason: "TIME_UP" };
-  const files = sanitizeFiles(input.files, r.c.challenge.language);
+  const files = ownFiles(input.files, r.c.challenge.assetFiles, r.c.challenge.language);
   if (!files) return { ok: false, reason: "BAD_FILES" };
   const now = new Date();
   await prisma.codingChallengeContestant.update({

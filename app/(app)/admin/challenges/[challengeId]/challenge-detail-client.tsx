@@ -179,7 +179,7 @@ export function ChallengeDetailClient({
               <p className="text-[11px] text-muted-foreground">
                 {phase === "UPCOMING" ? "Starts in" : phase === "LIVE" ? "Time left" : "Finished"}
               </p>
-              <p className="font-mono text-lg font-semibold tabular-nums">
+              <p className="font-mono text-lg font-semibold tabular-nums" suppressHydrationWarning>
                 {phase === "UPCOMING" ? formatDuration(toStart) : phase === "LIVE" ? formatDuration(toEnd) : "—"}
               </p>
             </div>
@@ -439,6 +439,8 @@ export function ChallengeDetailClient({
               language: challenge.language,
               instructions: challenge.instructions,
               imageDataUrl: challenge.imageDataUrl ?? "",
+              sampleFiles: challenge.sampleFiles,
+              assetFiles: challenge.assetFiles,
               startsLocal: utcToZonedLocal(new Date(challenge.startsAt), CAMPUS_TZ),
               durationMinutes: String(
                 Math.round((new Date(challenge.endsAt).getTime() - new Date(challenge.startsAt).getTime()) / 60000)

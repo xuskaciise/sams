@@ -45,6 +45,8 @@ const input = {
   language: "HTML_CSS" as const,
   instructions: "Build a product page with three cards.",
   imageDataUrl: "",
+  sampleFiles: [],
+  assetFiles: [],
   startsLocal: local(tomorrow),
   durationMinutes: 60,
   maxScore: 100,
@@ -74,6 +76,28 @@ describe("createChallenge", () => {
     expect((data.endsAt as Date).getTime() - (data.startsAt as Date).getTime()).toBe(60 * 60_000);
     expect(String(data.token).length).toBeGreaterThanOrEqual(8);
     expect(audit).toHaveBeenCalledWith(expect.objectContaining({ action: "CODING_CHALLENGE_CREATED" }));
+  });
+
+  it("keeps the example code and images", async () => {
+    vi.mocked(prisma.codingChallenge.create).mockResolvedValue({ id: "ch-1", title: input.title, language: "HTML_CSS", courseId: null } as never);
+    const logo = { name: "assets/logo.png", content: "data:image/png;base64,iVBORw0KGgo=" };
+    await createChallenge({
+      ...input,
+      sampleFiles: [{ name: "index.html", content: "<h1>Shop</h1>" }, { name: "style.css", content: "  " }],
+      assetFiles: [logo],
+    });
+    const data = vi.mocked(prisma.codingChallenge.create).mock.calls[0][0].data;
+    expect(data.sampleFiles).toEqual([{ name: "index.html", content: "<h1>Shop</h1>" }]);
+    expect(data.assetFiles).toEqual([logo]);
+  });
+
+  it("refuses images for a language that can't show them, and example code that can't run", async () => {
+    await expect(
+      createChallenge({ ...input, language: "PYTHON", assetFiles: [{ name: "assets/a.png", content: "data:image/png;base64,iVBORw0KGgo=" }] })
+    ).rejects.toThrow("INVALID_ASSETS");
+    await expect(
+      createChallenge({ ...input, language: "PYTHON", sampleFiles: [{ name: "main.py", content: "print(1)" }] })
+    ).rejects.toThrow("INVALID_SAMPLE");
   });
 
   it("refuses a challenge that would already be over", async () => {

@@ -5,7 +5,9 @@ import {
   AlertTriangle,
   Check,
   Clock,
+  Code2,
   School,
+  Sparkles,
   Eye,
   EyeOff,
   FileText,
@@ -22,7 +24,7 @@ import { CodeEditor } from "@/components/coding/code-editor";
 import { FileExplorer } from "@/components/coding/file-explorer";
 import { LivePreview } from "@/components/coding/live-preview";
 import { ImageViewer } from "@/components/coding/image-viewer";
-import { LANGUAGE_META, isFolderEntry, isImageFile, type CodingFile } from "@/lib/coding";
+import { LANGUAGE_META, isFolderEntry, isImageFile, withAssets, type CodingFile } from "@/lib/coding";
 import { VIOLATION_DEBOUNCE_MS, VIOLATION_LOCK_AT, VIOLATION_REASONS, formatDuration, type ViolationKind } from "@/lib/challenge";
 import { cn } from "@/lib/utils";
 import {
@@ -65,6 +67,15 @@ export function Arena({
   const filesRef = useRef<CodingFile[]>(initial.files);
   const [files, setFiles] = useState<CodingFile[]>(initial.files);
   const [active, setActive] = useState(() => initial.files.find((f) => isText(f.name))?.name ?? "");
+  // The admin's images: read-only, never sent back with the team's work.
+  const [protectedNames] = useState(() => new Set(initial.assetNames.map((n) => n.toLowerCase())));
+  const [assets] = useState(() => initial.files.filter((f) => protectedNames.has(f.name.toLowerCase())));
+  const ownFiles = useCallback(
+    () => filesRef.current.filter((f) => !protectedNames.has(f.name.toLowerCase())),
+    [protectedNames]
+  );
+  // "code" = the editor; "design" = the result of the admin's example code.
+  const [view, setView] = useState<"code" | "design">("code");
   const [endsAt, setEndsAt] = useState(initial.endsAt);
   const [now, setNow] = useState(() => Date.now());
   const [violations, setViolations] = useState(initial.violations);
@@ -109,7 +120,7 @@ export function Arena({
     dirty.current = false;
     setSaveState("saving");
     try {
-      const r = await saveChallengeWork({ ...id, files: filesRef.current });
+      const r = await saveChallengeWork({ ...id, files: ownFiles() });
       if (r.ok) {
         setEndsAt(r.endsAt);
         setSaveState(dirty.current ? "dirty" : "saved");
@@ -125,7 +136,7 @@ export function Arena({
       savingRef.current = false;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- id fields are stable for the arena's life
-  }, [handleFail]);
+  }, [handleFail, ownFiles]);
 
   const scheduleSave = useCallback(() => {
     dirty.current = true;
@@ -154,7 +165,7 @@ export function Arena({
       if (t - lastReport.current < VIOLATION_DEBOUNCE_MS) return;
       lastReport.current = t;
       try {
-        const r = await reportChallengeViolation({ ...id, kind, files: filesRef.current });
+        const r = await reportChallengeViolation({ ...id, kind, files: ownFiles() });
         if (!r.ok) return handleFail(r);
         if (!r.counted) return;
         setViolations(r.violations);
@@ -168,7 +179,7 @@ export function Arena({
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- id fields are stable for the arena's life
-    [submitting, exit, handleFail]
+    [submitting, exit, handleFail, ownFiles]
   );
 
   useEffect(() => {
@@ -268,7 +279,7 @@ export function Arena({
     setSubmitting(true);
     try {
       if (saveTimer.current) clearTimeout(saveTimer.current);
-      const r = await submitChallengeWork({ ...id, files: filesRef.current });
+      const r = await submitChallengeWork({ ...id, files: ownFiles() });
       if (r.ok) void exit("SUBMITTED");
       else {
         handleFail(r);
@@ -374,7 +385,7 @@ export function Arena({
                 language={initial.language}
                 active={active}
                 locked={false}
-                protectedNames={new Set()}
+                protectedNames={protectedNames}
                 onOpen={setActive}
                 onCreateFile={(path) => {
                   commit([...filesRef.current, { name: path, content: "" }]);
@@ -413,8 +424,27 @@ export function Arena({
             >
               {showTask ? <PanelLeftClose className="size-4" /> : <PanelLeftOpen className="size-4" />}
             </button>
-            <span className="truncate px-2 text-xs text-slate-300">{active || "No file open"}</span>
-            {meta.run !== "none" && (
+            <button
+              onClick={() => setView("code")}
+              className={cn(
+                "flex h-full items-center gap-1.5 border-b-2 px-3 text-xs",
+                view === "code" ? "border-[#73e89c] text-white" : "border-transparent text-slate-400 hover:text-white"
+              )}
+            >
+              <Code2 className="size-3.5" /> <span className="max-w-48 truncate">{active || "No file open"}</span>
+            </button>
+            {initial.sample && (
+              <button
+                onClick={() => setView("design")}
+                className={cn(
+                  "flex h-full items-center gap-1.5 border-b-2 px-3 text-xs",
+                  view === "design" ? "border-[#73e89c] text-white" : "border-transparent text-slate-400 hover:text-white"
+                )}
+              >
+                <Sparkles className="size-3.5 text-amber-300" /> Expected design
+              </button>
+            )}
+            {view === "code" && meta.run !== "none" && (
               <button
                 onClick={() => setShowPreview((v) => !v)}
                 className="ml-auto flex items-center gap-1 rounded px-2 py-1 text-xs text-slate-400 hover:bg-white/10 hover:text-white"
@@ -424,6 +454,16 @@ export function Arena({
               </button>
             )}
           </div>
+          {view === "design" && initial.sample ? (
+            <div className="flex min-h-0 flex-1 flex-col bg-white">
+              <p className="shrink-0 bg-amber-50 px-3 py-1.5 text-xs text-amber-800">
+                This is what your page should look like. Build it in your own files — copying from here isn&apos;t possible.
+              </p>
+              <div className="min-h-0 flex-1">
+                <LivePreview files={withAssets(initial.sample, assets)} mode={meta.run === "console" ? "console" : "web"} />
+              </div>
+            </div>
+          ) : (
           <div className="flex min-h-0 flex-1">
             <div className="min-w-0 flex-1">
               {file ? (
@@ -452,6 +492,7 @@ export function Arena({
               </div>
             )}
           </div>
+          )}
         </main>
       </div>
 

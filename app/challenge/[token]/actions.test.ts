@@ -180,6 +180,25 @@ describe("reportChallengeViolation", () => {
   });
 });
 
+describe("example design and images", () => {
+  const logo = { name: "assets/logo.png", content: "data:image/png;base64,iVBORw0KGgo=" };
+  const sample = [{ name: "index.html", content: "<h1>Expected</h1>" }];
+
+  it("the editor gets the admin's images (read-only) and the expected design", async () => {
+    find.mockResolvedValue(seat({}, { assetFiles: [logo], sampleFiles: sample }) as never);
+    const r = await startChallenge(ID);
+    expect(r.ok && r.workspace.files.map((f) => f.name)).toEqual(["index.html", "assets/logo.png"]);
+    expect(r.ok && r.workspace.assetNames).toEqual(["assets/logo.png"]);
+    expect(r.ok && r.workspace.sample).toEqual(sample);
+  });
+
+  it("the admin's images are never stored with the team's work", async () => {
+    find.mockResolvedValue(seat({}, { assetFiles: [logo] }) as never);
+    await saveChallengeWork({ ...ID, files: [...files, logo] });
+    expect(update.mock.calls[0][0].data).toMatchObject({ files });
+  });
+});
+
 describe("saving and submitting", () => {
   it("a locked seat can't save", async () => {
     find.mockResolvedValue(seat({ lockedAt: new Date() }) as never);

@@ -9,6 +9,9 @@ export const challengeSchema = z.object({
   language: z.enum(CODING_LANGUAGES),
   instructions: z.string().trim().min(10, "Write what the contestants must build").max(20000),
   imageDataUrl: z.string(),
+  // Example code (paste allowed) and images; re-validated in the action.
+  sampleFiles: z.array(z.object({ name: z.string(), content: z.string() })),
+  assetFiles: z.array(z.object({ name: z.string(), content: z.string() })),
   startsLocal: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, "Pick the start time"),
   durationMinutes: z.coerce
     .number()

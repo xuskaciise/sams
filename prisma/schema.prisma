@@ -1962,6 +1962,10 @@ model CodingChallenge {
   courseId         String?        @map("course_id")
   instructions     String         @db.Text
   imageDataUrl     String?        @map("image_data_url") @db.Text
+  // The admin's example code (its output is the "Expected design" contestants
+  // see) and images every team gets read-only under assets/.
+  sampleFiles      Json?          @map("sample_files")
+  assetFiles       Json?          @map("asset_files")
   language         CodingLanguage
   startsAt         DateTime       @map("starts_at")
   endsAt           DateTime       @map("ends_at")

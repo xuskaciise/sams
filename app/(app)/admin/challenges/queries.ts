@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/db";
-import type { CodingLanguageValue } from "@/lib/coding";
+import { readFiles, type CodingLanguageValue } from "@/lib/coding";
 
 export interface ChallengeListRow {
   id: string;
@@ -81,6 +81,8 @@ export async function getChallengeDetail(id: string) {
     language: c.language,
     instructions: c.instructions,
     imageDataUrl: c.imageDataUrl,
+    sampleFiles: readFiles(c.sampleFiles),
+    assetFiles: readFiles(c.assetFiles),
     startsAt: c.startsAt.toISOString(),
     endsAt: c.endsAt.toISOString(),
     token: c.token,

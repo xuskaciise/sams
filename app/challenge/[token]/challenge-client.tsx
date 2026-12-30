@@ -298,7 +298,7 @@ function Countdown({ startsIn, endsIn }: { startsIn: number; endsIn: number }) {
         <span className="flex items-center gap-2 text-sm text-slate-600">
           <Clock className="size-4" /> Starts in
         </span>
-        <span className="font-mono text-xl font-bold tabular-nums text-[#294898]">{formatDuration(startsIn)}</span>
+        <span className="font-mono text-xl font-bold tabular-nums text-[#294898]" suppressHydrationWarning>{formatDuration(startsIn)}</span>
       </div>
     );
   if (endsIn > 0)
@@ -307,7 +307,7 @@ function Countdown({ startsIn, endsIn }: { startsIn: number; endsIn: number }) {
         <span className="flex items-center gap-2 text-sm font-medium text-emerald-800">
           <span className="size-2 animate-pulse rounded-full bg-emerald-500" /> Live now — time left
         </span>
-        <span className="font-mono text-xl font-bold tabular-nums text-emerald-800">{formatDuration(endsIn)}</span>
+        <span className="font-mono text-xl font-bold tabular-nums text-emerald-800" suppressHydrationWarning>{formatDuration(endsIn)}</span>
       </div>
     );
   return <div className="rounded-xl bg-slate-100 px-4 py-3 text-sm text-slate-600">This challenge has finished.</div>;

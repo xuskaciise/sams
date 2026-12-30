@@ -10845,4 +10845,20 @@ Follow-up — Coding Challenges: one TEAM LEADER per class, one computer per
   "Team leader" and the members. Tests: leader cases in both challenge action
   test files. Verified in a browser.
 
+Follow-up — Coding Challenges: example code ("Expected design") and images
+  (branch `feature/challenge-sample-assets`, migration
+  `20261231010000_challenge_sample_assets`: `CodingChallenge.sampleFiles` /
+  `assetFiles`). The challenge form gets the same two tools as coding
+  assignments: "Images for the contestants" (`assets/`, web languages only,
+  `sanitizeAssets`, `INVALID_ASSETS`) and "Expected design — example code"
+  (the shared `SampleOutputEditor`, paste allowed, `sanitizeFiles`, not for
+  languages that can't run, `INVALID_SAMPLE`). Both reach the team only when
+  the challenge is live (they ride on `startChallenge`'s workspace). In the
+  editor the images appear read-only under `assets/` (lock icon, never
+  stored with the team's work — stripped on save/submit/lock and added back
+  on open; the judge's view adds them back too), and an "Expected design" tab
+  next to the file tab shows the example's live result full width. The
+  countdowns are marked `suppressHydrationWarning` (server and browser clocks
+  differ by a second). Tests in both challenge action test files.
+
 Update this section whenever a phase is completed.

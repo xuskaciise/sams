@@ -10874,4 +10874,14 @@ Ops — admin access recovery through the deploy (branch
   characters. To use: set the secret, re-run the Deploy workflow (or push),
   log in, choose a new password, then delete the secret.
 
+Follow-up — Coding Challenges: picking classes (branch
+  `feature/challenge-subject-classes`): the "Add classes" dialog is a ticked
+  list (several at once, same number of seats each) with each class's
+  semester shown ("Semester 7") and a search that matches the class name or
+  "semester N". Classes that study the challenge's subject — a course
+  assignment for that course in the active semester (else any semester),
+  `getClassOptions(courseId)` — are listed first under "Study <subject>";
+  the rest under "Other classes". Team cards show "CMS23-A-FT (Semester 7)"
+  (`formatClassLabel`). No schema change.
+
 Update this section whenever a phase is completed.

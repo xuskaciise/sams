@@ -1,3 +1,4 @@
+import { formatClassLabel } from "@/lib/class-label";
 import { prisma } from "@/lib/db";
 import { readFiles, type CodingLanguageValue } from "@/lib/coding";
 
@@ -52,7 +53,7 @@ export async function getChallengeDetail(id: string) {
       teams: {
         orderBy: { createdAt: "asc" },
         include: {
-          class: { select: { id: true, name: true } },
+          class: { select: { id: true, name: true, currentSemesterNumber: true } },
           contestants: {
             include: { student: { select: { id: true, studentNo: true, fullName: true } } },
             orderBy: { createdAt: "asc" },
@@ -91,7 +92,7 @@ export async function getChallengeDetail(id: string) {
     teams: c.teams.map((t) => ({
       id: t.id,
       classId: t.classId,
-      className: t.class.name,
+      className: formatClassLabel(t.class),
       maxContestants: t.maxContestants,
       contestants: t.contestants.map((x) => ({
         id: x.id,
@@ -107,10 +108,35 @@ export async function getChallengeDetail(id: string) {
 }
 export type ChallengeDetail = NonNullable<Awaited<ReturnType<typeof getChallengeDetail>>>;
 
-export async function getClassOptions() {
-  return prisma.class.findMany({
-    where: { deletedAt: null },
-    select: { id: true, name: true, _count: { select: { students: { where: { isActive: true } } } } },
-    orderBy: { name: "asc" },
-  });
+// Every class, and which of them study the challenge's subject: a class with
+// a course assignment for it in the active semester (else in any semester).
+export async function getClassOptions(courseId: string | null) {
+  const [classes, taking] = await Promise.all([
+    prisma.class.findMany({
+      where: { deletedAt: null },
+      select: {
+        id: true,
+        name: true,
+        currentSemesterNumber: true,
+        _count: { select: { students: { where: { isActive: true } } } },
+      },
+      orderBy: { name: "asc" },
+    }),
+    courseId
+      ? prisma.lecturerCourseAssignment.findMany({
+          where: { courseId },
+          select: { classId: true, semester: { select: { isActive: true } } },
+        })
+      : Promise.resolve([]),
+  ]);
+  const active = new Set(taking.filter((t) => t.semester.isActive).map((t) => t.classId));
+  const subject = active.size > 0 ? active : new Set(taking.map((t) => t.classId));
+  return classes.map((c) => ({
+    id: c.id,
+    name: c.name,
+    semester: c.currentSemesterNumber,
+    students: c._count.students,
+    takesSubject: subject.has(c.id),
+  }));
 }
+export type ChallengeClassOption = Awaited<ReturnType<typeof getClassOptions>>[number];

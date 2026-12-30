@@ -7,17 +7,14 @@ export default async function ChallengeDetailPage({ params }: { params: Promise<
   const ctx = await getSessionContext();
   if (!ctx || !ctx.permissions.has("challenge.manage")) redirect("/");
   const { challengeId } = await params;
-  const [challenge, courses, classes] = await Promise.all([
-    getChallengeDetail(challengeId),
-    getCourseOptions(),
-    getClassOptions(),
-  ]);
+  const [challenge, courses] = await Promise.all([getChallengeDetail(challengeId), getCourseOptions()]);
   if (!challenge) notFound();
+  const classes = await getClassOptions(challenge.courseId);
   return (
     <ChallengeDetailClient
       challenge={challenge}
       courses={courses}
-      classes={classes.map((c) => ({ id: c.id, name: c.name, students: c._count.students }))}
+      classes={classes}
     />
   );
 }

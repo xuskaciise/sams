@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SearchableSelect } from "@/components/ui/searchable-select";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { getActionErrorMessage } from "@/lib/action-error";
 import { cn } from "@/lib/utils";
@@ -19,7 +20,7 @@ import {
   setChallengeTeamLeader,
   updateChallengeTeam,
 } from "../actions";
-import type { ChallengeDetail } from "../queries";
+import type { ChallengeClassOption, ChallengeDetail } from "../queries";
 
 type Team = ChallengeDetail["teams"][number];
 
@@ -28,32 +29,46 @@ export function ClassesTab({
   classes,
 }: {
   challenge: ChallengeDetail;
-  classes: { id: string; name: string; students: number }[];
+  classes: ChallengeClassOption[];
 }) {
   const router = useRouter();
   const [adding, setAdding] = useState(false);
-  const [classId, setClassId] = useState("");
+  // Classes ticked in the dialog — several can be added at once.
+  const [picked, setPicked] = useState<string[]>([]);
+  const [search, setSearch] = useState("");
   const [max, setMax] = useState("3");
   const [busy, setBusy] = useState(false);
 
   const taken = new Set(challenge.teams.map((t) => t.classId));
-  const classItems = classes
-    .filter((c) => !taken.has(c.id))
-    .map((c) => ({ value: c.id, label: `${c.name} (${c.students} students)`, keywords: [c.name] }));
+  const free = classes.filter((c) => !taken.has(c.id));
+  const q = search.trim().toLowerCase();
+  const match = (c: ChallengeClassOption) => !q || c.name.toLowerCase().includes(q) || `semester ${c.semester}`.includes(q);
+  // Classes that study the challenge's subject come first; ordered by
+  // semester, then name (CMS3-A, CMS3-B, CMS3-C together).
+  const bySemester = (a: ChallengeClassOption, b: ChallengeClassOption) =>
+    (a.semester ?? 99) - (b.semester ?? 99) || a.name.localeCompare(b.name);
+  const subjectClasses = free.filter((c) => c.takesSubject && match(c)).sort(bySemester);
+  const otherClasses = free.filter((c) => !c.takesSubject && match(c)).sort(bySemester);
+  const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
 
-  async function addClass() {
-    if (!classId) return toast.error("Pick a class.");
+  async function addClasses() {
+    if (picked.length === 0) return toast.error("Tick at least one class.");
     setBusy(true);
+    let added = 0;
     try {
-      await addChallengeTeam({ challengeId: challenge.id, classId, maxContestants: Number(max) });
-      toast.success("Class added — now pick its contestants.");
+      for (const classId of picked) {
+        await addChallengeTeam({ challengeId: challenge.id, classId, maxContestants: Number(max) });
+        added += 1;
+      }
+      toast.success(`${added} ${added === 1 ? "class" : "classes"} added — now pick the contestants.`);
       setAdding(false);
-      setClassId("");
-      router.refresh();
+      setPicked([]);
+      setSearch("");
     } catch (e) {
       toast.error(getActionErrorMessage(e, "Could not add the class."));
     } finally {
       setBusy(false);
+      router.refresh();
     }
   }
 
@@ -89,15 +104,31 @@ export function ClassesTab({
       )}
 
       <Dialog open={adding} onOpenChange={setAdding}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>Add a class</DialogTitle>
-            <DialogDescription>The class competes with the other classes in this challenge.</DialogDescription>
+            <DialogTitle>Add classes</DialogTitle>
+            <DialogDescription>Tick the classes that compete — for example CMS3-A, CMS3-B and CMS3-C.</DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-4">
-            <div className="flex flex-col gap-1.5">
-              <Label>Class</Label>
-              <SearchableSelect value={classId} onValueChange={setClassId} items={classItems} placeholder="Search a class…" />
+            <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search a class or semester (e.g. CMS23, semester 3)…" />
+            <div className="max-h-80 overflow-y-auto rounded-lg border border-border">
+              {challenge.subject && (
+                <ClassGroup
+                  title={`Study ${challenge.subject}`}
+                  empty={q ? "No match." : "No class has this subject in its course assignments."}
+                  items={subjectClasses}
+                  picked={picked}
+                  onToggle={toggle}
+                  highlight
+                />
+              )}
+              <ClassGroup
+                title={challenge.subject ? "Other classes" : "Classes"}
+                empty={q ? "No match." : "No other classes."}
+                items={otherClasses}
+                picked={picked}
+                onToggle={toggle}
+              />
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="team-max">How many students does it send?</Label>
@@ -108,13 +139,63 @@ export function ClassesTab({
               <Button variant="outline" onClick={() => setAdding(false)}>
                 Cancel
               </Button>
-              <Button onClick={addClass} disabled={busy}>
-                {busy && <Loader2 className="animate-spin" />} Add class
+              <Button onClick={addClasses} disabled={busy || picked.length === 0}>
+                {busy && <Loader2 className="animate-spin" />}{" "}
+                {picked.length > 1 ? `Add ${picked.length} classes` : "Add class"}
               </Button>
             </div>
           </div>
         </DialogContent>
       </Dialog>
+    </div>
+  );
+}
+
+function ClassGroup({
+  title,
+  empty,
+  items,
+  picked,
+  onToggle,
+  highlight,
+}: {
+  title: string;
+  empty: string;
+  items: ChallengeClassOption[];
+  picked: string[];
+  onToggle: (id: string) => void;
+  highlight?: boolean;
+}) {
+  return (
+    <div>
+      <p
+        className={cn(
+          "sticky top-0 z-10 border-b border-border px-3 py-1.5 text-xs font-semibold",
+          highlight ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"
+        )}
+      >
+        {title}
+      </p>
+      {items.length === 0 ? (
+        <p className="px-3 py-3 text-xs text-muted-foreground">{empty}</p>
+      ) : (
+        <ul className="divide-y divide-border">
+          {items.map((c) => (
+            <li key={c.id}>
+              <label className="flex cursor-pointer items-center gap-3 px-3 py-2 hover:bg-muted/50">
+                <Checkbox checked={picked.includes(c.id)} onCheckedChange={() => onToggle(c.id)} />
+                <span className="min-w-0 flex-1 truncate text-sm font-medium">{c.name}</span>
+                {c.semester !== null && (
+                  <span className="rounded-md bg-primary/10 px-1.5 py-0.5 text-xs font-semibold text-primary">
+                    Semester {c.semester}
+                  </span>
+                )}
+                <span className="w-20 text-right text-xs text-muted-foreground">{c.students} students</span>
+              </label>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

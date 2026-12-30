@@ -40,7 +40,7 @@ import {
 } from "../actions";
 import { ChallengeForm } from "../challenge-form";
 import { PhaseBadge } from "../challenges-client";
-import type { ChallengeDetail } from "../queries";
+import type { ChallengeClassOption, ChallengeDetail } from "../queries";
 import { ClassesTab } from "./classes-tab";
 import { WorkDialog } from "./work-dialog";
 
@@ -66,7 +66,7 @@ export function ChallengeDetailClient({
 }: {
   challenge: ChallengeDetail;
   courses: { id: string; name: string; code: string }[];
-  classes: { id: string; name: string; students: number }[];
+  classes: ChallengeClassOption[];
 }) {
   const router = useRouter();
   const [now, setNow] = useState(() => Date.now());

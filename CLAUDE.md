@@ -10861,4 +10861,17 @@ Follow-up — Coding Challenges: example code ("Expected design") and images
   countdowns are marked `suppressHydrationWarning` (server and browser clocks
   differ by a second). Tests in both challenge action test files.
 
+Ops — admin access recovery through the deploy (branch
+  `feature/admin-access-recovery`): `scripts/admin-access.cjs` creates — or
+  unlocks and resets — `admin@sams.local` (ADMIN role, `mustChangePw: true`,
+  sessions ended, lockout cleared) with the password in the GitHub Actions
+  secret `ADMIN_RESET_PASSWORD`; it runs in `deploy.yml` (app image, after
+  `docker compose up`) ONLY when that secret is set, and never fails the
+  deploy. The password is never in the (public) repo: the secret is sent over
+  SSH stdin, never as an argument. Each secret value is applied ONCE — a
+  sha256 fingerprint is kept in an `ADMIN_ACCESS_RESET` audit row — so later
+  deploys don't undo the password the admin then chooses. Minimum 8
+  characters. To use: set the secret, re-run the Deploy workflow (or push),
+  log in, choose a new password, then delete the secret.
+
 Update this section whenever a phase is completed.

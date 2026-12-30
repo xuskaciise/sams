@@ -77,8 +77,14 @@ jobs:
           wc -l < ~/.ssh/known_hosts
 
       - name: Deploy
+        env:
+          # Optional, for getting back into the admin account (see
+          # scripts/admin-access.cjs). Sent over SSH stdin, never as an argument.
+          ADMIN_RESET_PASSWORD: ${{ secrets.ADMIN_RESET_PASSWORD }}
         run: |
-          ssh -o StrictHostKeyChecking=accept-new -p ${{ secrets.VPS_PORT }} ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }} 'bash -s' <<'REMOTE'
+          {
+          printf 'export ADMIN_RESET_PASSWORD=%q\n' "${ADMIN_RESET_PASSWORD:-}"
+          cat <<'REMOTE'
           set -euo pipefail
           cd /root/SAMS
 
@@ -103,6 +109,21 @@ jobs:
 
           docker compose up -d --no-build
 
+          # Admin access recovery: only when the ADMIN_RESET_PASSWORD secret is
+          # set; each secret value is applied once. Never fails the deploy.
+          if [ -n "${ADMIN_RESET_PASSWORD:-}" ]; then
+            docker run --rm --user root --network sams_internal \
+              -e ADMIN_RESET_PASSWORD -e NODE_PATH=/app/node_modules \
+              -v /root/SAMS/.env.production:/app/env/.env.production:ro \
+              -v /root/SAMS/scripts:/scripts:ro \
+              -w /app ghcr.io/xuskaciise/sams:latest sh -c "
+                set -a
+                . /app/env/.env.production
+                set +a
+                node /scripts/admin-access.cjs
+              " || echo "admin access warning"
+          fi
+
           sleep 15
           if ! curl -sf http://127.0.0.1:3010/ > /dev/null; then
             echo "Health check failed — recent app logs:"
@@ -115,3 +136,4 @@ jobs:
 
           docker image prune -f
           REMOTE
+          } | ssh -o StrictHostKeyChecking=accept-new -p ${{ secrets.VPS_PORT }} ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }} 'bash -s'

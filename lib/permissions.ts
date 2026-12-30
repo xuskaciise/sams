@@ -15,6 +15,7 @@ export const PERMISSION_CATEGORIES = [
   "Timetable",
   "Integrations",
   "Events",
+  "Coding Challenges",
   "Finance",
 ] as const;
 
@@ -376,6 +377,12 @@ export const PERMISSIONS = [
     description: "Work on the content calendar of events you belong to",
     category: "Events",
   },
+  // Coding challenges between classes (a competition, never Results) — ADMIN.
+  {
+    key: "challenge.manage",
+    description: "Create coding challenges between classes, pick contestants, watch them live and score their work",
+    category: "Coding Challenges",
+  },
 ] as const satisfies readonly PermissionDef[];
 
 export type PermissionKey = (typeof PERMISSIONS)[number]["key"];
@@ -427,6 +434,7 @@ export const DEFAULT_ROLE_GRANTS: Record<SystemRoleName, PermissionKey[]> = {
     "workload.import",
     "timetable.generate",
     "event.manage",
+    "challenge.manage",
   ],
   DEAN: [
     "ownership.transfer",

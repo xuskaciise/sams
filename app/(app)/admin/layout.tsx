@@ -31,6 +31,7 @@ const ADMIN_SECTION_PERMISSIONS: PermissionKey[] = [
   "exam.periods.manage",
   "exam.records.manage",
   "event.manage",
+  "challenge.manage",
 ];
 
 export default async function AdminLayout({

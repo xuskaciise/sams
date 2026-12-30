@@ -1,0 +1,186 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+
+vi.mock("@/lib/auth", () => ({ requirePermission: vi.fn() }));
+vi.mock("@/lib/audit", () => ({ audit: vi.fn() }));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("@/lib/db", () => ({
+  prisma: {
+    codingChallenge: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn() },
+    codingChallengeTeam: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn(), delete: vi.fn() },
+    codingChallengeContestant: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn(), delete: vi.fn(), count: vi.fn() },
+    course: { findFirst: vi.fn() },
+    class: { findFirst: vi.fn() },
+    student: { findFirst: vi.fn() },
+  },
+}));
+
+import { requirePermission } from "@/lib/auth";
+import { audit } from "@/lib/audit";
+import { prisma } from "@/lib/db";
+import {
+  addChallengeContestant,
+  addChallengeTeam,
+  createChallenge,
+  removeChallengeContestant,
+  scoreChallengeContestant,
+  unlockChallengeContestant,
+  updateChallenge,
+} from "./actions";
+
+const ADMIN = { id: "admin-1" };
+const tomorrow = new Date(Date.now() + 24 * 3600_000);
+const local = (d: Date) => d.toISOString().slice(0, 16);
+const input = {
+  title: "Shop page challenge",
+  courseId: null,
+  language: "HTML_CSS" as const,
+  instructions: "Build a product page with three cards.",
+  imageDataUrl: "",
+  startsLocal: local(tomorrow),
+  durationMinutes: 60,
+  maxScore: 100,
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.mocked(requirePermission).mockResolvedValue(ADMIN as never);
+});
+
+describe("permission", () => {
+  it("every action checks challenge.manage first", async () => {
+    vi.mocked(requirePermission).mockRejectedValue(new Error("FORBIDDEN"));
+    await expect(createChallenge(input)).rejects.toThrow("FORBIDDEN");
+    await expect(addChallengeContestant("t1", "s1")).rejects.toThrow("FORBIDDEN");
+    await expect(scoreChallengeContestant({ contestantId: "c1", score: 5, note: "" })).rejects.toThrow("FORBIDDEN");
+    expect(requirePermission).toHaveBeenCalledWith("challenge.manage");
+    expect(prisma.codingChallenge.create).not.toHaveBeenCalled();
+  });
+});
+
+describe("createChallenge", () => {
+  it("creates it with an end = start + minutes and a link token, and audits", async () => {
+    vi.mocked(prisma.codingChallenge.create).mockResolvedValue({ id: "ch-1", title: input.title, language: "HTML_CSS", courseId: null } as never);
+    await createChallenge(input);
+    const data = vi.mocked(prisma.codingChallenge.create).mock.calls[0][0].data;
+    expect((data.endsAt as Date).getTime() - (data.startsAt as Date).getTime()).toBe(60 * 60_000);
+    expect(String(data.token).length).toBeGreaterThanOrEqual(8);
+    expect(audit).toHaveBeenCalledWith(expect.objectContaining({ action: "CODING_CHALLENGE_CREATED" }));
+  });
+
+  it("refuses a challenge that would already be over", async () => {
+    await expect(
+      createChallenge({ ...input, startsLocal: "2020-01-01T09:00", durationMinutes: 30 })
+    ).rejects.toThrow("ENDS_IN_PAST");
+  });
+});
+
+describe("updateChallenge", () => {
+  it("can't change the language once someone started", async () => {
+    vi.mocked(prisma.codingChallenge.findFirst).mockResolvedValue({
+      id: "ch-1",
+      language: "JAVASCRIPT",
+      startsAt: new Date(),
+      endsAt: tomorrow,
+    } as never);
+    vi.mocked(prisma.codingChallengeContestant.count).mockResolvedValue(2);
+    await expect(updateChallenge("ch-1", input)).rejects.toThrow("LANGUAGE_LOCKED");
+    expect(prisma.codingChallenge.update).not.toHaveBeenCalled();
+  });
+});
+
+describe("classes and contestants", () => {
+  it("a class can only join once", async () => {
+    vi.mocked(prisma.codingChallenge.findFirst).mockResolvedValue({ id: "ch-1" } as never);
+    vi.mocked(prisma.class.findFirst).mockResolvedValue({ id: "cl-a", name: "CMS24-A" } as never);
+    vi.mocked(prisma.codingChallengeTeam.findFirst).mockResolvedValue({ id: "t1" } as never);
+    await expect(addChallengeTeam({ challengeId: "ch-1", classId: "cl-a", maxContestants: 3 })).rejects.toThrow(
+      "CLASS_ALREADY_IN"
+    );
+  });
+
+  const team = (count: number) => ({
+    id: "t1",
+    challengeId: "ch-1",
+    classId: "cl-a",
+    maxContestants: 3,
+    _count: { contestants: count },
+  });
+
+  it("refuses a full class", async () => {
+    vi.mocked(prisma.codingChallengeTeam.findFirst).mockResolvedValue(team(3) as never);
+    await expect(addChallengeContestant("t1", "s1")).rejects.toThrow("TEAM_FULL");
+  });
+
+  it("only takes active students of that class", async () => {
+    vi.mocked(prisma.codingChallengeTeam.findFirst).mockResolvedValue(team(1) as never);
+    vi.mocked(prisma.student.findFirst).mockResolvedValue(null);
+    await expect(addChallengeContestant("t1", "s-other")).rejects.toThrow("STUDENT_NOT_IN_CLASS");
+    expect(vi.mocked(prisma.student.findFirst).mock.calls[0][0]?.where).toMatchObject({
+      id: "s-other",
+      classId: "cl-a",
+      isActive: true,
+    });
+  });
+
+  it("a student can only be in a challenge once", async () => {
+    vi.mocked(prisma.codingChallengeTeam.findFirst).mockResolvedValue(team(1) as never);
+    vi.mocked(prisma.student.findFirst).mockResolvedValue({ id: "s1", studentNo: "CMS2401", fullName: "Asha" } as never);
+    vi.mocked(prisma.codingChallengeContestant.findFirst).mockResolvedValue({ id: "x" } as never);
+    await expect(addChallengeContestant("t1", "s1")).rejects.toThrow("ALREADY_CONTESTANT");
+  });
+
+  it("a contestant who started can't be removed", async () => {
+    vi.mocked(prisma.codingChallengeContestant.findFirst).mockResolvedValue({
+      id: "c1",
+      challengeId: "ch-1",
+      startedAt: new Date(),
+      student: { studentNo: "CMS2401" },
+      challenge: {},
+    } as never);
+    await expect(removeChallengeContestant("c1")).rejects.toThrow("CONTESTANT_STARTED");
+    expect(prisma.codingChallengeContestant.delete).not.toHaveBeenCalled();
+  });
+});
+
+describe("unlock and score", () => {
+  const contestant = {
+    id: "c1",
+    challengeId: "ch-1",
+    status: "IN_PROGRESS",
+    startedAt: new Date(),
+    violations: 2,
+    lastViolation: "Left full screen",
+    lockedAt: new Date(),
+    score: null,
+    student: { studentNo: "CMS2401", fullName: "Asha" },
+    challenge: { maxScore: 100 },
+  };
+
+  it("unlock clears the lock, the warnings and the computer, and is audited", async () => {
+    vi.mocked(prisma.codingChallengeContestant.findFirst).mockResolvedValue(contestant as never);
+    await unlockChallengeContestant("c1");
+    expect(vi.mocked(prisma.codingChallengeContestant.update).mock.calls[0][0].data).toEqual({
+      lockedAt: null,
+      violations: 0,
+      lastViolationAt: null,
+      sessionHash: null,
+    });
+    expect(audit).toHaveBeenCalledWith(expect.objectContaining({ action: "CODING_CHALLENGE_CONTESTANT_UNLOCKED" }));
+  });
+
+  it("a score can't be above the challenge's highest score", async () => {
+    vi.mocked(prisma.codingChallengeContestant.findFirst).mockResolvedValue(contestant as never);
+    await expect(scoreChallengeContestant({ contestantId: "c1", score: 120, note: "" })).rejects.toThrow("SCORE_ABOVE_MAX");
+  });
+
+  it("saves the score with who and when", async () => {
+    vi.mocked(prisma.codingChallengeContestant.findFirst).mockResolvedValue(contestant as never);
+    await scoreChallengeContestant({ contestantId: "c1", score: 87.5, note: "Good layout" });
+    expect(vi.mocked(prisma.codingChallengeContestant.update).mock.calls[0][0].data).toMatchObject({
+      score: 87.5,
+      judgeNote: "Good layout",
+      scoredById: "admin-1",
+    });
+    expect(audit).toHaveBeenCalledWith(expect.objectContaining({ action: "CODING_CHALLENGE_SCORED" }));
+  });
+});

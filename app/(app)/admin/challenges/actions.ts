@@ -1,0 +1,387 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { prisma } from "@/lib/db";
+import { requirePermission } from "@/lib/auth";
+import { audit } from "@/lib/audit";
+import { isValidLogoDataUrl, zonedLocalToUtc } from "@/lib/events";
+import { CAMPUS_TIME_ZONE } from "@/lib/timetable-now";
+import { newCodingToken } from "@/lib/coding-server";
+import { readFiles, type CodingFile, type CodingLanguageValue } from "@/lib/coding";
+import { challengePhase } from "@/lib/challenge";
+import { challengeSchema, scoreSchema, teamSchema, type ChallengeInput } from "./schema";
+
+// Coding challenges are a competition between classes, not an assessment:
+// scores never reach Results, so this is an ADMIN tool on its own key
+// (challenge.manage). Every action checks it first.
+const KEY = "challenge.manage" as const;
+
+function paths(id?: string) {
+  revalidatePath("/admin/challenges");
+  if (id) revalidatePath(`/admin/challenges/${id}`);
+}
+
+async function ownChallenge(id: string) {
+  const c = await prisma.codingChallenge.findFirst({ where: { id, deletedAt: null } });
+  if (!c) throw new Error("NOT_FOUND");
+  return c;
+}
+
+function readInput(input: ChallengeInput) {
+  const data = challengeSchema.parse(input);
+  const startsAt = zonedLocalToUtc(data.startsLocal, CAMPUS_TIME_ZONE);
+  if (!startsAt) throw new Error("INVALID_INPUT");
+  if (data.imageDataUrl && !isValidLogoDataUrl(data.imageDataUrl)) throw new Error("INVALID_IMAGE");
+  const endsAt = new Date(startsAt.getTime() + data.durationMinutes * 60_000);
+  return { data, startsAt, endsAt };
+}
+
+async function assertCourse(courseId: string | null) {
+  if (!courseId) return;
+  const c = await prisma.course.findFirst({ where: { id: courseId, deletedAt: null }, select: { id: true } });
+  if (!c) throw new Error("COURSE_NOT_FOUND");
+}
+
+export async function createChallenge(input: ChallengeInput): Promise<{ id: string }> {
+  const user = await requirePermission(KEY);
+  const { data, startsAt, endsAt } = readInput(input);
+  if (endsAt.getTime() <= Date.now()) throw new Error("ENDS_IN_PAST");
+  await assertCourse(data.courseId);
+  const c = await prisma.codingChallenge.create({
+    data: {
+      title: data.title,
+      courseId: data.courseId,
+      language: data.language,
+      instructions: data.instructions,
+      imageDataUrl: data.imageDataUrl || null,
+      startsAt,
+      endsAt,
+      maxScore: data.maxScore,
+      token: newCodingToken(),
+      createdById: user.id,
+    },
+  });
+  await audit({
+    userId: user.id,
+    action: "CODING_CHALLENGE_CREATED",
+    entity: "CodingChallenge",
+    entityId: c.id,
+    newValue: { title: c.title, language: c.language, startsAt, endsAt, courseId: c.courseId },
+  });
+  paths(c.id);
+  return { id: c.id };
+}
+
+export async function updateChallenge(id: string, input: ChallengeInput) {
+  const user = await requirePermission(KEY);
+  const old = await ownChallenge(id);
+  const { data, startsAt, endsAt } = readInput(input);
+  await assertCourse(data.courseId);
+  const started = await prisma.codingChallengeContestant.count({ where: { challengeId: id, startedAt: { not: null } } });
+  if (started > 0) {
+    // Once someone is coding, only the end time, wording and scoring may change.
+    if (data.language !== old.language) throw new Error("LANGUAGE_LOCKED");
+    if (startsAt.getTime() !== old.startsAt.getTime()) throw new Error("START_LOCKED");
+  }
+  if (endsAt.getTime() < old.endsAt.getTime() && endsAt.getTime() <= Date.now()) throw new Error("ENDS_IN_PAST");
+  const updated = await prisma.codingChallenge.update({
+    where: { id },
+    data: {
+      title: data.title,
+      courseId: data.courseId,
+      language: data.language,
+      instructions: data.instructions,
+      imageDataUrl: data.imageDataUrl || null,
+      startsAt,
+      endsAt,
+      maxScore: data.maxScore,
+    },
+  });
+  await audit({
+    userId: user.id,
+    action: "CODING_CHALLENGE_UPDATED",
+    entity: "CodingChallenge",
+    entityId: id,
+    oldValue: { title: old.title, language: old.language, startsAt: old.startsAt, endsAt: old.endsAt, maxScore: old.maxScore },
+    newValue: {
+      title: updated.title,
+      language: updated.language,
+      startsAt: updated.startsAt,
+      endsAt: updated.endsAt,
+      maxScore: updated.maxScore,
+    },
+  });
+  paths(id);
+}
+
+export async function deleteChallenge(id: string) {
+  const user = await requirePermission(KEY);
+  const c = await ownChallenge(id);
+  await prisma.codingChallenge.update({ where: { id }, data: { deletedAt: new Date() } });
+  await audit({ userId: user.id, action: "CODING_CHALLENGE_DELETED", entity: "CodingChallenge", entityId: id, oldValue: { title: c.title } });
+  paths(id);
+}
+
+export async function setChallengeResultsPublished(id: string, published: boolean) {
+  const user = await requirePermission(KEY);
+  await ownChallenge(id);
+  await prisma.codingChallenge.update({ where: { id }, data: { resultsPublished: published } });
+  await audit({
+    userId: user.id,
+    action: published ? "CODING_CHALLENGE_RESULTS_PUBLISHED" : "CODING_CHALLENGE_RESULTS_HIDDEN",
+    entity: "CodingChallenge",
+    entityId: id,
+  });
+  paths(id);
+}
+
+// ── Classes taking part ───────────────────────────────────────────────
+
+export async function addChallengeTeam(input: { challengeId: string; classId: string; maxContestants: number }) {
+  const user = await requirePermission(KEY);
+  const data = teamSchema.parse(input);
+  await ownChallenge(data.challengeId);
+  const cls = await prisma.class.findFirst({ where: { id: data.classId, deletedAt: null }, select: { id: true, name: true } });
+  if (!cls) throw new Error("CLASS_NOT_FOUND");
+  const exists = await prisma.codingChallengeTeam.findFirst({
+    where: { challengeId: data.challengeId, classId: data.classId },
+    select: { id: true },
+  });
+  if (exists) throw new Error("CLASS_ALREADY_IN");
+  const team = await prisma.codingChallengeTeam.create({ data });
+  await audit({
+    userId: user.id,
+    action: "CODING_CHALLENGE_CLASS_ADDED",
+    entity: "CodingChallenge",
+    entityId: data.challengeId,
+    newValue: { classId: cls.id, className: cls.name, maxContestants: data.maxContestants },
+  });
+  paths(data.challengeId);
+  return { id: team.id };
+}
+
+async function ownTeam(teamId: string) {
+  const team = await prisma.codingChallengeTeam.findFirst({
+    where: { id: teamId, challenge: { deletedAt: null } },
+    include: { _count: { select: { contestants: true } } },
+  });
+  if (!team) throw new Error("NOT_FOUND");
+  return team;
+}
+
+export async function updateChallengeTeam(teamId: string, maxContestants: number) {
+  const user = await requirePermission(KEY);
+  const team = await ownTeam(teamId);
+  const max = teamSchema.shape.maxContestants.parse(maxContestants);
+  if (max < team._count.contestants) throw new Error("BELOW_CONTESTANTS");
+  await prisma.codingChallengeTeam.update({ where: { id: teamId }, data: { maxContestants: max } });
+  await audit({
+    userId: user.id,
+    action: "CODING_CHALLENGE_CLASS_UPDATED",
+    entity: "CodingChallenge",
+    entityId: team.challengeId,
+    oldValue: { maxContestants: team.maxContestants },
+    newValue: { maxContestants: max },
+  });
+  paths(team.challengeId);
+}
+
+export async function removeChallengeTeam(teamId: string) {
+  const user = await requirePermission(KEY);
+  const team = await ownTeam(teamId);
+  const started = await prisma.codingChallengeContestant.count({ where: { teamId, startedAt: { not: null } } });
+  if (started > 0) throw new Error("CONTESTANT_STARTED");
+  await prisma.codingChallengeTeam.delete({ where: { id: teamId } });
+  await audit({
+    userId: user.id,
+    action: "CODING_CHALLENGE_CLASS_REMOVED",
+    entity: "CodingChallenge",
+    entityId: team.challengeId,
+    oldValue: { classId: team.classId },
+  });
+  paths(team.challengeId);
+}
+
+// ── Contestants ───────────────────────────────────────────────────────
+
+export async function addChallengeContestant(teamId: string, studentId: string) {
+  const user = await requirePermission(KEY);
+  const team = await ownTeam(teamId);
+  if (team._count.contestants >= team.maxContestants) throw new Error("TEAM_FULL");
+  // The student must currently be in this class and active.
+  const student = await prisma.student.findFirst({
+    where: { id: studentId, classId: team.classId, isActive: true },
+    select: { id: true, studentNo: true, fullName: true },
+  });
+  if (!student) throw new Error("STUDENT_NOT_IN_CLASS");
+  const taken = await prisma.codingChallengeContestant.findFirst({
+    where: { challengeId: team.challengeId, studentId },
+    select: { id: true },
+  });
+  if (taken) throw new Error("ALREADY_CONTESTANT");
+  const c = await prisma.codingChallengeContestant.create({
+    data: { challengeId: team.challengeId, teamId, studentId },
+  });
+  await audit({
+    userId: user.id,
+    action: "CODING_CHALLENGE_CONTESTANT_ADDED",
+    entity: "CodingChallenge",
+    entityId: team.challengeId,
+    newValue: { studentNo: student.studentNo, fullName: student.fullName, teamId },
+  });
+  paths(team.challengeId);
+  return { id: c.id };
+}
+
+async function ownContestant(id: string) {
+  const c = await prisma.codingChallengeContestant.findFirst({
+    where: { id, challenge: { deletedAt: null } },
+    include: { student: { select: { studentNo: true, fullName: true } }, challenge: true },
+  });
+  if (!c) throw new Error("NOT_FOUND");
+  return c;
+}
+
+export async function removeChallengeContestant(id: string) {
+  const user = await requirePermission(KEY);
+  const c = await ownContestant(id);
+  if (c.startedAt) throw new Error("CONTESTANT_STARTED");
+  await prisma.codingChallengeContestant.delete({ where: { id } });
+  await audit({
+    userId: user.id,
+    action: "CODING_CHALLENGE_CONTESTANT_REMOVED",
+    entity: "CodingChallenge",
+    entityId: c.challengeId,
+    oldValue: { studentNo: c.student.studentNo },
+  });
+  paths(c.challengeId);
+}
+
+// Unlock a locked editor (the admin decided it was a mistake): the warning
+// count starts again from zero and the seat may open on any computer.
+export async function unlockChallengeContestant(id: string) {
+  const user = await requirePermission(KEY);
+  const c = await ownContestant(id);
+  if (c.status === "SUBMITTED") throw new Error("ALREADY_SUBMITTED");
+  await prisma.codingChallengeContestant.update({
+    where: { id },
+    data: { lockedAt: null, violations: 0, lastViolationAt: null, sessionHash: null },
+  });
+  await audit({
+    userId: user.id,
+    action: "CODING_CHALLENGE_CONTESTANT_UNLOCKED",
+    entity: "CodingChallenge",
+    entityId: c.challengeId,
+    oldValue: { studentNo: c.student.studentNo, violations: c.violations, lastViolation: c.lastViolation, lockedAt: c.lockedAt },
+  });
+  paths(c.challengeId);
+}
+
+// Let the contestant continue on another computer (the first one broke).
+export async function resetChallengeComputer(id: string) {
+  const user = await requirePermission(KEY);
+  const c = await ownContestant(id);
+  await prisma.codingChallengeContestant.update({ where: { id }, data: { sessionHash: null } });
+  await audit({
+    userId: user.id,
+    action: "CODING_CHALLENGE_COMPUTER_RESET",
+    entity: "CodingChallenge",
+    entityId: c.challengeId,
+    oldValue: { studentNo: c.student.studentNo, userAgent: c.userAgent },
+  });
+  paths(c.challengeId);
+}
+
+export async function scoreChallengeContestant(input: { contestantId: string; score: number | null; note: string }) {
+  const user = await requirePermission(KEY);
+  const data = scoreSchema.parse(input);
+  const c = await ownContestant(data.contestantId);
+  if (data.score !== null && data.score > c.challenge.maxScore) throw new Error("SCORE_ABOVE_MAX");
+  const score = data.score === null ? null : Math.round(data.score * 100) / 100;
+  await prisma.codingChallengeContestant.update({
+    where: { id: c.id },
+    data: {
+      score,
+      judgeNote: data.note || null,
+      scoredAt: score === null ? null : new Date(),
+      scoredById: score === null ? null : user.id,
+    },
+  });
+  await audit({
+    userId: user.id,
+    action: "CODING_CHALLENGE_SCORED",
+    entity: "CodingChallenge",
+    entityId: c.challengeId,
+    oldValue: { studentNo: c.student.studentNo, score: c.score === null ? null : Number(c.score) },
+    newValue: { studentNo: c.student.studentNo, score },
+  });
+  paths(c.challengeId);
+}
+
+// ── Live data for the admin page (polled) ─────────────────────────────
+
+export interface MonitorRow {
+  id: string;
+  teamId: string;
+  studentNo: string;
+  fullName: string;
+  status: "NOT_STARTED" | "CODING" | "SUBMITTED" | "LOCKED";
+  violations: number;
+  lastViolation: string | null;
+  lastViolationAt: string | null;
+  startedAt: string | null;
+  submittedAt: string | null;
+  lastSeenAt: string | null;
+  lastSavedAt: string | null;
+  userAgent: string | null;
+  hasComputer: boolean;
+  score: number | null;
+  judgeNote: string | null;
+  codeChars: number;
+}
+
+export async function getChallengeMonitor(challengeId: string): Promise<{ rows: MonitorRow[]; now: string }> {
+  await requirePermission(KEY);
+  await ownChallenge(challengeId);
+  const list = await prisma.codingChallengeContestant.findMany({
+    where: { challengeId },
+    include: { student: { select: { studentNo: true, fullName: true } } },
+    orderBy: { student: { fullName: "asc" } },
+  });
+  return {
+    now: new Date().toISOString(),
+    rows: list.map((c) => ({
+      id: c.id,
+      teamId: c.teamId,
+      studentNo: c.student.studentNo,
+      fullName: c.student.fullName,
+      status: c.status === "SUBMITTED" ? "SUBMITTED" : c.lockedAt ? "LOCKED" : c.startedAt ? "CODING" : "NOT_STARTED",
+      violations: c.violations,
+      lastViolation: c.lastViolation,
+      lastViolationAt: c.lastViolationAt?.toISOString() ?? null,
+      startedAt: c.startedAt?.toISOString() ?? null,
+      submittedAt: c.submittedAt?.toISOString() ?? null,
+      lastSeenAt: c.lastSeenAt?.toISOString() ?? null,
+      lastSavedAt: c.lastSavedAt?.toISOString() ?? null,
+      userAgent: c.userAgent,
+      hasComputer: c.sessionHash !== null,
+      score: c.score === null ? null : Number(c.score),
+      judgeNote: c.judgeNote,
+      codeChars: readFiles(c.files).reduce((n, f) => n + (f.name.endsWith("/") ? 0 : f.content.length), 0),
+    })),
+  };
+}
+
+export async function getContestantWork(id: string): Promise<{
+  files: CodingFile[];
+  language: CodingLanguageValue;
+  phase: ReturnType<typeof challengePhase>;
+}> {
+  await requirePermission(KEY);
+  const c = await ownContestant(id);
+  return {
+    files: readFiles(c.files),
+    language: c.challenge.language,
+    phase: challengePhase(c.challenge.startsAt, c.challenge.endsAt),
+  };
+}

@@ -1,0 +1,321 @@
+"use server";
+
+import { headers } from "next/headers";
+import { z } from "zod";
+import { prisma } from "@/lib/db";
+import { audit } from "@/lib/audit";
+import { createAttemptLimiter } from "@/lib/attempt-limiter";
+import { LANGUAGE_META, readFiles, sanitizeFiles, type CodingFile, type CodingLanguageValue } from "@/lib/coding";
+import {
+  SESSION_KEY_PATTERN,
+  VIOLATION_REASONS,
+  applyViolation,
+  canStillSave,
+  challengePhase,
+  type ChallengePhase,
+} from "@/lib/challenge";
+import { sessionHash } from "@/lib/challenge-server";
+
+// PUBLIC Server Actions (no session) — a documented exception to "every
+// action starts with requirePermission", like /code/[token] and /quiz.
+// Every call re-resolves the contestant from (token, student ID, browser
+// session key) and re-checks the time window, the lock and the submitted
+// state on the server; the page's own state is cosmetic. Only students the
+// admin registered as contestants can get in.
+const WINDOW = 15 * 60 * 1000;
+const perIpWrong = createAttemptLimiter(60, WINDOW);
+const perIpCalls = createAttemptLimiter(20_000, WINDOW);
+
+const identity = z.object({
+  token: z.string().min(8).max(64),
+  studentNo: z.string().trim().min(1).max(40),
+  sessionKey: z.string().regex(SESSION_KEY_PATTERN),
+});
+type Identity = z.input<typeof identity>;
+
+async function clientIp() {
+  const h = await headers();
+  return (h.get("x-forwarded-for") ?? "").split(",")[0].trim() || h.get("x-real-ip") || "unknown";
+}
+
+type Fail = { ok: false; reason: "INVALID" | "LOCKED_OUT" | "NO_MATCH"; retryInMinutes?: number };
+
+async function resolve(input: Identity): Promise<
+  | Fail
+  | {
+      ok: true;
+      ip: string;
+      hash: string;
+      c: NonNullable<Awaited<ReturnType<typeof findContestant>>>;
+    }
+> {
+  const parsed = identity.safeParse(input);
+  if (!parsed.success) return { ok: false, reason: "INVALID" };
+  const ip = await clientIp();
+  const lockedMs = Math.max(perIpWrong.isLocked(ip), perIpCalls.isLocked(ip));
+  if (lockedMs > 0) return { ok: false, reason: "LOCKED_OUT", retryInMinutes: Math.ceil(lockedMs / 60000) };
+  perIpCalls.fail(ip);
+  const c = await findContestant(parsed.data.token, parsed.data.studentNo);
+  if (!c) {
+    perIpWrong.fail(ip);
+    return { ok: false, reason: "NO_MATCH" };
+  }
+  return { ok: true, ip, hash: sessionHash(parsed.data.sessionKey), c };
+}
+
+function findContestant(token: string, studentNo: string) {
+  return prisma.codingChallengeContestant.findFirst({
+    where: {
+      challenge: { token, deletedAt: null },
+      student: { studentNo: { equals: studentNo.trim(), mode: "insensitive" } },
+    },
+    include: {
+      challenge: true,
+      student: { select: { fullName: true, studentNo: true } },
+      team: { include: { class: { select: { name: true } } } },
+    },
+  });
+}
+
+export type SeatState = "NOT_STARTED" | "CODING" | "SUBMITTED" | "LOCKED" | "OTHER_COMPUTER";
+
+function seatState(c: { status: string; lockedAt: Date | null; startedAt: Date | null; sessionHash: string | null }, hash: string): SeatState {
+  if (c.status === "SUBMITTED") return "SUBMITTED";
+  if (c.lockedAt) return "LOCKED";
+  if (!c.startedAt) return "NOT_STARTED";
+  if (c.sessionHash && c.sessionHash !== hash) return "OTHER_COMPUTER";
+  return "CODING";
+}
+
+export interface SeatInfo {
+  fullName: string;
+  className: string;
+  phase: ChallengePhase;
+  startsAt: string;
+  endsAt: string;
+  state: SeatState;
+  violations: number;
+}
+
+function seatInfo(c: NonNullable<Awaited<ReturnType<typeof findContestant>>>, hash: string): SeatInfo {
+  return {
+    fullName: c.student.fullName,
+    className: c.team.class.name,
+    phase: challengePhase(c.challenge.startsAt, c.challenge.endsAt),
+    startsAt: c.challenge.startsAt.toISOString(),
+    endsAt: c.challenge.endsAt.toISOString(),
+    state: seatState(c, hash),
+    violations: c.violations,
+  };
+}
+
+// Step 1: the student types their ID — are they a contestant, and where are they?
+export async function enterChallenge(input: Identity): Promise<Fail | { ok: true; seat: SeatInfo }> {
+  const r = await resolve(input);
+  if (!r.ok) return r;
+  return { ok: true, seat: seatInfo(r.c, r.hash) };
+}
+
+export interface ChallengeWorkspace {
+  title: string;
+  instructions: string;
+  imageDataUrl: string | null;
+  language: CodingLanguageValue;
+  files: CodingFile[];
+  endsAt: string;
+  violations: number;
+  locked: boolean;
+  warnedForReload: boolean;
+}
+
+export type StartResult =
+  | Fail
+  | { ok: false; reason: "NOT_LIVE" | "SUBMITTED" | "LOCKED" | "OTHER_COMPUTER"; seat: SeatInfo }
+  | { ok: true; workspace: ChallengeWorkspace; seat: SeatInfo };
+
+// Step 2 (only while the challenge is live, from full screen): opens the
+// editor. The first open starts the clock for this seat; opening it AGAIN on
+// the same computer means the page was left or reloaded — that counts as a
+// violation. Another computer is refused until an admin resets the seat.
+export async function startChallenge(input: Identity): Promise<StartResult> {
+  const r = await resolve(input);
+  if (!r.ok) return r;
+  const { c, hash } = r;
+  const seat = seatInfo(c, hash);
+  if (seat.phase !== "LIVE") return { ok: false, reason: "NOT_LIVE", seat };
+  if (seat.state === "SUBMITTED" || seat.state === "LOCKED" || seat.state === "OTHER_COMPUTER") {
+    return { ok: false, reason: seat.state, seat };
+  }
+
+  const now = new Date();
+  const ua = (await headers()).get("user-agent")?.slice(0, 300) ?? null;
+  let violations = c.violations;
+  let locked = false;
+  let warnedForReload = false;
+
+  if (!c.startedAt) {
+    await prisma.codingChallengeContestant.update({
+      where: { id: c.id },
+      data: {
+        startedAt: now,
+        sessionHash: hash,
+        userAgent: ua,
+        lastSeenAt: now,
+        files: c.files ?? LANGUAGE_META[c.challenge.language].starter,
+      },
+    });
+    await audit({
+      action: "CODING_CHALLENGE_STARTED",
+      entity: "CodingChallenge",
+      entityId: c.challengeId,
+      newValue: { studentNo: c.student.studentNo },
+      ipAddress: r.ip,
+    });
+  } else if (!c.sessionHash) {
+    // An admin reset the seat (new computer) or unlocked it: no penalty.
+    await prisma.codingChallengeContestant.update({
+      where: { id: c.id },
+      data: { sessionHash: hash, userAgent: ua, lastSeenAt: now },
+    });
+  } else {
+    const v = applyViolation({ violations: c.violations, lastViolationAt: c.lastViolationAt, lockedAt: c.lockedAt }, now);
+    violations = v.violations;
+    locked = v.lock;
+    warnedForReload = v.counted;
+    await prisma.codingChallengeContestant.update({
+      where: { id: c.id },
+      data: {
+        lastSeenAt: now,
+        ...(v.counted
+          ? {
+              violations: v.violations,
+              lastViolation: VIOLATION_REASONS.RELOAD,
+              lastViolationAt: now,
+              lockedAt: v.lock ? now : null,
+            }
+          : {}),
+      },
+    });
+    if (v.lock) await auditLock(c.challengeId, c.student.studentNo, VIOLATION_REASONS.RELOAD, r.ip);
+  }
+
+  const fresh = c.files ?? LANGUAGE_META[c.challenge.language].starter;
+  return {
+    ok: true,
+    seat: { ...seat, violations, state: locked ? "LOCKED" : "CODING" },
+    workspace: {
+      title: c.challenge.title,
+      instructions: c.challenge.instructions,
+      imageDataUrl: c.challenge.imageDataUrl,
+      language: c.challenge.language,
+      files: readFiles(fresh),
+      endsAt: c.challenge.endsAt.toISOString(),
+      violations,
+      locked,
+      warnedForReload,
+    },
+  };
+}
+
+async function auditLock(challengeId: string, studentNo: string, reason: string, ip: string) {
+  await audit({
+    action: "CODING_CHALLENGE_CONTESTANT_LOCKED",
+    entity: "CodingChallenge",
+    entityId: challengeId,
+    newValue: { studentNo, reason },
+    ipAddress: ip,
+  });
+}
+
+type WorkFail = Fail | { ok: false; reason: "NOT_CODING" | "TIME_UP" | "BAD_FILES"; state?: SeatState };
+
+// The seat must be open (started, not locked/submitted) on THIS computer.
+async function resolveCoding(input: Identity) {
+  const r = await resolve(input);
+  if (!r.ok) return r;
+  const state = seatState(r.c, r.hash);
+  if (state !== "CODING") return { ok: false as const, reason: "NOT_CODING" as const, state };
+  return r;
+}
+
+export async function saveChallengeWork(
+  input: Identity & { files: unknown }
+): Promise<WorkFail | { ok: true; savedAt: string; endsAt: string }> {
+  const r = await resolveCoding(input);
+  if (!r.ok) return r;
+  if (!canStillSave(r.c.challenge.endsAt)) return { ok: false, reason: "TIME_UP" };
+  const files = sanitizeFiles(input.files, r.c.challenge.language);
+  if (!files) return { ok: false, reason: "BAD_FILES" };
+  const now = new Date();
+  await prisma.codingChallengeContestant.update({
+    where: { id: r.c.id },
+    data: { files, lastSavedAt: now, lastSeenAt: now },
+  });
+  return { ok: true, savedAt: now.toISOString(), endsAt: r.c.challenge.endsAt.toISOString() };
+}
+
+// Still here? (last seen for the admin, and picks up a changed end time).
+export async function challengeHeartbeat(input: Identity): Promise<WorkFail | { ok: true; endsAt: string; violations: number }> {
+  const r = await resolveCoding(input);
+  if (!r.ok) return r;
+  await prisma.codingChallengeContestant.update({ where: { id: r.c.id }, data: { lastSeenAt: new Date() } });
+  return { ok: true, endsAt: r.c.challenge.endsAt.toISOString(), violations: r.c.violations };
+}
+
+const violationKind = z.enum(["FULLSCREEN", "TAB", "WINDOW", "PASTE", "DEVTOOLS"]);
+
+// The page saw the contestant leave full screen / the tab / the window, or
+// paste code from outside. First time: a warning. Second time: locked (the
+// work sent along is saved first).
+export async function reportChallengeViolation(
+  input: Identity & { kind: string; files?: unknown }
+): Promise<WorkFail | { ok: true; counted: boolean; violations: number; locked: boolean }> {
+  const kind = violationKind.safeParse(input.kind);
+  if (!kind.success) return { ok: false, reason: "INVALID" };
+  const r = await resolveCoding(input);
+  if (!r.ok) return r;
+  if (challengePhase(r.c.challenge.startsAt, r.c.challenge.endsAt) !== "LIVE") {
+    return { ok: true, counted: false, violations: r.c.violations, locked: false };
+  }
+  const now = new Date();
+  const v = applyViolation({ violations: r.c.violations, lastViolationAt: r.c.lastViolationAt, lockedAt: r.c.lockedAt }, now);
+  if (!v.counted) return { ok: true, counted: false, violations: r.c.violations, locked: false };
+  const files = v.lock && input.files !== undefined ? sanitizeFiles(input.files, r.c.challenge.language) : null;
+  const reason = VIOLATION_REASONS[kind.data];
+  await prisma.codingChallengeContestant.update({
+    where: { id: r.c.id },
+    data: {
+      violations: v.violations,
+      lastViolation: reason,
+      lastViolationAt: now,
+      lastSeenAt: now,
+      ...(v.lock ? { lockedAt: now } : {}),
+      ...(files ? { files, lastSavedAt: now } : {}),
+    },
+  });
+  if (v.lock) await auditLock(r.c.challengeId, r.c.student.studentNo, reason, r.ip);
+  return { ok: true, counted: true, violations: v.violations, locked: v.lock };
+}
+
+export async function submitChallengeWork(
+  input: Identity & { files: unknown }
+): Promise<WorkFail | { ok: true; submittedAt: string }> {
+  const r = await resolveCoding(input);
+  if (!r.ok) return r;
+  if (!canStillSave(r.c.challenge.endsAt)) return { ok: false, reason: "TIME_UP" };
+  const files = sanitizeFiles(input.files, r.c.challenge.language);
+  if (!files) return { ok: false, reason: "BAD_FILES" };
+  const now = new Date();
+  await prisma.codingChallengeContestant.update({
+    where: { id: r.c.id },
+    data: { files, lastSavedAt: now, lastSeenAt: now, status: "SUBMITTED", submittedAt: now },
+  });
+  await audit({
+    action: "CODING_CHALLENGE_SUBMITTED",
+    entity: "CodingChallenge",
+    entityId: r.c.challengeId,
+    newValue: { studentNo: r.c.student.studentNo },
+    ipAddress: r.ip,
+  });
+  return { ok: true, submittedAt: now.toISOString() };
+}

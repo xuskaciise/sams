@@ -269,6 +269,13 @@ describe("system role seed grants (DEFAULT_ROLE_GRANTS parity)", () => {
     }
   });
 
+  it("challenge.manage (coding challenges) is ADMIN-only", () => {
+    expect(DEFAULT_ROLE_GRANTS.ADMIN).toContain("challenge.manage");
+    for (const role of ["DEAN", "LECTURER", "STUDENT", "EXAM_OFFICE", "EVENT_MEMBER"] as const) {
+      expect(DEFAULT_ROLE_GRANTS[role]).not.toContain("challenge.manage");
+    }
+  });
+
   it("SYSTEM_ROLES includes the new EXAM_OFFICE role", () => {
     expect(SYSTEM_ROLES).toContain("EXAM_OFFICE");
   });

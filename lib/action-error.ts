@@ -130,6 +130,21 @@ export function getActionErrorMessage(
       NOT_EVENT_MEMBER: "You're not on this event's team.",
     };
     if (eventMessages[error.message]) return eventMessages[error.message];
+    // Coding challenges
+    const challengeMessages: Record<string, string> = {
+      CLASS_ALREADY_IN: "This class is already in the challenge.",
+      TEAM_FULL: "This class already has all its contestants. Raise its number first.",
+      STUDENT_NOT_IN_CLASS: "This student isn't an active student of this class.",
+      ALREADY_CONTESTANT: "This student is already a contestant in this challenge.",
+      CONTESTANT_STARTED: "They have already started coding, so they can't be removed.",
+      BELOW_CONTESTANTS: "This class already has more contestants than that. Remove some first.",
+      SCORE_ABOVE_MAX: "That score is higher than the challenge's highest score.",
+      START_LOCKED: "Contestants have already started — the start time can't change now.",
+      ENDS_IN_PAST: "The end time has already passed. Pick a later start or a longer time.",
+      COURSE_NOT_FOUND: "That subject (course) no longer exists.",
+      ALREADY_SUBMITTED: "They have already submitted their work.",
+    };
+    if (challengeMessages[error.message]) return challengeMessages[error.message];
   }
   return fallback;
 }

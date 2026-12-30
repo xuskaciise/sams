@@ -60,6 +60,12 @@ describe("proxy (session + forced password change gate)", () => {
     expect(prisma.session.findUnique).not.toHaveBeenCalled();
   });
 
+  it("allows a public coding-challenge page (/challenge/<token>) through with no session", async () => {
+    const response = await proxy(makeRequest("/challenge/abc123token"));
+    expect(response.headers.get("location")).toBeNull();
+    expect(prisma.session.findUnique).not.toHaveBeenCalled();
+  });
+
   it("allows a public coding-assignment page (/code/<token>) through with no session", async () => {
     const response = await proxy(makeRequest("/code/abc123token"));
     expect(response.headers.get("location")).toBeNull();

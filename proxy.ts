@@ -40,6 +40,7 @@ export function isAlwaysPublic(pathname: string): boolean {
     pathname.startsWith("/e/") ||
     pathname.startsWith("/r/") ||
     pathname.startsWith("/g/") ||
+    pathname.startsWith("/challenge/") ||
     pathname.startsWith("/code/")
   );
 }

@@ -10784,4 +10784,46 @@ New feature — groups with capacity, leader and a student sign-up link
   `lecturer/assignments/[assignmentId]/groups/actions.test.ts`, proxy pin.
   Verified in a real browser.
 
+New feature — Coding Challenges, class vs class (branch
+  `feature/coding-challenge`, migration `20261230000000_coding_challenges`):
+  a COMPETITION, not an assessment — scores never reach Results, so it is
+  an ADMIN tool on its own key `challenge.manage` (ADMIN only, pinned in
+  `lib/permissions.test.ts`; nav "Coding Challenges" under Events).
+  - **Models**: `CodingChallenge` (title, optional subject = Course,
+    language, instructions, picture, `startsAt`/`endsAt`, public `token`,
+    `maxScore`, `resultsPublished`, soft delete), `CodingChallengeTeam`
+    (one per class, `maxContestants`), `CodingChallengeContestant` (one per
+    student per challenge: files, IN_PROGRESS/SUBMITTED, `sessionHash` of
+    the browser it started on, `violations`/`lastViolation`/`lockedAt`,
+    `score`/`judgeNote`/`scoredById`).
+  - **Admin** (`/admin/challenges`, `/admin/challenges/[id]`, actions in
+    `admin/challenges/actions.ts`, all `requirePermission("challenge.manage")`
+    + audited `CODING_CHALLENGE_*`): create (start time + minutes, read as
+    campus time), add classes and how many each sends, add contestants by
+    searching student IDs of THAT class (active only, one challenge seat per
+    student), copy/WhatsApp the link, "Live & scoring" (polls every 4s:
+    coding/submitted/locked, warnings with the reason, browser; Unlock =
+    clears lock + warnings + computer; "New computer" = clears the computer
+    only; Watch/Score opens the code + live output full screen with a score
+    box, Save & next), Leaderboard (class total = sum of its contestants'
+    scores, unscored = 0; "Show on the contestants' page"). Language and
+    start time are locked once anyone started; more time can always be given.
+  - **Contestants** (`/challenge/[token]`, public — `proxy.ts` exempts
+    `/challenge/`; documented no-session exception like `/code`, `/quiz`):
+    student ID (must be a registered contestant) → waiting room with a
+    countdown → rules → "Enter full screen and start" (Chrome/Edge also lock
+    Esc so a quick Esc doesn't leave) → editor (`arena.tsx`: task, files,
+    Monaco, live output, timer, autosave, Submit). The task is only sent once
+    the challenge is live. Leaving full screen, the tab or the window,
+    pasting from outside the editor, or reopening/reloading the page is a
+    violation: the 1st shows a warning and the editor waits behind "Back to
+    full screen"; the 2nd locks the seat (work saved first) until an admin
+    unlocks it. Events within 4s count once (`lib/challenge.ts`). Another
+    computer can't open a started seat until the admin allows it. Every
+    rule is re-checked in `app/challenge/[token]/actions.ts`.
+  - Tests: `lib/challenge.test.ts`, `app/challenge/[token]/actions.test.ts`,
+    `admin/challenges/actions.test.ts`, proxy + permission pins. Verified in
+    a real browser (create → contestants → full screen → warning → lock →
+    unlock → submit → score → leaderboard) on a throwaway local Postgres.
+
 Update this section whenever a phase is completed.

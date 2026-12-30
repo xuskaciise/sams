@@ -1,5 +1,6 @@
 import {
   LayoutDashboard,
+  Trophy,
   Users,
   Building2,
   CalendarClock,
@@ -364,6 +365,14 @@ export const NAV_ITEMS: NavItem[] = [
     section: "Exams",
     icon: FileSearch,
     permissions: ["exam.records.view"],
+  },
+  // Coding challenges between classes — a competition, never Results.
+  {
+    label: "Coding Challenges",
+    href: "/admin/challenges",
+    section: "Events",
+    icon: Trophy,
+    permissions: ["challenge.manage"],
   },
   // Events + content calendar — standalone, non-academic module.
   {

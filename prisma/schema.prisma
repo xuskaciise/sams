@@ -523,6 +523,7 @@ model Course {
   recourseRegistrations RecourseRegistration[]
   resultLinks           CourseResultLink[]
   quizzes               Quiz[]
+  codingChallenges      CodingChallenge[]
 
   @@map("courses")
 }
@@ -576,6 +577,7 @@ model Class {
   timetableShares       ClassTimetableShare[]
   recourseRegistrations RecourseRegistration[]
   financeGroups         FinanceGroup[]
+  challengeTeams        CodingChallengeTeam[]
 
   @@unique([programId, name])
   @@map("classes")
@@ -764,17 +766,18 @@ model Student {
   // enrollment/result, still able to log in if they have an account.
   isActive    Boolean @default(true) @map("is_active")
 
-  user                  User?                     @relation(fields: [userId], references: [id])
-  class                 Class                     @relation(fields: [classId], references: [id])
+  user                  User?                       @relation(fields: [userId], references: [id])
+  class                 Class                       @relation(fields: [classId], references: [id])
   enrollments           StudentCourseEnrollment[]
   groupMemberships      GroupMember[]
   dailyLogEntries       DailyLogEntry[]
   missedExamRecords     MissedExamRecord[]
   recourseRegistrations RecourseRegistration[]
-  financeLedGroups      FinanceGroup[]            @relation("FinanceGroupLeader")
+  financeLedGroups      FinanceGroup[]              @relation("FinanceGroupLeader")
   financeMemberships    FinanceGroupMember[]
   financePayments       FinancePayment[]
   quizPlayers           QuizPlayer[]
+  challengeEntries      CodingChallengeContestant[]
 
   ledGroups StudentGroup[] @relation("GroupLeader")
 
@@ -1941,4 +1944,92 @@ model QuizAnswer {
   @@unique([playerId, questionId])
   @@index([sessionId, questionId])
   @@map("quiz_answers")
+}
+
+// ============================================================
+// CODING CHALLENGES — class-vs-class coding competitions (non-academic:
+// scores never reach Results). Admin picks a subject (course), the classes
+// that compete and how many contestants each sends, then the contestants by
+// student ID. Students write code in a full-screen editor at
+// /challenge/[token] between startsAt and endsAt; leaving full screen / the
+// tab warns once, the second time locks the editor (admin can unlock).
+// Admin scores each contestant 0..100; a class's score = its contestants' sum.
+// ============================================================
+
+model CodingChallenge {
+  id               String         @id @default(uuid())
+  title            String
+  courseId         String?        @map("course_id")
+  instructions     String         @db.Text
+  imageDataUrl     String?        @map("image_data_url") @db.Text
+  language         CodingLanguage
+  startsAt         DateTime       @map("starts_at")
+  endsAt           DateTime       @map("ends_at")
+  token            String         @unique
+  // Highest score a judge can give one contestant.
+  maxScore         Int            @default(100) @map("max_score")
+  // Results (leaderboard) shown on the public page after the end.
+  resultsPublished Boolean        @default(false) @map("results_published")
+  createdById      String         @map("created_by_id")
+  createdAt        DateTime       @default(now()) @map("created_at")
+  updatedAt        DateTime       @updatedAt @map("updated_at")
+  deletedAt        DateTime?      @map("deleted_at")
+
+  course      Course?                     @relation(fields: [courseId], references: [id], onDelete: SetNull)
+  teams       CodingChallengeTeam[]
+  contestants CodingChallengeContestant[]
+
+  @@map("coding_challenges")
+}
+
+// One class taking part, and how many contestants it may send.
+model CodingChallengeTeam {
+  id             String   @id @default(uuid())
+  challengeId    String   @map("challenge_id")
+  classId        String   @map("class_id")
+  maxContestants Int      @map("max_contestants")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  challenge   CodingChallenge             @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  class       Class                       @relation(fields: [classId], references: [id])
+  contestants CodingChallengeContestant[]
+
+  @@unique([challengeId, classId])
+  @@map("coding_challenge_teams")
+}
+
+// One student's seat in a challenge and their work.
+model CodingChallengeContestant {
+  id              String                 @id @default(uuid())
+  challengeId     String                 @map("challenge_id")
+  teamId          String                 @map("team_id")
+  studentId       String                 @map("student_id")
+  files           Json?
+  status          CodingSubmissionStatus @default(IN_PROGRESS)
+  startedAt       DateTime?              @map("started_at")
+  lastSavedAt     DateTime?              @map("last_saved_at")
+  lastSeenAt      DateTime?              @map("last_seen_at")
+  submittedAt     DateTime?              @map("submitted_at")
+  // sha256 of the browser key of the computer the contestant started on;
+  // another computer can't open the seat until an admin resets it.
+  sessionHash     String?                @map("session_hash")
+  userAgent       String?                @map("user_agent")
+  // Left full screen / switched tab or app / pasted from outside / reloaded.
+  violations      Int                    @default(0)
+  lastViolation   String?                @map("last_violation")
+  lastViolationAt DateTime?              @map("last_violation_at")
+  lockedAt        DateTime?              @map("locked_at")
+  score           Decimal?               @db.Decimal(5, 2)
+  judgeNote       String?                @map("judge_note")
+  scoredAt        DateTime?              @map("scored_at")
+  scoredById      String?                @map("scored_by_id")
+  createdAt       DateTime               @default(now()) @map("created_at")
+
+  challenge CodingChallenge     @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  team      CodingChallengeTeam @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  student   Student             @relation(fields: [studentId], references: [id])
+
+  @@unique([challengeId, studentId])
+  @@index([teamId])
+  @@map("coding_challenge_contestants")
 }

@@ -175,6 +175,19 @@ describe("reportChallengeViolation", () => {
     expect(update).not.toHaveBeenCalled();
   });
 
+  it("counts every paste attempt, even one that isn't a new warning", async () => {
+    find.mockResolvedValue(seat({ violations: 1, lastViolationAt: new Date(Date.now() - 1000) }) as never);
+    const r = await reportChallengeViolation({ ...ID, kind: "PASTE" });
+    expect(r).toMatchObject({ ok: true, counted: false });
+    expect(update.mock.calls[0][0].data).toEqual({ pasteAttempts: { increment: 1 } });
+  });
+
+  it("a counted paste attempt adds to the paste count too", async () => {
+    find.mockResolvedValue(seat() as never);
+    await reportChallengeViolation({ ...ID, kind: "PASTE" });
+    expect(update.mock.calls[0][0].data).toMatchObject({ violations: 1, pasteAttempts: { increment: 1 } });
+  });
+
   it("rejects an unknown kind", async () => {
     expect(await reportChallengeViolation({ ...ID, kind: "HACK" })).toEqual({ ok: false, reason: "INVALID" });
   });

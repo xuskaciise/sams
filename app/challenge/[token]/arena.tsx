@@ -93,6 +93,12 @@ export function Arena({
   const snapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dirty = useRef(false);
   const savingRef = useRef(false);
+  // Bad internet: a failed save is retried by itself (3s, 6s, … up to 30s),
+  // and every change is also kept in this browser so nothing is lost.
+  const failures = useRef(0);
+  const saveRef = useRef<() => Promise<void>>(async () => undefined);
+  const [online, setOnline] = useState(true);
+  const backupKey = `sams_challenge_backup:${token}:${studentNo.trim().toUpperCase()}`;
 
   const exit = useCallback(
     async (kind: ArenaExit, note?: string) => {
@@ -115,13 +121,20 @@ export function Arena({
   );
 
   const save = useCallback(async () => {
-    if (savingRef.current) return;
+    // One save at a time; changes made meanwhile are saved right after.
+    if (savingRef.current) {
+      dirty.current = true;
+      return;
+    }
     savingRef.current = true;
     dirty.current = false;
     setSaveState("saving");
+    let retryIn = 0;
     try {
       const r = await saveChallengeWork({ ...id, files: ownFiles() });
       if (r.ok) {
+        failures.current = 0;
+        setOnline(true);
         setEndsAt(r.endsAt);
         setSaveState(dirty.current ? "dirty" : "saved");
       } else {
@@ -130,42 +143,113 @@ export function Arena({
         handleFail(r);
       }
     } catch {
+      // No connection: keep the changes and try again later.
       dirty.current = true;
+      failures.current += 1;
+      retryIn = Math.min(30_000, 3000 * failures.current);
       setSaveState("error");
     } finally {
       savingRef.current = false;
     }
+    if (dirty.current) {
+      if (saveTimer.current) clearTimeout(saveTimer.current);
+      saveTimer.current = setTimeout(() => void saveRef.current(), retryIn || SAVE_DELAY);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- id fields are stable for the arena's life
   }, [handleFail, ownFiles]);
+  useEffect(() => {
+    saveRef.current = save;
+  }, [save]);
+
+  // Keeps a copy of the team's files in this browser (written a moment after
+  // typing stops) — restored on the next open if the server's copy is older.
+  const keepBackup = useCallback(() => {
+    try {
+      localStorage.setItem(backupKey, JSON.stringify({ at: Date.now(), files: ownFiles() }));
+    } catch {
+      /* storage full or blocked: the server copy is still there */
+    }
+  }, [backupKey, ownFiles]);
 
   const scheduleSave = useCallback(() => {
     dirty.current = true;
     setSaveState("dirty");
     if (saveTimer.current) clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(() => void save(), SAVE_DELAY);
-  }, [save]);
+    // While offline, don't hammer the network: the retry timer is running.
+    if (failures.current > 0 && !navigator.onLine) return;
+    saveTimer.current = setTimeout(() => void saveRef.current(), SAVE_DELAY);
+  }, []);
 
   function commit(next: CodingFile[]) {
     filesRef.current = next;
     setFiles(next);
+    keepBackup();
   }
 
+  // Typing only touches a ref; the file list (explorer, output) and the
+  // browser copy update once typing pauses, so the editor never waits.
   function onType(value: string) {
     filesRef.current = filesRef.current.map((f) => (f.name === active ? { ...f, content: value } : f));
     if (snapTimer.current) clearTimeout(snapTimer.current);
-    snapTimer.current = setTimeout(() => setFiles(filesRef.current), 300);
+    snapTimer.current = setTimeout(() => {
+      setFiles(filesRef.current);
+      keepBackup();
+    }, 400);
     scheduleSave();
   }
+
+  // On open: if this browser holds newer work than the server (the internet
+  // dropped before it was saved), bring it back and save it.
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(backupKey);
+      if (!raw) return;
+      const backup = JSON.parse(raw) as { at?: number; files?: CodingFile[] };
+      const serverAt = initial.lastSavedAt ? Date.parse(initial.lastSavedAt) : 0;
+      if (!Array.isArray(backup.files) || !backup.at || backup.at <= serverAt) return;
+      if (JSON.stringify(backup.files) === JSON.stringify(ownFiles())) return;
+      const restored = [...backup.files, ...assets];
+      filesRef.current = restored;
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time restore of the browser copy
+      setFiles(restored);
+      setActive((a) => (restored.some((f) => f.name === a) ? a : restored.find((f) => isText(f.name))?.name ?? ""));
+      toast.info("Your latest changes were restored from this computer.");
+      scheduleSave();
+    } catch {
+      /* a broken copy is ignored */
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on open
+  }, []);
+
+  // Back online: save straight away.
+  useEffect(() => {
+    const on = () => {
+      setOnline(true);
+      failures.current = 0;
+      if (dirty.current) void saveRef.current();
+    };
+    const off = () => setOnline(false);
+    window.addEventListener("online", on);
+    window.addEventListener("offline", off);
+    return () => {
+      window.removeEventListener("online", on);
+      window.removeEventListener("offline", off);
+    };
+  }, []);
 
   // ── Violations ─────────────────────────────────────────────────────
   const report = useCallback(
     async (kind: ViolationKind) => {
       if (leaving.current || submitting) return;
       const t = Date.now();
-      if (t - lastReport.current < VIOLATION_DEBOUNCE_MS) return;
+      // Pastes are always reported (the organiser sees how many); the server
+      // decides whether one is a new warning.
+      if (kind !== "PASTE" && t - lastReport.current < VIOLATION_DEBOUNCE_MS) return;
       lastReport.current = t;
       try {
-        const r = await reportChallengeViolation({ ...id, kind, files: ownFiles() });
+        // The files only matter if this one locks the editor (saved first).
+        const mightLock = violations + 1 >= VIOLATION_LOCK_AT;
+        const r = await reportChallengeViolation({ ...id, kind, files: mightLock ? ownFiles() : undefined });
         if (!r.ok) return handleFail(r);
         if (!r.counted) return;
         setViolations(r.violations);
@@ -179,7 +263,7 @@ export function Arena({
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- id fields are stable for the arena's life
-    [submitting, exit, handleFail, ownFiles]
+    [submitting, exit, handleFail, ownFiles, violations]
   );
 
   useEffect(() => {
@@ -280,7 +364,14 @@ export function Arena({
     try {
       if (saveTimer.current) clearTimeout(saveTimer.current);
       const r = await submitChallengeWork({ ...id, files: ownFiles() });
-      if (r.ok) void exit("SUBMITTED");
+      if (r.ok) {
+        try {
+          localStorage.removeItem(backupKey);
+        } catch {
+          /* ignore */
+        }
+        void exit("SUBMITTED");
+      }
       else {
         handleFail(r);
         if (r.reason === "BAD_FILES") toast.error("Some files couldn't be saved — check the file names.");
@@ -347,7 +438,9 @@ export function Arena({
               <Check className="inline size-3 text-emerald-400" /> Saved
             </>
           ) : saveState === "error" ? (
-            <span className="text-red-400">Not saved — retrying</span>
+            <span className="text-amber-300" title="Your work is kept on this computer and saved when the internet is back">
+              {online ? "Slow internet — saving again soon" : "Offline — work kept on this computer"}
+            </span>
           ) : (
             "Editing…"
           )}

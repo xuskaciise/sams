@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { formatClassLabel } from "@/lib/class-label";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { requirePermission } from "@/lib/auth";
@@ -402,6 +403,7 @@ export interface MonitorRow {
   score: number | null;
   judgeNote: string | null;
   codeChars: number;
+  pasteAttempts: number;
 }
 
 export async function getChallengeMonitor(challengeId: string): Promise<{ rows: MonitorRow[]; now: string }> {
@@ -437,6 +439,7 @@ export async function getChallengeMonitor(challengeId: string): Promise<{ rows: 
       score: c.score === null ? null : Number(c.score),
       judgeNote: c.judgeNote,
       codeChars: readFiles(c.files).reduce((n, f) => n + (f.name.endsWith("/") ? 0 : f.content.length), 0),
+      pasteAttempts: c.pasteAttempts,
     })),
   };
 }
@@ -454,4 +457,104 @@ export async function getContestantWork(id: string): Promise<{
     language: c.challenge.language,
     phase: challengePhase(c.challenge.startsAt, c.challenge.endsAt),
   };
+}
+
+// ── Live screen (projector view) ──────────────────────────────────────
+
+export interface ScreenTeam {
+  teamId: string;
+  className: string;
+  leader: string | null;
+  members: string[];
+  status: "NOT_STARTED" | "CODING" | "SUBMITTED" | "LOCKED";
+  online: boolean;
+  violations: number;
+  lastViolation: string | null;
+  pasteAttempts: number;
+  codeChars: number;
+  lastSavedAt: string | null;
+  // The team's own files (the admin's images are sent once, separately).
+  files: CodingFile[];
+  score: number | null;
+}
+
+export interface ChallengeScreen {
+  now: string;
+  title: string;
+  subject: string | null;
+  language: CodingLanguageValue;
+  startsAt: string;
+  endsAt: string;
+  maxScore: number;
+  resultsPublished: boolean;
+  teams: ScreenTeam[];
+}
+
+const SCREEN_ONLINE_MS = 45_000;
+
+// One row per class (its leader's seat), polled by the live screen. Images are
+// left out — `getChallengeScreenAssets` sends them once.
+export async function getChallengeScreen(challengeId: string): Promise<ChallengeScreen> {
+  await requirePermission(KEY);
+  const c = await prisma.codingChallenge.findFirst({
+    where: { id: challengeId, deletedAt: null },
+    include: {
+      course: { select: { name: true } },
+      teams: {
+        orderBy: { createdAt: "asc" },
+        include: {
+          class: { select: { name: true, currentSemesterNumber: true } },
+          contestants: {
+            orderBy: { createdAt: "asc" },
+            include: { student: { select: { fullName: true } } },
+          },
+        },
+      },
+    },
+  });
+  if (!c) throw new Error("NOT_FOUND");
+  const now = Date.now();
+  return {
+    now: new Date(now).toISOString(),
+    title: c.title,
+    subject: c.course?.name ?? null,
+    language: c.language,
+    startsAt: c.startsAt.toISOString(),
+    endsAt: c.endsAt.toISOString(),
+    maxScore: c.maxScore,
+    resultsPublished: c.resultsPublished,
+    teams: c.teams.map((t) => {
+      const lead = t.contestants.find((m) => m.isLeader) ?? null;
+      const files = lead ? readFiles(lead.files) : [];
+      return {
+        teamId: t.id,
+        className: formatClassLabel(t.class),
+        leader: lead?.student.fullName ?? null,
+        members: t.contestants.filter((m) => !m.isLeader).map((m) => m.student.fullName),
+        status: !lead
+          ? "NOT_STARTED"
+          : lead.status === "SUBMITTED"
+            ? "SUBMITTED"
+            : lead.lockedAt
+              ? "LOCKED"
+              : lead.startedAt
+                ? "CODING"
+                : "NOT_STARTED",
+        online: !!lead?.lastSeenAt && now - lead.lastSeenAt.getTime() < SCREEN_ONLINE_MS,
+        violations: lead?.violations ?? 0,
+        lastViolation: lead?.lastViolation ?? null,
+        pasteAttempts: lead?.pasteAttempts ?? 0,
+        codeChars: files.reduce((n, f) => n + (f.name.endsWith("/") ? 0 : f.content.length), 0),
+        lastSavedAt: lead?.lastSavedAt?.toISOString() ?? null,
+        files,
+        score: lead?.score == null ? null : Number(lead.score),
+      };
+    }),
+  };
+}
+
+export async function getChallengeScreenAssets(challengeId: string): Promise<CodingFile[]> {
+  await requirePermission(KEY);
+  const c = await ownChallenge(challengeId);
+  return readFiles(c.assetFiles);
 }

@@ -149,6 +149,9 @@ export interface ChallengeWorkspace {
   // result is the "Expected design" tab.
   assetNames: string[];
   sample: CodingFile[] | null;
+  // When the server last stored this team's work (the browser keeps its own
+  // copy too and restores it if it is newer — e.g. after the internet dropped).
+  lastSavedAt: string | null;
   endsAt: string;
   violations: number;
   locked: boolean;
@@ -239,6 +242,7 @@ export async function startChallenge(input: Identity): Promise<StartResult> {
       files: withAssets(readFiles(fresh), readFiles(c.challenge.assetFiles)),
       assetNames: readFiles(c.challenge.assetFiles).map((f) => f.name),
       sample: readFiles(c.challenge.sampleFiles).length ? readFiles(c.challenge.sampleFiles) : null,
+      lastSavedAt: c.lastSavedAt?.toISOString() ?? null,
       endsAt: c.challenge.endsAt.toISOString(),
       violations,
       locked,
@@ -318,8 +322,13 @@ export async function reportChallengeViolation(
     return { ok: true, counted: false, violations: r.c.violations, locked: false };
   }
   const now = new Date();
+  const paste = kind.data === "PASTE" ? { pasteAttempts: { increment: 1 } } : {};
   const v = applyViolation({ violations: r.c.violations, lastViolationAt: r.c.lastViolationAt, lockedAt: r.c.lockedAt }, now);
-  if (!v.counted) return { ok: true, counted: false, violations: r.c.violations, locked: false };
+  if (!v.counted) {
+    // A paste right after another warning: not a new warning, but still counted.
+    if (kind.data === "PASTE") await prisma.codingChallengeContestant.update({ where: { id: r.c.id }, data: paste });
+    return { ok: true, counted: false, violations: r.c.violations, locked: false };
+  }
   const files =
     v.lock && input.files !== undefined ? ownFiles(input.files, r.c.challenge.assetFiles, r.c.challenge.language) : null;
   const reason = VIOLATION_REASONS[kind.data];
@@ -330,6 +339,7 @@ export async function reportChallengeViolation(
       lastViolation: reason,
       lastViolationAt: now,
       lastSeenAt: now,
+      ...paste,
       ...(v.lock ? { lockedAt: now } : {}),
       ...(files ? { files, lastSavedAt: now } : {}),
     },

@@ -2024,6 +2024,9 @@ model CodingChallengeContestant {
   userAgent       String?                @map("user_agent")
   // Left full screen / switched tab or app / pasted from outside / reloaded.
   violations      Int                    @default(0)
+  // Every blocked paste of code from outside the editor (shown on the live
+  // screen); each one is also a violation unless it came within seconds of another.
+  pasteAttempts   Int                    @default(0) @map("paste_attempts")
   lastViolation   String?                @map("last_violation")
   lastViolationAt DateTime?              @map("last_violation_at")
   lockedAt        DateTime?              @map("locked_at")

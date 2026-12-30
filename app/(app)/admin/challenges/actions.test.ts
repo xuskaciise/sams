@@ -29,6 +29,7 @@ import {
   addChallengeContestant,
   addChallengeTeam,
   createChallenge,
+  getChallengeScreen,
   removeChallengeContestant,
   scoreChallengeContestant,
   setChallengeTeamLeader,
@@ -261,5 +262,63 @@ describe("unlock and score", () => {
       scoredById: "admin-1",
     });
     expect(audit).toHaveBeenCalledWith(expect.objectContaining({ action: "CODING_CHALLENGE_SCORED" }));
+  });
+});
+
+describe("live screen", () => {
+  it("needs challenge.manage", async () => {
+    vi.mocked(requirePermission).mockRejectedValue(new Error("FORBIDDEN"));
+    await expect(getChallengeScreen("ch-1")).rejects.toThrow("FORBIDDEN");
+    expect(prisma.codingChallenge.findFirst).not.toHaveBeenCalled();
+  });
+
+  it("shows one tile per class from its leader's seat, with paste attempts", async () => {
+    const now = new Date();
+    vi.mocked(prisma.codingChallenge.findFirst).mockResolvedValue({
+      id: "ch-1",
+      title: "Shop",
+      course: { name: "Web" },
+      language: "HTML_CSS",
+      startsAt: now,
+      endsAt: new Date(now.getTime() + 3600_000),
+      maxScore: 100,
+      resultsPublished: false,
+      teams: [
+        {
+          id: "t1",
+          class: { name: "CMS23-A-FT", currentSemesterNumber: 7 },
+          contestants: [
+            {
+              isLeader: true,
+              student: { fullName: "Asha" },
+              files: [{ name: "index.html", content: "<h1>Hi</h1>" }],
+              status: "IN_PROGRESS",
+              lockedAt: null,
+              startedAt: now,
+              lastSeenAt: now,
+              violations: 1,
+              lastViolation: "Left full screen",
+              pasteAttempts: 3,
+              lastSavedAt: now,
+              score: null,
+            },
+            { isLeader: false, student: { fullName: "Bile" } },
+          ],
+        },
+        { id: "t2", class: { name: "CMS23-B-FT", currentSemesterNumber: 7 }, contestants: [] },
+      ],
+    } as never);
+    const s = await getChallengeScreen("ch-1");
+    expect(s.teams[0]).toMatchObject({
+      className: "CMS23-A-FT (Semester 7)",
+      leader: "Asha",
+      members: ["Bile"],
+      status: "CODING",
+      online: true,
+      pasteAttempts: 3,
+      violations: 1,
+      codeChars: 11,
+    });
+    expect(s.teams[1]).toMatchObject({ status: "NOT_STARTED", leader: null, files: [] });
   });
 });

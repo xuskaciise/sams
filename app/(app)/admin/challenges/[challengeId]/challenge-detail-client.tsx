@@ -183,6 +183,9 @@ export function ChallengeDetailClient({
                 {phase === "UPCOMING" ? formatDuration(toStart) : phase === "LIVE" ? formatDuration(toEnd) : "—"}
               </p>
             </div>
+            <Button size="sm" nativeButton={false} render={<Link href={`/admin/challenges/${challenge.id}/screen`} />}>
+              <MonitorPlay /> Live screen
+            </Button>
             <Button variant="outline" size="icon" aria-label="Edit challenge" onClick={() => setEditing(true)}>
               <Pencil />
             </Button>
@@ -315,6 +318,11 @@ export function ChallengeDetailClient({
                             </p>
                           </div>
                           <StatusBadge row={r} />
+                          {r.pasteAttempts > 0 && (
+                            <span className="rounded-md bg-amber-100 px-2 py-0.5 text-xs text-amber-800" title="Blocked paste attempts">
+                              {r.pasteAttempts} paste attempt{r.pasteAttempts === 1 ? "" : "s"}
+                            </span>
+                          )}
                           {r.violations > 0 && (
                             <span
                               className={cn(

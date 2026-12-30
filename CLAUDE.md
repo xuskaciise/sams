@@ -10884,4 +10884,31 @@ Follow-up — Coding Challenges: picking classes (branch
   the rest under "Other classes". Team cards show "CMS23-A-FT (Semester 7)"
   (`formatClassLabel`). No schema change.
 
+Follow-up — Coding Challenges: live screen for the hall + editor that
+  survives bad internet (branch `feature/challenge-live-screen`, migration
+  `20261231020000_challenge_paste_attempts`:
+  `CodingChallengeContestant.pasteAttempts`).
+  - **Live screen** `/admin/challenges/[id]/screen` (button "Live screen" on
+    the challenge page; `challenge.manage`, page self-gates): dark full-screen
+    projector view — title, big time-left clock (server-clock corrected, red
+    under 5 min) with a progress bar, a "Full screen" button, and one tile per
+    class (`formatClassLabel`): status, leader + members, live dot, paste
+    attempts and warnings, and the team's page rendered live (1280×800
+    sandboxed iframe scaled to the tile; code snippet for non-web languages).
+    Click a tile to show it full size (←/→ next class, Esc closes). Polls
+    `getChallengeScreen` every 4s while the tab is visible; the admin's images
+    come once from `getChallengeScreenAssets`. The Live & scoring rows also
+    show "N paste attempts".
+  - **Paste attempts** are counted on every blocked paste
+    (`reportChallengeViolation` kind PASTE, `pasteAttempts: {increment: 1}`),
+    even when it isn't a new warning; the client no longer debounces PASTE
+    reports, and only sends the files when that report might lock the seat.
+  - **Bad internet** (`app/challenge/[token]/arena.tsx`): a failed save is
+    retried with backoff (3s × failures, max 30s) and never runs twice at
+    once; offline shows "Offline — work kept on this computer". Every edit is
+    also kept in localStorage (`sams_challenge_backup:<token>:<studentNo>`,
+    team files only) and, after a reload, restored when newer than the server
+    copy; cleared after Submit. The server still checks the deadline, lock and
+    computer on every save.
+
 Update this section whenever a phase is completed.

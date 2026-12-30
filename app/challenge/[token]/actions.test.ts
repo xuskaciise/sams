@@ -32,6 +32,7 @@ function seat(overrides: Record<string, unknown> = {}, challenge: Record<string,
     startedAt: new Date(Date.now() - 10 * 60_000),
     sessionHash: sessionHash(MY_KEY),
     lockedAt: null,
+    isLeader: true,
     violations: 0,
     lastViolationAt: null,
     files,
@@ -45,7 +46,13 @@ function seat(overrides: Record<string, unknown> = {}, challenge: Record<string,
       ...challenge,
     },
     student: { fullName: "Asha Ali", studentNo: "CMS2401" },
-    team: { class: { name: "CMS24-A" } },
+    team: {
+      class: { name: "CMS24-A" },
+      contestants: [
+        { isLeader: true, student: { fullName: "Asha Ali" } },
+        { isLeader: false, student: { fullName: "Bile Hassan" } },
+      ],
+    },
     ...overrides,
   };
 }
@@ -61,6 +68,29 @@ describe("enterChallenge", () => {
   it("only lets registered contestants in", async () => {
     find.mockResolvedValue(null);
     expect(await enterChallenge({ ...ID, studentNo: "NOPE" })).toEqual({ ok: false, reason: "NO_MATCH" });
+  });
+
+  it("lets only the team leader in, and names the leader to the others", async () => {
+    find.mockResolvedValue(seat({ isLeader: false, student: { fullName: "Bile Hassan", studentNo: "CMS2402" } }) as never);
+    expect(await enterChallenge({ ...ID, studentNo: "CMS2402" })).toEqual({
+      ok: false,
+      reason: "NOT_LEADER",
+      leaderName: "Asha Ali",
+    });
+  });
+
+  it("shows the leader their class and team members", async () => {
+    find.mockResolvedValue(seat() as never);
+    const r = await enterChallenge(ID);
+    expect(r.ok && r.seat.className).toBe("CMS24-A");
+    expect(r.ok && r.seat.members).toEqual(["Bile Hassan"]);
+  });
+
+  it("a non-leader can't save the team's work either", async () => {
+    find.mockResolvedValue(seat({ isLeader: false }) as never);
+    const r = await saveChallengeWork({ ...ID, files });
+    expect(!r.ok && r.reason).toBe("NOT_LEADER");
+    expect(update).not.toHaveBeenCalled();
   });
 
   it("tells a contestant that their seat is open on another computer", async () => {

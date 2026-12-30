@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, Lock, Minus, Plus, School, Trash2, UserPlus, X } from "lucide-react";
+import { Crown, Loader2, Lock, Minus, Plus, School, Trash2, UserPlus, X } from "lucide-react";
 import { toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,6 +16,7 @@ import {
   addChallengeTeam,
   removeChallengeContestant,
   removeChallengeTeam,
+  setChallengeTeamLeader,
   updateChallengeTeam,
 } from "../actions";
 import type { ChallengeDetail } from "../queries";
@@ -125,6 +126,7 @@ function TeamCard({ team }: { team: Team }) {
   const inTeam = new Set(team.contestants.map((c) => c.studentId));
   const full = team.contestants.length >= team.maxContestants;
   const started = team.contestants.some((c) => c.started);
+  const leader = team.contestants.find((c) => c.isLeader);
 
   async function run(key: string, fn: () => Promise<unknown>, ok: string, fail: string) {
     setBusy(key);
@@ -156,6 +158,15 @@ function TeamCard({ team }: { team: Team }) {
             <p className="truncate font-semibold">{team.className}</p>
             <p className={cn("text-xs", full ? "text-emerald-700" : "text-muted-foreground")}>
               {team.contestants.length} of {team.maxContestants} contestants{full ? " — complete" : ""}
+            </p>
+            <p className="text-xs text-muted-foreground">
+              {leader ? (
+                <>
+                  Signs in: <span className="font-medium text-foreground">{leader.studentNo}</span> (leader)
+                </>
+              ) : (
+                "Add a student — the first one becomes the leader."
+              )}
             </p>
           </div>
         </div>
@@ -198,13 +209,37 @@ function TeamCard({ team }: { team: Team }) {
       <ul className="flex flex-col divide-y divide-border">
         {team.contestants.map((c, i) => (
           <li key={c.id} className="flex items-center gap-3 px-4 py-2.5">
-            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold">
-              {i + 1}
+            <span
+              className={cn(
+                "flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold",
+                c.isLeader ? "bg-amber-100 text-amber-700" : "bg-muted"
+              )}
+            >
+              {c.isLeader ? <Crown className="size-3.5" /> : i + 1}
             </span>
             <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium">{c.fullName}</p>
+              <p className="flex items-center gap-1.5 truncate text-sm font-medium">
+                {c.fullName}
+                {c.isLeader && (
+                  <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">Leader</span>
+                )}
+              </p>
               <p className="text-xs text-muted-foreground">{c.studentNo}</p>
             </div>
+            {!c.isLeader && !leader?.started && (
+              <Button
+                size="sm"
+                variant="ghost"
+                className="text-xs"
+                disabled={busy !== null}
+                title="Only the leader's ID opens the team's editor"
+                onClick={() =>
+                  run("lead", () => setChallengeTeamLeader(c.id), `${c.fullName} now leads ${team.className}.`, "Could not change the leader.")
+                }
+              >
+                <Crown /> Make leader
+              </Button>
+            )}
             {c.started ? (
               <span className="flex items-center gap-1 text-xs text-muted-foreground">
                 <Lock className="size-3" /> Started

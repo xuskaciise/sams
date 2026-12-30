@@ -38,7 +38,13 @@ async function clientIp() {
   return (h.get("x-forwarded-for") ?? "").split(",")[0].trim() || h.get("x-real-ip") || "unknown";
 }
 
-type Fail = { ok: false; reason: "INVALID" | "LOCKED_OUT" | "NO_MATCH"; retryInMinutes?: number };
+type Fail = {
+  ok: false;
+  reason: "INVALID" | "LOCKED_OUT" | "NO_MATCH" | "NOT_LEADER";
+  retryInMinutes?: number;
+  // NOT_LEADER: who leads this student's team (they sign in instead).
+  leaderName?: string;
+};
 
 async function resolve(input: Identity): Promise<
   | Fail
@@ -60,6 +66,11 @@ async function resolve(input: Identity): Promise<
     perIpWrong.fail(ip);
     return { ok: false, reason: "NO_MATCH" };
   }
+  // Only the team leader's ID opens the editor — one computer per class.
+  if (!c.isLeader) {
+    const leader = c.team.contestants.find((m) => m.isLeader);
+    return { ok: false, reason: "NOT_LEADER", leaderName: leader?.student.fullName };
+  }
   return { ok: true, ip, hash: sessionHash(parsed.data.sessionKey), c };
 }
 
@@ -72,7 +83,15 @@ function findContestant(token: string, studentNo: string) {
     include: {
       challenge: true,
       student: { select: { fullName: true, studentNo: true } },
-      team: { include: { class: { select: { name: true } } } },
+      team: {
+        include: {
+          class: { select: { name: true } },
+          contestants: {
+            select: { isLeader: true, student: { select: { fullName: true } } },
+            orderBy: { createdAt: "asc" },
+          },
+        },
+      },
     },
   });
 }
@@ -90,6 +109,8 @@ function seatState(c: { status: string; lockedAt: Date | null; startedAt: Date |
 export interface SeatInfo {
   fullName: string;
   className: string;
+  // The other students on the team (they code together on this computer).
+  members: string[];
   phase: ChallengePhase;
   startsAt: string;
   endsAt: string;
@@ -101,6 +122,7 @@ function seatInfo(c: NonNullable<Awaited<ReturnType<typeof findContestant>>>, ha
   return {
     fullName: c.student.fullName,
     className: c.team.class.name,
+    members: c.team.contestants.filter((m) => !m.isLeader).map((m) => m.student.fullName),
     phase: challengePhase(c.challenge.startsAt, c.challenge.endsAt),
     startsAt: c.challenge.startsAt.toISOString(),
     endsAt: c.challenge.endsAt.toISOString(),
@@ -121,6 +143,7 @@ export interface ChallengeWorkspace {
   instructions: string;
   imageDataUrl: string | null;
   language: CodingLanguageValue;
+  className: string;
   files: CodingFile[];
   endsAt: string;
   violations: number;
@@ -208,6 +231,7 @@ export async function startChallenge(input: Identity): Promise<StartResult> {
       instructions: c.challenge.instructions,
       imageDataUrl: c.challenge.imageDataUrl,
       language: c.challenge.language,
+      className: c.team.class.name,
       files: readFiles(fresh),
       endsAt: c.challenge.endsAt.toISOString(),
       violations,

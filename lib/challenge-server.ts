@@ -38,7 +38,6 @@ export async function getChallengePublicInfo(token: string): Promise<ChallengePu
 
 export interface PublicStandings {
   classes: { className: string; total: number; rank: number }[];
-  top: { rank: number; fullName: string; className: string; score: number | null }[];
 }
 
 // Shown on the public page after the end, once the admin publishes results.
@@ -47,7 +46,8 @@ export async function getPublicStandings(token: string): Promise<PublicStandings
     where: { token, deletedAt: null, resultsPublished: true },
     include: {
       teams: { include: { class: { select: { name: true } } } },
-      contestants: { include: { student: { select: { studentNo: true, fullName: true } } } },
+      // The leader's seat holds each team's work and score.
+      contestants: { where: { isLeader: true }, include: { student: { select: { studentNo: true, fullName: true } } } },
     },
   });
   if (!c || challengePhase(c.startsAt, c.endsAt) !== "ENDED") return null;
@@ -64,13 +64,6 @@ export async function getPublicStandings(token: string): Promise<PublicStandings
   );
   return {
     classes: board.classes.map((r) => ({ className: r.className, total: r.total, rank: r.rank })),
-    // Names only — never student IDs — on a public page.
-    top: board.individuals.slice(0, 10).map((r) => ({
-      rank: r.rank,
-      fullName: r.fullName,
-      className: r.className,
-      score: r.score,
-    })),
   };
 }
 

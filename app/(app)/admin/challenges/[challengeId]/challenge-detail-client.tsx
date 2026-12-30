@@ -211,7 +211,7 @@ export function ChallengeDetailClient({
             <p className="text-sm font-semibold">Contestants&apos; link</p>
             <p className="truncate font-mono text-xs text-muted-foreground">{link}</p>
             <p className="mt-1 text-xs text-muted-foreground">
-              Only the students you picked can enter. They need a computer: the editor runs in full screen.
+              Each class signs in with its team leader&apos;s student ID, on one computer. The editor runs in full screen.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -240,7 +240,7 @@ export function ChallengeDetailClient({
         </div>
 
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-          <Stat icon={Users} label="Contestants" value={rows.length} />
+          <Stat icon={Users} label="Teams" value={rows.length} />
           <Stat icon={MonitorPlay} label="Coding now" value={counts.coding} tone="sky" />
           <Stat icon={Trophy} label="Submitted" value={counts.submitted} tone="emerald" />
           <Stat icon={ShieldAlert} label="Locked" value={counts.locked} tone="red" />
@@ -275,7 +275,7 @@ export function ChallengeDetailClient({
         <div className="overflow-hidden rounded-xl border border-border bg-card">
           {rows.length === 0 ? (
             <p className="px-5 py-10 text-center text-sm text-muted-foreground">
-              No contestants yet. Add them under Classes &amp; contestants.
+              No teams yet. Add classes and their students under Classes &amp; contestants.
             </p>
           ) : (
             challenge.teams.map((t) => {
@@ -297,7 +297,12 @@ export function ChallengeDetailClient({
                             title={online ? "Online" : "Offline"}
                           />
                           <div className="min-w-40 flex-1">
-                            <p className="text-sm font-medium">{r.fullName}</p>
+                            <p className="text-sm font-medium">
+                              {r.fullName} <span className="text-xs font-normal text-amber-700">(leader)</span>
+                            </p>
+                            {r.members.length > 0 && (
+                              <p className="text-xs text-muted-foreground">With {r.members.map((m) => m.fullName).join(", ")}</p>
+                            )}
                             <p className="text-xs text-muted-foreground">
                               {r.studentNo}
                               {r.userAgent && (
@@ -366,7 +371,7 @@ export function ChallengeDetailClient({
       )}
 
       {tab === "board" && (
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="mx-auto w-full max-w-2xl">
           <div className="rounded-xl border border-border bg-card">
             <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
               <p className="font-semibold">Classes</p>
@@ -392,7 +397,7 @@ export function ChallengeDetailClient({
                   <div className="flex-1">
                     <p className="font-medium">{c.className}</p>
                     <p className="text-xs text-muted-foreground">
-                      {c.scored} of {c.contestants} scored · average {c.average}
+                      {teamLine(rows.find((r) => r.teamId === c.teamId))}
                     </p>
                   </div>
                   <span className="text-lg font-bold tabular-nums">{c.total}</span>
@@ -401,26 +406,9 @@ export function ChallengeDetailClient({
             </ol>
             {counts.scored < rows.length && (
               <p className="border-t border-border px-4 py-2 text-xs text-amber-700">
-                {`${rows.length - counts.scored} contestant${rows.length - counts.scored === 1 ? " isn't" : "s aren't"} scored yet — they count as 0.`}
+                {`${rows.length - counts.scored} team${rows.length - counts.scored === 1 ? " isn't" : "s aren't"} scored yet — they count as 0.`}
               </p>
             )}
-          </div>
-          <div className="rounded-xl border border-border bg-card">
-            <p className="border-b border-border px-4 py-3 font-semibold">Contestants</p>
-            <ol className="divide-y divide-border">
-              {board.individuals.map((r) => (
-                <li key={r.id} className="flex items-center gap-3 px-4 py-2.5">
-                  <RankBadge rank={r.rank} />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium">{r.fullName}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {r.studentNo} · {r.className}
-                    </p>
-                  </div>
-                  <span className="text-sm font-semibold tabular-nums">{r.score ?? "—"}</span>
-                </li>
-              ))}
-            </ol>
           </div>
         </div>
       )}
@@ -519,6 +507,12 @@ function StatusBadge({ row }: { row: MonitorRow }) {
     );
   if (row.status === "CODING") return <Badge className="bg-sky-100 text-sky-800">Coding</Badge>;
   return <Badge variant="outline">Not started</Badge>;
+}
+
+function teamLine(row: MonitorRow | undefined) {
+  if (!row) return "No students yet";
+  const names = [row.fullName, ...row.members.map((m) => m.fullName)];
+  return `${names.join(", ")}${row.score === null ? " · not scored yet" : ""}`;
 }
 
 function RankBadge({ rank }: { rank: number }) {

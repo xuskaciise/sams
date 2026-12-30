@@ -5,6 +5,7 @@ import {
   AlertTriangle,
   Check,
   Clock,
+  School,
   Eye,
   EyeOff,
   FileText,
@@ -301,9 +302,22 @@ export function Arena({
         <img src="/siu_wordmark_white.png" alt="SIU" className="hidden h-6 w-auto sm:block" />
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-semibold">{initial.title}</p>
-          <p className="truncate text-xs text-slate-400">
-            {seat.fullName} · {seat.className}
-          </p>
+          <p className="truncate text-xs text-slate-400">Team leader: {seat.fullName}</p>
+        </div>
+        {/* What everyone in the room looks at: whose screen this is, and the time left. */}
+        <div className="flex shrink-0 items-center gap-2">
+          <span className="flex items-center gap-2 rounded-lg bg-[#294898] px-3 py-1.5 text-base font-bold tracking-wide text-white">
+            <School className="size-4" /> {initial.className}
+          </span>
+          <span
+            className={cn(
+              "flex items-center gap-2 rounded-lg px-3 py-1.5 font-mono text-xl font-bold tabular-nums",
+              left < 5 * 60_000 ? "animate-pulse bg-red-600 text-white" : "bg-white/10 text-white"
+            )}
+            title="Time left"
+          >
+            <Clock className="size-4" /> {formatDuration(left)}
+          </span>
         </div>
         <span
           className={cn(
@@ -326,14 +340,6 @@ export function Arena({
           ) : (
             "Editing…"
           )}
-        </span>
-        <span
-          className={cn(
-            "flex items-center gap-1.5 rounded-md px-2.5 py-1 font-mono text-sm font-bold tabular-nums",
-            left < 5 * 60_000 ? "bg-red-600 text-white" : "bg-white/10"
-          )}
-        >
-          <Clock className="size-3.5" /> {formatDuration(left)}
         </span>
         <button
           onClick={() => void save()}

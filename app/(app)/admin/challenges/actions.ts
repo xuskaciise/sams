@@ -219,8 +219,10 @@ export async function addChallengeContestant(teamId: string, studentId: string) 
     select: { id: true },
   });
   if (taken) throw new Error("ALREADY_CONTESTANT");
+  // The first student added leads the team (the admin can change it).
+  const hasLeader = await prisma.codingChallengeContestant.count({ where: { teamId, isLeader: true } });
   const c = await prisma.codingChallengeContestant.create({
-    data: { challengeId: team.challengeId, teamId, studentId },
+    data: { challengeId: team.challengeId, teamId, studentId, isLeader: hasLeader === 0 },
   });
   await audit({
     userId: user.id,
@@ -246,13 +248,50 @@ export async function removeChallengeContestant(id: string) {
   const user = await requirePermission(KEY);
   const c = await ownContestant(id);
   if (c.startedAt) throw new Error("CONTESTANT_STARTED");
-  await prisma.codingChallengeContestant.delete({ where: { id } });
+  // Removing the leader: the next student (first added) leads instead.
+  const next = c.isLeader
+    ? await prisma.codingChallengeContestant.findFirst({
+        where: { teamId: c.teamId, id: { not: id } },
+        orderBy: { createdAt: "asc" },
+        select: { id: true },
+      })
+    : null;
+  await prisma.$transaction([
+    prisma.codingChallengeContestant.delete({ where: { id } }),
+    ...(next ? [prisma.codingChallengeContestant.update({ where: { id: next.id }, data: { isLeader: true } })] : []),
+  ]);
   await audit({
     userId: user.id,
     action: "CODING_CHALLENGE_CONTESTANT_REMOVED",
     entity: "CodingChallenge",
     entityId: c.challengeId,
     oldValue: { studentNo: c.student.studentNo },
+  });
+  paths(c.challengeId);
+}
+
+// Make this student the team's leader — the only ID that opens the team's
+// editor. Not once the current leader has started (the team's work is theirs).
+export async function setChallengeTeamLeader(id: string) {
+  const user = await requirePermission(KEY);
+  const c = await ownContestant(id);
+  if (c.isLeader) return;
+  const current = await prisma.codingChallengeContestant.findFirst({
+    where: { teamId: c.teamId, isLeader: true },
+    include: { student: { select: { studentNo: true } } },
+  });
+  if (current?.startedAt) throw new Error("LEADER_STARTED");
+  await prisma.$transaction([
+    prisma.codingChallengeContestant.updateMany({ where: { teamId: c.teamId, isLeader: true }, data: { isLeader: false } }),
+    prisma.codingChallengeContestant.update({ where: { id }, data: { isLeader: true } }),
+  ]);
+  await audit({
+    userId: user.id,
+    action: "CODING_CHALLENGE_LEADER_CHANGED",
+    entity: "CodingChallenge",
+    entityId: c.challengeId,
+    oldValue: { leader: current?.student.studentNo ?? null },
+    newValue: { leader: c.student.studentNo, teamId: c.teamId },
   });
   paths(c.challengeId);
 }
@@ -335,6 +374,7 @@ export interface MonitorRow {
   lastSavedAt: string | null;
   userAgent: string | null;
   hasComputer: boolean;
+  members: { studentNo: string; fullName: string }[];
   score: number | null;
   judgeNote: string | null;
   codeChars: number;
@@ -343,11 +383,13 @@ export interface MonitorRow {
 export async function getChallengeMonitor(challengeId: string): Promise<{ rows: MonitorRow[]; now: string }> {
   await requirePermission(KEY);
   await ownChallenge(challengeId);
-  const list = await prisma.codingChallengeContestant.findMany({
+  const all = await prisma.codingChallengeContestant.findMany({
     where: { challengeId },
     include: { student: { select: { studentNo: true, fullName: true } } },
-    orderBy: { student: { fullName: "asc" } },
+    orderBy: { createdAt: "asc" },
   });
+  // One row per team: the leader's seat holds the team's work and score.
+  const list = all.filter((c) => c.isLeader);
   return {
     now: new Date().toISOString(),
     rows: list.map((c) => ({
@@ -365,6 +407,9 @@ export async function getChallengeMonitor(challengeId: string): Promise<{ rows: 
       lastSavedAt: c.lastSavedAt?.toISOString() ?? null,
       userAgent: c.userAgent,
       hasComputer: c.sessionHash !== null,
+      members: all
+        .filter((m) => m.teamId === c.teamId && !m.isLeader)
+        .map((m) => ({ studentNo: m.student.studentNo, fullName: m.student.fullName })),
       score: c.score === null ? null : Number(c.score),
       judgeNote: c.judgeNote,
       codeChars: readFiles(c.files).reduce((n, f) => n + (f.name.endsWith("/") ? 0 : f.content.length), 0),

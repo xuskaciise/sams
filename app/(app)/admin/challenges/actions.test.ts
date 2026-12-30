@@ -7,7 +7,15 @@ vi.mock("@/lib/db", () => ({
   prisma: {
     codingChallenge: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn() },
     codingChallengeTeam: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn(), delete: vi.fn() },
-    codingChallengeContestant: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn(), delete: vi.fn(), count: vi.fn() },
+    codingChallengeContestant: {
+      findFirst: vi.fn(),
+      create: vi.fn(),
+      update: vi.fn(),
+      updateMany: vi.fn(),
+      delete: vi.fn(),
+      count: vi.fn(),
+    },
+    $transaction: vi.fn(async (ops: unknown[]) => ops),
     course: { findFirst: vi.fn() },
     class: { findFirst: vi.fn() },
     student: { findFirst: vi.fn() },
@@ -23,6 +31,7 @@ import {
   createChallenge,
   removeChallengeContestant,
   scoreChallengeContestant,
+  setChallengeTeamLeader,
   unlockChallengeContestant,
   updateChallenge,
 } from "./actions";
@@ -139,6 +148,52 @@ describe("classes and contestants", () => {
     } as never);
     await expect(removeChallengeContestant("c1")).rejects.toThrow("CONTESTANT_STARTED");
     expect(prisma.codingChallengeContestant.delete).not.toHaveBeenCalled();
+  });
+});
+
+describe("team leader", () => {
+  const team = { id: "t1", challengeId: "ch-1", classId: "cl-a", maxContestants: 3, _count: { contestants: 0 } };
+  const student = { id: "s1", studentNo: "CMS2401", fullName: "Asha" };
+
+  it("the first student added leads the team", async () => {
+    vi.mocked(prisma.codingChallengeTeam.findFirst).mockResolvedValue(team as never);
+    vi.mocked(prisma.student.findFirst).mockResolvedValue(student as never);
+    vi.mocked(prisma.codingChallengeContestant.findFirst).mockResolvedValue(null);
+    vi.mocked(prisma.codingChallengeContestant.count).mockResolvedValue(0);
+    vi.mocked(prisma.codingChallengeContestant.create).mockResolvedValue({ id: "c1" } as never);
+    await addChallengeContestant("t1", "s1");
+    expect(vi.mocked(prisma.codingChallengeContestant.create).mock.calls[0][0].data).toMatchObject({ isLeader: true });
+  });
+
+  it("later students are members, not leaders", async () => {
+    vi.mocked(prisma.codingChallengeTeam.findFirst).mockResolvedValue(team as never);
+    vi.mocked(prisma.student.findFirst).mockResolvedValue(student as never);
+    vi.mocked(prisma.codingChallengeContestant.findFirst).mockResolvedValue(null);
+    vi.mocked(prisma.codingChallengeContestant.count).mockResolvedValue(1);
+    vi.mocked(prisma.codingChallengeContestant.create).mockResolvedValue({ id: "c2" } as never);
+    await addChallengeContestant("t1", "s1");
+    expect(vi.mocked(prisma.codingChallengeContestant.create).mock.calls[0][0].data).toMatchObject({ isLeader: false });
+  });
+
+  it("the leader can't change once the current leader has started", async () => {
+    vi.mocked(prisma.codingChallengeContestant.findFirst)
+      .mockResolvedValueOnce({ id: "c2", teamId: "t1", challengeId: "ch-1", isLeader: false, student, challenge: {} } as never)
+      .mockResolvedValueOnce({ id: "c1", startedAt: new Date(), student: { studentNo: "CMS2400" } } as never);
+    await expect(setChallengeTeamLeader("c2")).rejects.toThrow("LEADER_STARTED");
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it("makes a new leader and clears the old one", async () => {
+    vi.mocked(prisma.codingChallengeContestant.findFirst)
+      .mockResolvedValueOnce({ id: "c2", teamId: "t1", challengeId: "ch-1", isLeader: false, student, challenge: {} } as never)
+      .mockResolvedValueOnce({ id: "c1", startedAt: null, student: { studentNo: "CMS2400" } } as never);
+    await setChallengeTeamLeader("c2");
+    expect(prisma.codingChallengeContestant.updateMany).toHaveBeenCalledWith({
+      where: { teamId: "t1", isLeader: true },
+      data: { isLeader: false },
+    });
+    expect(prisma.codingChallengeContestant.update).toHaveBeenCalledWith({ where: { id: "c2" }, data: { isLeader: true } });
+    expect(audit).toHaveBeenCalledWith(expect.objectContaining({ action: "CODING_CHALLENGE_LEADER_CHANGED" }));
   });
 });
 

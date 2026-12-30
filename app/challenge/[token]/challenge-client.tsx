@@ -51,6 +51,7 @@ type Stage =
 const FAIL_TEXT: Record<string, string> = {
   INVALID: "Type your student ID.",
   NO_MATCH: "This student ID isn't on the list of contestants for this challenge. Check it, or ask the organiser.",
+  NOT_LEADER: "Only your team leader's ID opens the editor — your class codes together on one computer.",
   LOCKED_OUT: "Too many tries from this network. Wait a few minutes and try again.",
 };
 
@@ -83,7 +84,13 @@ export function ChallengeClient({
       try {
         const r = await enterChallenge({ token, studentNo: id, sessionKey: sessionKey.current });
         if (!r.ok) {
-          setError(r.reason === "LOCKED_OUT" && r.retryInMinutes ? `${FAIL_TEXT.LOCKED_OUT} (${r.retryInMinutes} min)` : FAIL_TEXT[r.reason]);
+          setError(
+            r.reason === "LOCKED_OUT" && r.retryInMinutes
+              ? `${FAIL_TEXT.LOCKED_OUT} (${r.retryInMinutes} min)`
+              : r.reason === "NOT_LEADER" && r.leaderName
+                ? `${FAIL_TEXT.NOT_LEADER} Ask ${r.leaderName} to sign in with their ID.`
+                : FAIL_TEXT[r.reason]
+          );
           sessionStorage.removeItem(studentStore(token));
           setStage({ kind: "id" });
           return;
@@ -243,7 +250,7 @@ export function ChallengeClient({
             >
               <Countdown startsIn={infoStartsIn} endsIn={infoEndsIn} />
               <label className="flex flex-col gap-2">
-                <span className="text-sm font-medium">Your student ID</span>
+                <span className="text-sm font-medium">Team leader&apos;s student ID</span>
                 <input
                   value={studentNo}
                   onChange={(e) => setStudentNo(e.target.value)}
@@ -342,8 +349,14 @@ function SeatScreen({
           {seat.fullName.charAt(0)}
         </span>
         <div className="min-w-0 flex-1">
-          <p className="font-semibold">{seat.fullName}</p>
-          <p className="text-sm text-slate-500">Competing for {seat.className}</p>
+          <p className="flex items-center gap-1.5 font-semibold">
+            {seat.fullName}
+            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">Team leader</span>
+          </p>
+          <p className="text-sm text-slate-500">
+            Competing for <span className="font-semibold text-slate-700">{seat.className}</span>
+            {seat.members.length > 0 && <> · with {seat.members.join(", ")}</>}
+          </p>
         </div>
         <button onClick={onSignOut} className="flex items-center gap-1 text-sm text-slate-500 hover:text-slate-800">
           <LogOut className="size-4" /> Not you?
@@ -447,30 +460,15 @@ function Done({ title, text, children }: { title: string; text: string; children
 function Standings({ standings }: { standings: PublicStandings }) {
   const medal = (r: number) => (r === 1 ? "🥇" : r === 2 ? "🥈" : r === 3 ? "🥉" : r);
   return (
-    <div className="grid gap-4 sm:grid-cols-2">
+    <div>
       <div className="rounded-xl border border-slate-200">
-        <p className="border-b border-slate-200 px-4 py-2.5 text-sm font-semibold">Classes</p>
+        <p className="border-b border-slate-200 px-4 py-2.5 text-sm font-semibold">Results</p>
         <ol className="divide-y divide-slate-100">
           {standings.classes.map((c) => (
             <li key={c.className} className="flex items-center gap-3 px-4 py-2.5 text-sm">
               <span className="w-6 text-center">{medal(c.rank)}</span>
               <span className="flex-1 font-medium">{c.className}</span>
               <span className="font-bold tabular-nums">{c.total}</span>
-            </li>
-          ))}
-        </ol>
-      </div>
-      <div className="rounded-xl border border-slate-200">
-        <p className="border-b border-slate-200 px-4 py-2.5 text-sm font-semibold">Top contestants</p>
-        <ol className="divide-y divide-slate-100">
-          {standings.top.map((t, i) => (
-            <li key={i} className="flex items-center gap-3 px-4 py-2.5 text-sm">
-              <span className="w-6 text-center">{medal(t.rank)}</span>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate font-medium">{t.fullName}</span>
-                <span className="text-xs text-slate-500">{t.className}</span>
-              </span>
-              <span className="font-bold tabular-nums">{t.score ?? "—"}</span>
             </li>
           ))}
         </ol>

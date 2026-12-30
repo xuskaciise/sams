@@ -10826,4 +10826,23 @@ New feature — Coding Challenges, class vs class (branch
     a real browser (create → contestants → full screen → warning → lock →
     unlock → submit → score → leaderboard) on a throwaway local Postgres.
 
+Follow-up — Coding Challenges: one TEAM LEADER per class, one computer per
+  class (branch `feature/challenge-team-leader`, migration
+  `20261231000000_challenge_team_leader`: `CodingChallengeContestant.isLeader`,
+  backfilled to the started-or-first-added contestant of each team). Replaces
+  "each contestant codes individually": a class now codes TOGETHER, and only
+  the leader's student ID opens the editor (`/challenge/[token]` refuses any
+  other team member with `NOT_LEADER` + the leader's name, on enter AND every
+  save/submit/heartbeat/violation). The team's files, warnings, lock and SCORE
+  live on the leader's row; the other contestants are listed team members.
+  Admin: the first student added leads (`addChallengeContestant`); "Make
+  leader" (`setChallengeTeamLeader`, audited `CODING_CHALLENGE_LEADER_CHANGED`)
+  is refused once the current leader started (`LEADER_STARTED`); removing the
+  leader promotes the next one. Live & scoring and the Leaderboard show one row
+  per class (leader + "With …" members); class score = the leader row's score;
+  the public standings show classes only. The editor's top bar shows the CLASS
+  NAME and a large timer (red + pulsing under 5 min); the seat screen shows
+  "Team leader" and the members. Tests: leader cases in both challenge action
+  test files. Verified in a browser.
+
 Update this section whenever a phase is completed.

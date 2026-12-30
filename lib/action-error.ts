@@ -143,6 +143,7 @@ export function getActionErrorMessage(
       ENDS_IN_PAST: "The end time has already passed. Pick a later start or a longer time.",
       COURSE_NOT_FOUND: "That subject (course) no longer exists.",
       ALREADY_SUBMITTED: "They have already submitted their work.",
+      LEADER_STARTED: "The current leader has already started — the leader can't change now.",
     };
     if (challengeMessages[error.message]) return challengeMessages[error.message];
   }

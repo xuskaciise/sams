@@ -96,6 +96,7 @@ export async function getChallengeDetail(id: string) {
         studentId: x.student.id,
         studentNo: x.student.studentNo,
         fullName: x.student.fullName,
+        isLeader: x.isLeader,
         started: x.startedAt !== null,
       })),
       pool: students.filter((s) => s.classId === t.classId).map(({ id, studentNo, fullName }) => ({ id, studentNo, fullName })),

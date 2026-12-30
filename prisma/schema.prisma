@@ -2004,6 +2004,10 @@ model CodingChallengeContestant {
   challengeId     String                 @map("challenge_id")
   teamId          String                 @map("team_id")
   studentId       String                 @map("student_id")
+  // Each class team has ONE leader: only the leader's student ID opens the
+  // editor (one computer for the whole team), so the team's work, warnings
+  // and score live on the leader's row. The others are listed team members.
+  isLeader        Boolean                @default(false) @map("is_leader")
   files           Json?
   status          CodingSubmissionStatus @default(IN_PROGRESS)
   startedAt       DateTime?              @map("started_at")

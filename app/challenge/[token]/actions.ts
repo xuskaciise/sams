@@ -1,6 +1,7 @@
 "use server";
 
 import { headers } from "next/headers";
+import { autoScoreUpdate } from "@/lib/challenge-score";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { audit } from "@/lib/audit";
@@ -359,7 +360,20 @@ export async function submitChallengeWork(
   const now = new Date();
   await prisma.codingChallengeContestant.update({
     where: { id: r.c.id },
-    data: { files, lastSavedAt: now, lastSeenAt: now, status: "SUBMITTED", submittedAt: now },
+    data: {
+      files,
+      lastSavedAt: now,
+      lastSeenAt: now,
+      status: "SUBMITTED",
+      submittedAt: now,
+      // Compared with the example code right away; a judge can change it.
+      ...autoScoreUpdate(
+        { sampleFiles: readFiles(r.c.challenge.sampleFiles), maxScore: r.c.challenge.maxScore },
+        files,
+        !!r.c.scoredById,
+        now
+      ),
+    },
   });
   await audit({
     action: "CODING_CHALLENGE_SUBMITTED",

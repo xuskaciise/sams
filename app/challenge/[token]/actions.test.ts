@@ -243,4 +243,18 @@ describe("saving and submitting", () => {
     expect(r.ok).toBe(true);
     expect(update.mock.calls[0][0].data).toMatchObject({ status: "SUBMITTED", files });
   });
+
+  it("submit compares the work with the example and gives the score", async () => {
+    find.mockResolvedValue(seat({ scoredById: null }, { sampleFiles: files, maxScore: 20 }) as never);
+    await submitChallengeWork({ ...ID, files });
+    expect(update.mock.calls[0][0].data).toMatchObject({ autoScore: 20, score: 20 });
+  });
+
+  it("submit never replaces a score a judge gave by hand", async () => {
+    find.mockResolvedValue(seat({ scoredById: "admin-1" }, { sampleFiles: files, maxScore: 20 }) as never);
+    await submitChallengeWork({ ...ID, files });
+    const data = update.mock.calls[0][0].data as Record<string, unknown>;
+    expect(data.autoScore).toBe(20);
+    expect(data).not.toHaveProperty("score");
+  });
 });

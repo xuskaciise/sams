@@ -9,6 +9,7 @@ vi.mock("@/lib/db", () => ({
     codingChallengeTeam: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn(), delete: vi.fn() },
     codingChallengeContestant: {
       findFirst: vi.fn(),
+      findMany: vi.fn(),
       create: vi.fn(),
       update: vi.fn(),
       updateMany: vi.fn(),
@@ -28,6 +29,7 @@ import { prisma } from "@/lib/db";
 import {
   addChallengeContestant,
   addChallengeTeam,
+  autoScoreChallengeTeams,
   createChallenge,
   getChallengeScreen,
   removeChallengeContestant,
@@ -320,5 +322,42 @@ describe("live screen", () => {
       codeChars: 11,
     });
     expect(s.teams[1]).toMatchObject({ status: "NOT_STARTED", leader: null, files: [] });
+  });
+});
+
+describe("automatic scoring", () => {
+  const sample = [{ name: "index.html", content: "<h1>Shop</h1><p>Phone $299</p>" }];
+
+  it("scores every started team, keeping a judge's score", async () => {
+    vi.mocked(prisma.codingChallenge.findFirst).mockResolvedValue({ id: "ch-1", sampleFiles: sample, maxScore: 10 } as never);
+    vi.mocked(prisma.codingChallengeContestant.findMany).mockResolvedValue([
+      { id: "a", files: sample, scoredById: null },
+      { id: "b", files: sample, scoredById: "admin-1" },
+    ] as never);
+    const r = await autoScoreChallengeTeams("ch-1");
+    expect(r).toEqual({ scored: 2, skipped: 0 });
+    const calls = vi.mocked(prisma.codingChallengeContestant.update).mock.calls.map((c) => c[0]);
+    expect(calls[0]).toMatchObject({ where: { id: "a" }, data: { autoScore: 10, score: 10 } });
+    expect(calls[1].data).toMatchObject({ autoScore: 10 });
+    expect(calls[1].data).not.toHaveProperty("score");
+    expect(audit).toHaveBeenCalledWith(expect.objectContaining({ action: "CODING_CHALLENGE_AUTO_SCORED" }));
+  });
+
+  it("needs example code", async () => {
+    vi.mocked(prisma.codingChallenge.findFirst).mockResolvedValue({ id: "ch-1", sampleFiles: null, maxScore: 10 } as never);
+    await expect(autoScoreChallengeTeams("ch-1")).rejects.toThrow("NO_SAMPLE");
+  });
+
+  it("clearing a judge's score goes back to the automatic one", async () => {
+    vi.mocked(prisma.codingChallengeContestant.findFirst).mockResolvedValue({
+      id: "c1",
+      challengeId: "ch-1",
+      score: 4,
+      autoScore: 7.5,
+      student: { studentNo: "X1" },
+      challenge: { maxScore: 10 },
+    } as never);
+    await scoreChallengeContestant({ contestantId: "c1", score: null, note: "" });
+    expect(vi.mocked(prisma.codingChallengeContestant.update).mock.calls[0][0].data).toMatchObject({ score: 7.5, scoredById: null });
   });
 });

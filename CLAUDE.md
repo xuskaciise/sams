@@ -10911,4 +10911,23 @@ Follow-up — Coding Challenges: live screen for the hall + editor that
     copy; cleared after Submit. The server still checks the deadline, lock and
     computer on every save.
 
+Follow-up — Coding Challenges: automatic scoring against the expected
+  design (branch `feature/challenge-auto-score`, migration
+  `20261231030000_challenge_auto_score`: `auto_score`, `auto_score_detail` on
+  `coding_challenge_contestants`). `lib/challenge-score.ts` (pure, tested)
+  compares a team's files with the challenge's example code: structure (HTML
+  elements + their order, 35%), content (visible words, 25%), style (CSS
+  `property:value` from files, `<style>` and inline, 30%) and details
+  (classes, ids, image names, links, 10%) → a percent → a score out of
+  `maxScore`. It reads the code, it doesn't render it (same look written
+  differently scores lower). On Submit (`submitChallengeWork`) the score is
+  computed and written as `autoScore`, and as `score` unless a judge already
+  scored by hand (`scoredById`). "Score all automatically" on the Work &
+  scoring tab (`autoScoreChallengeTeams`, `challenge.manage`, audited
+  `CODING_CHALLENGE_AUTO_SCORED`) scores every started team, also ones that
+  never submitted; `NO_SAMPLE` when there's no example. Rows show "Automatic"
+  or "Judge · auto N" (hover = the four parts); the score bar in Review shows
+  the automatic score and parts. A judge's score always wins; clearing it
+  goes back to the automatic one.
+
 Update this section whenever a phase is completed.

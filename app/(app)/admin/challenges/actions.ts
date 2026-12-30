@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { autoScoreUpdate, type AutoScoreParts } from "@/lib/challenge-score";
 import { formatClassLabel } from "@/lib/class-label";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
@@ -361,14 +362,17 @@ export async function scoreChallengeContestant(input: { contestantId: string; sc
   const data = scoreSchema.parse(input);
   const c = await ownContestant(data.contestantId);
   if (data.score !== null && data.score > c.challenge.maxScore) throw new Error("SCORE_ABOVE_MAX");
-  const score = data.score === null ? null : Math.round(data.score * 100) / 100;
+  const manual = data.score === null ? null : Math.round(data.score * 100) / 100;
+  // Clearing the box goes back to the automatic score, when there is one.
+  const auto = c.autoScore === null ? null : Number(c.autoScore);
+  const score = manual ?? auto;
   await prisma.codingChallengeContestant.update({
     where: { id: c.id },
     data: {
       score,
       judgeNote: data.note || null,
       scoredAt: score === null ? null : new Date(),
-      scoredById: score === null ? null : user.id,
+      scoredById: manual === null ? null : user.id,
     },
   });
   await audit({
@@ -404,6 +408,11 @@ export interface MonitorRow {
   judgeNote: string | null;
   codeChars: number;
   pasteAttempts: number;
+  // Automatic comparison with the example (null = not scored that way yet).
+  autoScore: number | null;
+  autoParts: AutoScoreParts | null;
+  // true = a judge gave the score by hand; false = it's the automatic one.
+  judged: boolean;
 }
 
 export async function getChallengeMonitor(challengeId: string): Promise<{ rows: MonitorRow[]; now: string }> {
@@ -440,6 +449,9 @@ export async function getChallengeMonitor(challengeId: string): Promise<{ rows: 
       judgeNote: c.judgeNote,
       codeChars: readFiles(c.files).reduce((n, f) => n + (f.name.endsWith("/") ? 0 : f.content.length), 0),
       pasteAttempts: c.pasteAttempts,
+      autoScore: c.autoScore === null ? null : Number(c.autoScore),
+      autoParts: (c.autoScoreDetail as { parts?: AutoScoreParts } | null)?.parts ?? null,
+      judged: c.scoredById !== null,
     })),
   };
 }
@@ -557,4 +569,31 @@ export async function getChallengeScreenAssets(challengeId: string): Promise<Cod
   await requirePermission(KEY);
   const c = await ownChallenge(challengeId);
   return readFiles(c.assetFiles);
+}
+
+// Compares every team that has work with the example code. Teams a judge has
+// scored by hand keep their score (their automatic score is still updated).
+export async function autoScoreChallengeTeams(challengeId: string): Promise<{ scored: number; skipped: number }> {
+  const user = await requirePermission(KEY);
+  const challenge = await ownChallenge(challengeId);
+  const sampleFiles = readFiles(challenge.sampleFiles);
+  if (sampleFiles.length === 0) throw new Error("NO_SAMPLE");
+  const leaders = await prisma.codingChallengeContestant.findMany({
+    where: { challengeId, isLeader: true, startedAt: { not: null } },
+    select: { id: true, files: true, scoredById: true },
+  });
+  const now = new Date();
+  const updates = leaders
+    .map((c) => ({ id: c.id, data: autoScoreUpdate({ sampleFiles, maxScore: challenge.maxScore }, readFiles(c.files), !!c.scoredById, now) }))
+    .filter((u) => Object.keys(u.data).length > 0);
+  await prisma.$transaction(updates.map((u) => prisma.codingChallengeContestant.update({ where: { id: u.id }, data: u.data })));
+  await audit({
+    userId: user.id,
+    action: "CODING_CHALLENGE_AUTO_SCORED",
+    entity: "CodingChallenge",
+    entityId: challengeId,
+    newValue: { scored: updates.length, skipped: leaders.length - updates.length },
+  });
+  paths(challengeId);
+  return { scored: updates.length, skipped: leaders.length - updates.length };
 }

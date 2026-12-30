@@ -14,6 +14,7 @@ import {
   MessageCircle,
   MonitorPlay,
   Pencil,
+  Sparkles,
   ShieldAlert,
   Trash2,
   Trophy,
@@ -30,6 +31,7 @@ import { utcToZonedLocal } from "@/lib/events";
 import { CAMPUS_TIME_ZONE } from "@/lib/timetable-now";
 import { cn } from "@/lib/utils";
 import {
+  autoScoreChallengeTeams,
   deleteChallenge,
   getChallengeMonitor,
   resetChallengeComputer,
@@ -58,6 +60,8 @@ const fmt = (iso: string) =>
     minute: "2-digit",
     timeZone: CAMPUS_TZ,
   }).format(new Date(iso));
+
+const pct = (n: number) => `${Math.round(n * 100)}%`;
 
 export function ChallengeDetailClient({
   challenge,
@@ -276,6 +280,27 @@ export function ChallengeDetailClient({
 
       {tab === "live" && (
         <div className="overflow-hidden rounded-xl border border-border bg-card">
+          {challenge.sampleFiles.length > 0 && rows.length > 0 && (
+            <div className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-3">
+              <p className="min-w-60 flex-1 text-sm text-muted-foreground">
+                Work is scored automatically against the expected design when a team submits. Scores you
+                give by hand are kept.
+              </p>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() =>
+                  act(
+                    () => autoScoreChallengeTeams(challenge.id),
+                    "Every team's work was compared with the expected design.",
+                    "Could not score automatically."
+                  )
+                }
+              >
+                <Sparkles /> Score all automatically
+              </Button>
+            </div>
+          )}
           {rows.length === 0 ? (
             <p className="px-5 py-10 text-center text-sm text-muted-foreground">
               No teams yet. Add classes and their students under Classes &amp; contestants.
@@ -334,8 +359,23 @@ export function ChallengeDetailClient({
                               {r.violations} warning{r.violations === 1 ? "" : "s"} · {r.lastViolation}
                             </span>
                           )}
-                          <span className="w-20 text-right text-sm font-semibold tabular-nums">
+                          <span className="w-24 text-right text-sm font-semibold tabular-nums">
                             {r.score === null ? <span className="text-muted-foreground">—</span> : `${r.score}/${challenge.maxScore}`}
+                            {r.score !== null && (
+                              <span
+                                className={cn(
+                                  "block text-[11px] font-medium",
+                                  r.judged ? "text-muted-foreground" : "text-indigo-700"
+                                )}
+                                title={
+                                  r.autoParts
+                                    ? `Automatic: structure ${pct(r.autoParts.structure)}, content ${pct(r.autoParts.content)}, style ${pct(r.autoParts.style)}, details ${pct(r.autoParts.details)}`
+                                    : undefined
+                                }
+                              >
+                                {r.judged ? (r.autoScore !== null ? `Judge · auto ${r.autoScore}` : "Judge") : "Automatic"}
+                              </span>
+                            )}
                           </span>
                           <div className="flex items-center gap-1">
                             {r.status === "LOCKED" && (

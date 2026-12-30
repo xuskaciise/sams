@@ -144,6 +144,7 @@ export function getActionErrorMessage(
       COURSE_NOT_FOUND: "That subject (course) no longer exists.",
       ALREADY_SUBMITTED: "They have already submitted their work.",
       LEADER_STARTED: "The current leader has already started — the leader can't change now.",
+      NO_SAMPLE: "Add the example code (expected design) to the challenge first, then score automatically.",
     };
     if (challengeMessages[error.message]) return challengeMessages[error.message];
   }

@@ -2031,6 +2031,10 @@ model CodingChallengeContestant {
   lastViolationAt DateTime?              @map("last_violation_at")
   lockedAt        DateTime?              @map("locked_at")
   score           Decimal?               @db.Decimal(5, 2)
+  // Automatic comparison with the example code, made on submit (see
+  // lib/challenge-score.ts). `score` takes it until a judge scores by hand.
+  autoScore       Decimal?               @map("auto_score") @db.Decimal(5, 2)
+  autoScoreDetail Json?                  @map("auto_score_detail")
   judgeNote       String?                @map("judge_note")
   scoredAt        DateTime?              @map("scored_at")
   scoredById      String?                @map("scored_by_id")

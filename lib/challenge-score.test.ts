@@ -81,3 +81,34 @@ describe("autoScoreUpdate", () => {
     expect(autoScoreUpdate({ sampleFiles: [], maxScore: 10 }, sample, false, now)).toEqual({});
   });
 });
+
+describe("look score", () => {
+  const sample = [{ name: "index.html", content: "<h1>Shop</h1><p>Fresh fruit</p><style>h1{color:red}</style>" }];
+  const work = [{ name: "index.html", content: "<h1>Shop</h1><p>Fruit</p>" }];
+
+  it("combines the page look (75%) with the code score", async () => {
+    const { autoScoreUpdate, autoScoreChallenge, workHash, LOOK_WEIGHT } = await import("./challenge-score");
+    const code = autoScoreChallenge(sample, work, 100)!;
+    const look = { percent: 90, parts: { layout: 0.9, text: 0.9, colors: 0.9, page: 0.9 }, hash: workHash(work) };
+    const data = autoScoreUpdate({ sampleFiles: sample, maxScore: 100 }, work, false, new Date(0), look);
+    const expected = Math.round((code.percent * (1 - LOOK_WEIGHT) + 90 * LOOK_WEIGHT) * 10) / 10;
+    expect(data.autoScore).toBe(expected);
+    expect(data.score).toBe(expected);
+    expect((data.autoScoreDetail as { codePercent: number }).codePercent).toBe(code.percent);
+  });
+
+  it("keeps a look only while the files are unchanged", async () => {
+    const { lookStillValid, workHash } = await import("./challenge-score");
+    const detail = { percent: 50, parts: {}, look: { percent: 80, parts: {}, hash: workHash(work) } };
+    expect(lookStillValid(detail, work)?.percent).toBe(80);
+    expect(lookStillValid(detail, [{ name: "index.html", content: "<h1>Changed</h1>" }])).toBeNull();
+    expect(lookStillValid({ percent: 50, parts: {} }, work)).toBeNull();
+  });
+
+  it("never replaces a judge's score", async () => {
+    const { autoScoreUpdate } = await import("./challenge-score");
+    const data = autoScoreUpdate({ sampleFiles: sample, maxScore: 100 }, work, true);
+    expect(data.score).toBeUndefined();
+    expect(data.autoScore).toBeTypeOf("number");
+  });
+});

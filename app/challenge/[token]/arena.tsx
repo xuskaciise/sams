@@ -13,6 +13,8 @@ import {
   FileText,
   Loader2,
   Maximize,
+  MonitorPlay,
+  X,
   PanelLeftClose,
   PanelLeftOpen,
   Save,
@@ -86,6 +88,13 @@ export function Arena({
   const [submitting, setSubmitting] = useState(false);
   const [showTask, setShowTask] = useState(true);
   const [showPreview, setShowPreview] = useState(meta.run !== "none");
+  // Output width in % of the work area (drag the divider), and the
+  // full-size "live server" view. It opens inside this page: a new tab would
+  // leave full screen and count as a warning.
+  const [previewWidth, setPreviewWidth] = useState(42);
+  const [dragging, setDragging] = useState(false);
+  const [liveOpen, setLiveOpen] = useState(false);
+  const workRef = useRef<HTMLDivElement>(null);
 
   const leaving = useRef(false); // true while WE exit full screen (submit / time up)
   const lastReport = useRef(0);
@@ -294,6 +303,7 @@ export function Arena({
         e.preventDefault();
         e.stopPropagation();
       }
+      if (e.key === "Escape") setLiveOpen(false);
       if ((e.ctrlKey || e.metaKey) && k === "s") {
         e.preventDefault();
         void save();
@@ -396,6 +406,26 @@ export function Arena({
   const file = files.find((f) => f.name === active);
   const warned = violations > 0;
   const blocked = !fullscreen || warning !== null;
+
+  // Drag the divider between the editor and the output. While dragging, an
+  // overlay covers the output iframe, which would otherwise swallow the mouse.
+  function startResize(e: React.PointerEvent) {
+    e.preventDefault();
+    const area = workRef.current?.getBoundingClientRect();
+    if (!area) return;
+    setDragging(true);
+    const move = (ev: PointerEvent) => {
+      const pct = ((area.right - ev.clientX) / area.width) * 100;
+      setPreviewWidth(Math.min(80, Math.max(15, pct)));
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      setDragging(false);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  }
 
   return (
     <div className="flex h-dvh flex-col bg-[#1e1e1e] text-slate-100">
@@ -537,10 +567,18 @@ export function Arena({
                 <Sparkles className="size-3.5 text-amber-300" /> Expected design
               </button>
             )}
+            {view === "code" && meta.run === "web" && (
+              <button
+                onClick={() => setLiveOpen(true)}
+                className="ml-auto flex items-center gap-1 rounded px-2 py-1 text-xs text-slate-400 hover:bg-white/10 hover:text-white"
+              >
+                <MonitorPlay className="size-3.5" /> Live server
+              </button>
+            )}
             {view === "code" && meta.run !== "none" && (
               <button
                 onClick={() => setShowPreview((v) => !v)}
-                className="ml-auto flex items-center gap-1 rounded px-2 py-1 text-xs text-slate-400 hover:bg-white/10 hover:text-white"
+                className={cn(meta.run === "web" ? "" : "ml-auto", "flex items-center gap-1 rounded px-2 py-1 text-xs text-slate-400 hover:bg-white/10 hover:text-white")}
               >
                 {showPreview ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
                 {showPreview ? "Hide output" : "Show output"}
@@ -557,7 +595,7 @@ export function Arena({
               </div>
             </div>
           ) : (
-          <div className="flex min-h-0 flex-1">
+          <div ref={workRef} className="flex min-h-0 flex-1">
             <div className="min-w-0 flex-1">
               {file ? (
                 isImageFile(file.name) ? (
@@ -580,14 +618,52 @@ export function Arena({
               )}
             </div>
             {showPreview && meta.run !== "none" && (
-              <div className="w-[42%] shrink-0 border-l border-white/10 bg-white">
-                <LivePreview files={files} mode={meta.run} />
-              </div>
+              <>
+                <div
+                  role="separator"
+                  aria-orientation="vertical"
+                  aria-label="Drag to resize the output"
+                  onPointerDown={startResize}
+                  onDoubleClick={() => setPreviewWidth(42)}
+                  className="group flex w-1.5 shrink-0 cursor-col-resize items-center justify-center bg-[#1e1e1e] hover:bg-[#73e89c]/60"
+                  title="Drag to resize · double-click to reset"
+                >
+                  <span className="h-8 w-0.5 rounded bg-white/30 group-hover:bg-white" />
+                </div>
+                <div className="shrink-0 bg-white" style={{ width: `${previewWidth}%` }}>
+                  <LivePreview
+                    files={files}
+                    mode={meta.run}
+                    onOpenTab={meta.run === "web" ? () => setLiveOpen(true) : undefined}
+                  />
+                </div>
+              </>
             )}
           </div>
           )}
         </main>
       </div>
+
+      {dragging && <div className="fixed inset-0 z-40 cursor-col-resize" />}
+
+      {liveOpen && meta.run === "web" && (
+        <div className="fixed inset-0 z-40 flex flex-col bg-white">
+          <div className="flex h-10 shrink-0 items-center gap-2 bg-[#1e1e1e] px-3 text-xs text-slate-300">
+            <MonitorPlay className="size-4 text-[#73e89c]" />
+            <span className="font-semibold text-white">Live server</span>
+            <span className="text-slate-400">updates while you type</span>
+            <button
+              onClick={() => setLiveOpen(false)}
+              className="ml-auto flex items-center gap-1 rounded bg-white/10 px-2.5 py-1 text-white hover:bg-white/20"
+            >
+              <X className="size-3.5" /> Back to editor
+            </button>
+          </div>
+          <div className="min-h-0 flex-1">
+            <LivePreview files={files} mode="web" />
+          </div>
+        </div>
+      )}
 
       {blocked && !confirm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 backdrop-blur-sm">

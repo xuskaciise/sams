@@ -197,6 +197,50 @@ export function describeAutoScore(a: AutoScore): string {
   return `Auto ${a.percent}% — structure ${p(a.parts.structure)}, content ${p(a.parts.content)}, style ${p(a.parts.style)}, details ${p(a.parts.details)}`;
 }
 
+// How much the rendered page (what it LOOKS like, measured in the admin's
+// browser) counts against the code comparison above.
+export const LOOK_WEIGHT = 0.75;
+
+export interface LookScore {
+  percent: number; // 0..100
+  parts: { layout: number; text: number; colors: number; page: number };
+  hash: string; // workHash() of the files that were measured
+}
+
+export interface AutoScoreDetail {
+  percent: number; // the combined percent the score comes from
+  codePercent: number;
+  parts: AutoScoreParts;
+  look: LookScore | null; // null = the page hasn't been looked at yet
+  at: string;
+}
+
+/** A short, stable fingerprint of a team's files (FNV-1a), to know a look
+ *  measurement still belongs to the current work. Same in browser and server. */
+export function workHash(files: CodingFile[]): string {
+  const text = JSON.stringify([...files].sort((a, b) => a.name.localeCompare(b.name)).map((f) => [f.name, f.content]));
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(16).padStart(8, "0") + text.length.toString(16);
+}
+
+/** Reads the stored detail, old shape included (before the look score). */
+export function readAutoDetail(value: unknown): AutoScoreDetail | null {
+  if (!value || typeof value !== "object") return null;
+  const v = value as Partial<AutoScoreDetail>;
+  if (typeof v.percent !== "number" || !v.parts) return null;
+  return {
+    percent: v.percent,
+    codePercent: typeof v.codePercent === "number" ? v.codePercent : v.percent,
+    parts: v.parts,
+    look: v.look ?? null,
+    at: v.at ?? "",
+  };
+}
+
 /**
  * The fields to write on a contestant after scoring their files. The judge's
  * own score (scoredById set) is never replaced — only the automatic one.
@@ -205,13 +249,25 @@ export function autoScoreUpdate(
   challenge: { sampleFiles: CodingFile[]; maxScore: number },
   work: CodingFile[],
   judged: boolean,
-  now: Date = new Date()
+  now: Date = new Date(),
+  look: LookScore | null = null
 ): Record<string, unknown> {
   const auto = autoScoreChallenge(challenge.sampleFiles, work, challenge.maxScore);
   if (!auto) return {};
+  const percent = look
+    ? Math.round((auto.percent * (1 - LOOK_WEIGHT) + look.percent * LOOK_WEIGHT) * 10) / 10
+    : auto.percent;
+  const score = Math.round((percent / 100) * challenge.maxScore * 100) / 100;
+  const detail: AutoScoreDetail = { percent, codePercent: auto.percent, parts: auto.parts, look, at: now.toISOString() };
   return {
-    autoScore: auto.score,
-    autoScoreDetail: { percent: auto.percent, parts: auto.parts, at: now.toISOString() },
-    ...(judged ? {} : { score: auto.score, scoredAt: now }),
+    autoScore: score,
+    autoScoreDetail: detail,
+    ...(judged ? {} : { score, scoredAt: now }),
   };
+}
+
+/** The stored look score, if it was measured on exactly these files. */
+export function lookStillValid(detail: unknown, files: CodingFile[]): LookScore | null {
+  const d = readAutoDetail(detail);
+  return d?.look && d.look.hash === workHash(files) ? d.look : null;
 }

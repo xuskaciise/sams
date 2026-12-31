@@ -10945,4 +10945,35 @@ Bug fix — a student could not be transferred a second time in the same
   it; `prisma migrate diff` shows no drift). It also lets a course be dropped
   more than once in a semester.
 
+Follow-up — Coding Challenges: resizable output + in-page live server, and
+  automatic scoring that looks at the RENDERED page (branch
+  `feature/challenge-editor-preview`, no migration).
+  - **Editor** (`app/challenge/[token]/arena.tsx`): a divider between the code
+    and the output can be dragged (15–80%, double-click resets to 42%; an
+    overlay covers the iframe while dragging). "Live server" (tab bar and the
+    output's browser bar) shows the output over the whole screen INSIDE the
+    page, "Back to editor"/Esc closes it — not a new tab, because leaving the
+    tab would count as a violation.
+  - **Page look score**: `components/coding/measure-look.ts` renders the
+    example and each team's page in a hidden 1280 px iframe in the ADMIN's
+    browser, sandboxed WITHOUT allow-scripts (team JavaScript never runs — it
+    could act as the admin; only HTML/CSS are judged), and reads every visible
+    box (position, size, own text, colours, font). `lib/challenge-look.ts`
+    (pure, tested) compares them: boxes matched both ways (layout, text,
+    colours), a coarse 40 px colour picture of the page (squares the example
+    paints count 3×) and page size → a look percent.
+    `LOOK_WEIGHT` = 0.75 in `lib/challenge-score.ts`: automatic score = 75%
+    look + 25% code. The look is stored in `autoScoreDetail.look` with a
+    `workHash` of the files measured; it's only reused while the files are
+    unchanged (`lookStillValid`), so on submit the code part is computed at
+    once and the look follows. Actions `getLookJob` / `saveLookScores`
+    (`challenge.manage`, audited `CODING_CHALLENGE_LOOK_SCORED`; a result for
+    files that changed since is skipped). The Work & scoring tab measures by
+    itself any team that submitted/was locked (or every team once the
+    challenge ended) whose look is missing or out of date; "Score all
+    automatically" re-measures all. Rows/Review show "look N% · code N%".
+    Only for languages that draw a page (HTML/CSS/JS); a judge's score is
+    never replaced. Test page: identical 100, same look but other code 84.7,
+    no CSS at all 63.3.
+
 Update this section whenever a phase is completed.

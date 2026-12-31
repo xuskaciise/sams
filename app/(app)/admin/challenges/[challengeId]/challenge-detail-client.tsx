@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
+  Loader2,
   Copy,
   ExternalLink,
   Eye,
@@ -30,10 +31,15 @@ import { buildLeaderboard, challengePhase, formatDuration } from "@/lib/challeng
 import { utcToZonedLocal } from "@/lib/events";
 import { CAMPUS_TIME_ZONE } from "@/lib/timetable-now";
 import { cn } from "@/lib/utils";
+import { compareLook } from "@/lib/challenge-look";
+import { LOOK_WEIGHT } from "@/lib/challenge-score";
+import { measureLook } from "@/components/coding/measure-look";
 import {
   autoScoreChallengeTeams,
   deleteChallenge,
   getChallengeMonitor,
+  getLookJob,
+  saveLookScores,
   resetChallengeComputer,
   setChallengeResultsPublished,
   unlockChallengeContestant,
@@ -108,6 +114,50 @@ export function ChallengeDetailClient({
     }, 4000);
     return () => clearInterval(t);
   }, [phase, refreshMonitor]);
+
+  // "Look" score: this browser renders the example and every team's page
+  // (scripts off) and compares what they look like. Runs by itself for teams
+  // that submitted (or when the challenge is over) and on "Score all".
+  const canLook = LANGUAGE_META[challenge.language].run === "web" && challenge.sampleFiles.length > 0;
+  const [looking, setLooking] = useState<{ done: number; total: number } | null>(null);
+  const lookBusy = useRef(false);
+  const lookTried = useRef(new Set<string>());
+  const runLook = useCallback(
+    async (onlyPending: boolean): Promise<number> => {
+      if (!canLook || lookBusy.current) return 0;
+      lookBusy.current = true;
+      try {
+        const job = await getLookJob(challenge.id, onlyPending);
+        const teams = onlyPending
+          ? job.teams.filter((t) => !lookTried.current.has(`${t.contestantId}:${t.hash}`))
+          : job.teams;
+        if (teams.length === 0) return 0;
+        setLooking({ done: 0, total: teams.length });
+        const sample = await measureLook(job.sample);
+        const results = [];
+        for (const t of teams) {
+          lookTried.current.add(`${t.contestantId}:${t.hash}`);
+          const look = compareLook(sample, await measureLook(t.files));
+          results.push({ contestantId: t.contestantId, hash: t.hash, percent: look.percent, parts: look.parts });
+          setLooking((v) => (v ? { ...v, done: v.done + 1 } : v));
+        }
+        const r = await saveLookScores(challenge.id, results);
+        await refreshMonitor();
+        return r.saved;
+      } finally {
+        lookBusy.current = false;
+        setLooking(null);
+      }
+    },
+    [canLook, challenge.id, refreshMonitor]
+  );
+
+  const monitorRows = monitor?.rows;
+  useEffect(() => {
+    if (!canLook || !monitorRows) return;
+    const due = monitorRows.some((r) => r.lookPending && (r.status !== "CODING" || phase === "ENDED"));
+    if (due) void runLook(true).catch(() => undefined);
+  }, [canLook, monitorRows, phase, runLook]);
 
   const teamName = useMemo(() => new Map(challenge.teams.map((t) => [t.id, t.className])), [challenge.teams]);
   const className = useCallback((teamId: string) => teamName.get(teamId) ?? "", [teamName]);
@@ -283,21 +333,27 @@ export function ChallengeDetailClient({
           {challenge.sampleFiles.length > 0 && rows.length > 0 && (
             <div className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-3">
               <p className="min-w-60 flex-1 text-sm text-muted-foreground">
-                Work is scored automatically against the expected design when a team submits. Scores you
-                give by hand are kept.
+                Work is scored automatically when a team submits: how the page looks (
+                {Math.round(LOOK_WEIGHT * 100)}%, checked by opening it here) and how the code matches (
+                {Math.round((1 - LOOK_WEIGHT) * 100)}%). Scores you give by hand are kept.
               </p>
               <Button
                 size="sm"
                 variant="outline"
+                disabled={!!looking}
                 onClick={() =>
                   act(
-                    () => autoScoreChallengeTeams(challenge.id),
-                    "Every team's work was compared with the expected design.",
+                    async () => {
+                      await autoScoreChallengeTeams(challenge.id);
+                      await runLook(false);
+                    },
+                    "Every team's page was compared with the expected design.",
                     "Could not score automatically."
                   )
                 }
               >
-                <Sparkles /> Score all automatically
+                {looking ? <Loader2 className="animate-spin" /> : <Sparkles />}
+                {looking ? `Checking pages ${looking.done}/${looking.total}…` : "Score all automatically"}
               </Button>
             </div>
           )}
@@ -359,7 +415,7 @@ export function ChallengeDetailClient({
                               {r.violations} warning{r.violations === 1 ? "" : "s"} · {r.lastViolation}
                             </span>
                           )}
-                          <span className="w-24 text-right text-sm font-semibold tabular-nums">
+                          <span className="w-36 text-right text-sm font-semibold tabular-nums">
                             {r.score === null ? <span className="text-muted-foreground">—</span> : `${r.score}/${challenge.maxScore}`}
                             {r.score !== null && (
                               <span
@@ -369,11 +425,21 @@ export function ChallengeDetailClient({
                                 )}
                                 title={
                                   r.autoParts
-                                    ? `Automatic: structure ${pct(r.autoParts.structure)}, content ${pct(r.autoParts.content)}, style ${pct(r.autoParts.style)}, details ${pct(r.autoParts.details)}`
+                                    ? [
+                                        r.look
+                                          ? `Page look ${r.look.percent}% — layout ${pct(r.look.parts.layout)}, text ${pct(r.look.parts.text)}, colours ${pct(r.look.parts.colors)}`
+                                          : "Page look: not checked yet",
+                                        `Code ${r.codePercent ?? "—"}% — structure ${pct(r.autoParts.structure)}, content ${pct(r.autoParts.content)}, style ${pct(r.autoParts.style)}, details ${pct(r.autoParts.details)}`,
+                                      ].join("\n")
                                     : undefined
                                 }
                               >
                                 {r.judged ? (r.autoScore !== null ? `Judge · auto ${r.autoScore}` : "Judge") : "Automatic"}
+                              </span>
+                            )}
+                            {r.score !== null && !r.judged && r.autoParts && (
+                              <span className="block text-[10px] font-normal whitespace-nowrap text-muted-foreground">
+                                {r.look ? `look ${Math.round(r.look.percent)}% · code ${r.codePercent ?? "—"}%` : canLook && r.lookPending ? "checking look…" : `code ${r.codePercent ?? "—"}%`}
                               </span>
                             )}
                           </span>

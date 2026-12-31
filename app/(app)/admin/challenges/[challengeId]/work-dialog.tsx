@@ -177,9 +177,10 @@ export function WorkDialog({
             Automatic: <b>{row.autoScore}</b>
             {row.autoParts && (
               <span className="block text-slate-400">
-                structure {Math.round(row.autoParts.structure * 100)}% · content{" "}
+                {row.look ? `page look ${Math.round(row.look.percent)}% · ` : "page look not checked yet · "}
+                code {row.codePercent ?? "—"}% (structure {Math.round(row.autoParts.structure * 100)}% · content{" "}
                 {Math.round(row.autoParts.content * 100)}% · style {Math.round(row.autoParts.style * 100)}% · details{" "}
-                {Math.round(row.autoParts.details * 100)}%
+                {Math.round(row.autoParts.details * 100)}%)
               </span>
             )}
           </p>

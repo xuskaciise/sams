@@ -468,7 +468,12 @@ function Standings({ standings }: { standings: PublicStandings }) {
             <li key={c.className} className="flex items-center gap-3 px-4 py-2.5 text-sm">
               <span className="w-6 text-center">{medal(c.rank)}</span>
               <span className="flex-1 font-medium">{c.className}</span>
-              <span className="font-bold tabular-nums">{c.total}</span>
+              <span className="text-right tabular-nums">
+                <span className="block font-bold">{c.percent}%</span>
+                <span className="block text-xs text-slate-500">
+                  {c.total} / {standings.maxScore}
+                </span>
+              </span>
             </li>
           ))}
         </ol>

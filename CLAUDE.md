@@ -10976,4 +10976,26 @@ Follow-up — Coding Challenges: resizable output + in-page live server, and
     never replaced. Test page: identical 100, same look but other code 84.7,
     no CSS at all 63.3.
 
+Change — Coding Challenges: the JUDGES give every score; nothing is
+  scored automatically any more (branch `feature/challenge-manual-scores`,
+  migration `20261231050000_challenge_judges_score_only`).
+  SUPERSEDES the two automatic-scoring entries above ("score each team
+  automatically against the expected design" and the page-look score): by the
+  app owner's decision the system's own results were wrong, so all of it was
+  removed — `lib/challenge-score.ts`, `lib/challenge-look.ts`,
+  `components/coding/measure-look.ts`, `autoScoreChallengeTeams`,
+  `getLookJob`, `saveLookScores`, the auto fields on `MonitorRow`, and the
+  scoring on submit (`submitChallengeWork` no longer writes a score). The
+  migration clears every score with no judge on it (`scored_by_id IS NULL`)
+  and the old `auto_score`/`auto_score_detail` data; those two columns stay in
+  the schema, unused. Scoring now: on Work & scoring each team has a points
+  box (out of `maxScore`) that saves on Enter / leaving the box
+  (`scoreChallengeContestant`, `challenge.manage`, unchanged audit
+  `CODING_CHALLENGE_SCORED`) and shows the percentage next to it; an empty box
+  = not scored (clearing no longer falls back to anything). Review shows the
+  percentage beside its score box. The admin Leaderboard and the public
+  results show each class as a percentage with "points / max" under it
+  (`PublicStandings` gained `maxScore` and per-class `percent`). The resizable
+  output and in-page Live server in the contestants' editor are kept.
+
 Update this section whenever a phase is completed.

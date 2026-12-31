@@ -169,22 +169,14 @@ export function WorkDialog({
           />
           <span className="text-sm text-slate-400">/ {maxScore}</span>
         </div>
-        {row.autoScore !== null && (
-          <p
-            className="text-xs leading-tight text-indigo-300"
-            title="Leave the score empty and save to go back to the automatic score."
-          >
-            Automatic: <b>{row.autoScore}</b>
-            {row.autoParts && (
-              <span className="block text-slate-400">
-                {row.look ? `page look ${Math.round(row.look.percent)}% · ` : "page look not checked yet · "}
-                code {row.codePercent ?? "—"}% (structure {Math.round(row.autoParts.structure * 100)}% · content{" "}
-                {Math.round(row.autoParts.content * 100)}% · style {Math.round(row.autoParts.style * 100)}% · details{" "}
-                {Math.round(row.autoParts.details * 100)}%)
-              </span>
-            )}
-          </p>
-        )}
+        <span className="text-sm font-semibold text-emerald-300 tabular-nums">
+          {(() => {
+            const n = score.trim() === "" ? null : Number(score);
+            return n !== null && Number.isFinite(n) && n >= 0 && n <= maxScore && maxScore > 0
+              ? `${Math.round((n / maxScore) * 1000) / 10}%`
+              : "";
+          })()}
+        </span>
         <Input
           aria-label="Note"
           value={note}

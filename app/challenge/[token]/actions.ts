@@ -1,7 +1,6 @@
 "use server";
 
 import { headers } from "next/headers";
-import { autoScoreUpdate, lookStillValid } from "@/lib/challenge-score";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { audit } from "@/lib/audit";
@@ -366,14 +365,6 @@ export async function submitChallengeWork(
       lastSeenAt: now,
       status: "SUBMITTED",
       submittedAt: now,
-      // Compared with the example code right away; a judge can change it.
-      ...autoScoreUpdate(
-        { sampleFiles: readFiles(r.c.challenge.sampleFiles), maxScore: r.c.challenge.maxScore },
-        files,
-        !!r.c.scoredById,
-        now,
-        lookStillValid(r.c.autoScoreDetail, files)
-      ),
     },
   });
   await audit({

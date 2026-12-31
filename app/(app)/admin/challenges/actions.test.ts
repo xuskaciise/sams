@@ -24,17 +24,13 @@ vi.mock("@/lib/db", () => ({
 }));
 
 import { requirePermission } from "@/lib/auth";
-import { workHash } from "@/lib/challenge-score";
 import { audit } from "@/lib/audit";
 import { prisma } from "@/lib/db";
 import {
   addChallengeContestant,
   addChallengeTeam,
-  autoScoreChallengeTeams,
   createChallenge,
   getChallengeScreen,
-  getLookJob,
-  saveLookScores,
   removeChallengeContestant,
   scoreChallengeContestant,
   setChallengeTeamLeader,
@@ -328,91 +324,36 @@ describe("live screen", () => {
   });
 });
 
-describe("automatic scoring", () => {
-  const sample = [{ name: "index.html", content: "<h1>Shop</h1><p>Phone $299</p>" }];
+describe("judges' scores", () => {
+  const seatRow = {
+    id: "c1",
+    challengeId: "ch-1",
+    score: 4,
+    autoScore: null,
+    student: { studentNo: "X1" },
+    challenge: { maxScore: 10 },
+  };
 
-  it("scores every started team, keeping a judge's score", async () => {
-    vi.mocked(prisma.codingChallenge.findFirst).mockResolvedValue({ id: "ch-1", sampleFiles: sample, maxScore: 10 } as never);
-    vi.mocked(prisma.codingChallengeContestant.findMany).mockResolvedValue([
-      { id: "a", files: sample, scoredById: null },
-      { id: "b", files: sample, scoredById: "admin-1" },
-    ] as never);
-    const r = await autoScoreChallengeTeams("ch-1");
-    expect(r).toEqual({ scored: 2, skipped: 0 });
-    const calls = vi.mocked(prisma.codingChallengeContestant.update).mock.calls.map((c) => c[0]);
-    expect(calls[0]).toMatchObject({ where: { id: "a" }, data: { autoScore: 10, score: 10 } });
-    expect(calls[1].data).toMatchObject({ autoScore: 10 });
-    expect(calls[1].data).not.toHaveProperty("score");
-    expect(audit).toHaveBeenCalledWith(expect.objectContaining({ action: "CODING_CHALLENGE_AUTO_SCORED" }));
+  it("saves the points a judge types, with who gave them", async () => {
+    vi.mocked(prisma.codingChallengeContestant.findFirst).mockResolvedValue(seatRow as never);
+    await scoreChallengeContestant({ contestantId: "c1", score: 7.25, note: "" });
+    expect(vi.mocked(prisma.codingChallengeContestant.update).mock.calls[0][0].data).toMatchObject({
+      score: 7.25,
+      scoredById: "admin-1",
+    });
   });
 
-  it("needs example code", async () => {
-    vi.mocked(prisma.codingChallenge.findFirst).mockResolvedValue({ id: "ch-1", sampleFiles: null, maxScore: 10 } as never);
-    await expect(autoScoreChallengeTeams("ch-1")).rejects.toThrow("NO_SAMPLE");
-  });
-
-  it("clearing a judge's score goes back to the automatic one", async () => {
-    vi.mocked(prisma.codingChallengeContestant.findFirst).mockResolvedValue({
-      id: "c1",
-      challengeId: "ch-1",
-      score: 4,
-      autoScore: 7.5,
-      student: { studentNo: "X1" },
-      challenge: { maxScore: 10 },
-    } as never);
+  it("an empty box clears the score — nothing is filled in by the system", async () => {
+    vi.mocked(prisma.codingChallengeContestant.findFirst).mockResolvedValue({ ...seatRow, autoScore: 7.5 } as never);
     await scoreChallengeContestant({ contestantId: "c1", score: null, note: "" });
-    expect(vi.mocked(prisma.codingChallengeContestant.update).mock.calls[0][0].data).toMatchObject({ score: 7.5, scoredById: null });
-  });
-});
-
-describe("page look scoring", () => {
-  const sample = [{ name: "index.html", content: "<h1>Shop</h1><p>Phone $299</p>" }];
-  const work = [{ name: "index.html", content: "<h1>Shop</h1>" }];
-  const parts = { layout: 0.8, text: 0.7, colors: 0.9, page: 1 };
-
-  it("gives the browser the example and each started team's page with a fingerprint", async () => {
-    vi.mocked(prisma.codingChallenge.findFirst).mockResolvedValue({
-      id: "ch-1",
-      language: "HTML_CSS",
-      sampleFiles: sample,
-      assetFiles: [],
-      maxScore: 10,
-    } as never);
-    vi.mocked(prisma.codingChallengeContestant.findMany).mockResolvedValue([
-      { id: "a", files: work, autoScoreDetail: null },
-      { id: "b", files: [], autoScoreDetail: null },
-    ] as never);
-    const job = await getLookJob("ch-1");
-    expect(job.sample).toEqual(sample);
-    expect(job.teams).toEqual([{ contestantId: "a", hash: workHash(work), files: work }]);
+    expect(vi.mocked(prisma.codingChallengeContestant.update).mock.calls[0][0].data).toMatchObject({
+      score: null,
+      scoredById: null,
+    });
   });
 
-  it("refuses languages that don't draw a page", async () => {
-    vi.mocked(prisma.codingChallenge.findFirst).mockResolvedValue({ id: "ch-1", language: "PYTHON", sampleFiles: sample } as never);
-    await expect(getLookJob("ch-1")).rejects.toThrow("LOOK_NOT_WEB");
-  });
-
-  it("saves the look into the automatic score and skips pages that changed since", async () => {
-    vi.mocked(prisma.codingChallenge.findFirst).mockResolvedValue({ id: "ch-1", sampleFiles: sample, maxScore: 10 } as never);
-    vi.mocked(prisma.codingChallengeContestant.findMany).mockResolvedValue([
-      { id: "a", files: work, scoredById: null },
-      { id: "b", files: work, scoredById: null },
-    ] as never);
-    const r = await saveLookScores("ch-1", [
-      { contestantId: "a", hash: workHash(work), percent: 90, parts },
-      { contestantId: "b", hash: "stale", percent: 90, parts },
-    ]);
-    expect(r).toEqual({ saved: 1, skipped: 1 });
-    const calls = vi.mocked(prisma.codingChallengeContestant.update).mock.calls.map((c) => c[0]);
-    expect(calls).toHaveLength(1);
-    expect(calls[0].where).toEqual({ id: "a" });
-    expect(calls[0].data).toMatchObject({ autoScoreDetail: { look: { percent: 90, hash: workHash(work) } } });
-    expect(audit).toHaveBeenCalledWith(expect.objectContaining({ action: "CODING_CHALLENGE_LOOK_SCORED" }));
-  });
-
-  it("needs the manage permission", async () => {
-    vi.mocked(requirePermission).mockRejectedValue(new Error("FORBIDDEN"));
-    await expect(saveLookScores("ch-1", [])).rejects.toThrow("FORBIDDEN");
-    await expect(getLookJob("ch-1")).rejects.toThrow("FORBIDDEN");
+  it("refuses more points than the maximum", async () => {
+    vi.mocked(prisma.codingChallengeContestant.findFirst).mockResolvedValue(seatRow as never);
+    await expect(scoreChallengeContestant({ contestantId: "c1", score: 11, note: "" })).rejects.toThrow("SCORE_ABOVE_MAX");
   });
 });

@@ -37,7 +37,8 @@ export async function getChallengePublicInfo(token: string): Promise<ChallengePu
 }
 
 export interface PublicStandings {
-  classes: { className: string; total: number; rank: number }[];
+  maxScore: number;
+  classes: { className: string; total: number; percent: number; rank: number }[];
 }
 
 // Shown on the public page after the end, once the admin publishes results.
@@ -63,7 +64,13 @@ export async function getPublicStandings(token: string): Promise<PublicStandings
     }))
   );
   return {
-    classes: board.classes.map((r) => ({ className: r.className, total: r.total, rank: r.rank })),
+    maxScore: c.maxScore,
+    classes: board.classes.map((r) => ({
+      className: r.className,
+      total: r.total,
+      percent: c.maxScore > 0 ? Math.round((r.total / c.maxScore) * 1000) / 10 : 0,
+      rank: r.rank,
+    })),
   };
 }
 

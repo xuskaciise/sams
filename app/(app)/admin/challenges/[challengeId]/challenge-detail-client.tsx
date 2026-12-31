@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
@@ -15,7 +15,6 @@ import {
   MessageCircle,
   MonitorPlay,
   Pencil,
-  Sparkles,
   ShieldAlert,
   Trash2,
   Trophy,
@@ -23,6 +22,7 @@ import {
 } from "lucide-react";
 import { toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { getActionErrorMessage } from "@/lib/action-error";
@@ -31,15 +31,10 @@ import { buildLeaderboard, challengePhase, formatDuration } from "@/lib/challeng
 import { utcToZonedLocal } from "@/lib/events";
 import { CAMPUS_TIME_ZONE } from "@/lib/timetable-now";
 import { cn } from "@/lib/utils";
-import { compareLook } from "@/lib/challenge-look";
-import { LOOK_WEIGHT } from "@/lib/challenge-score";
-import { measureLook } from "@/components/coding/measure-look";
 import {
-  autoScoreChallengeTeams,
   deleteChallenge,
   getChallengeMonitor,
-  getLookJob,
-  saveLookScores,
+  scoreChallengeContestant,
   resetChallengeComputer,
   setChallengeResultsPublished,
   unlockChallengeContestant,
@@ -67,7 +62,6 @@ const fmt = (iso: string) =>
     timeZone: CAMPUS_TZ,
   }).format(new Date(iso));
 
-const pct = (n: number) => `${Math.round(n * 100)}%`;
 
 export function ChallengeDetailClient({
   challenge,
@@ -114,50 +108,6 @@ export function ChallengeDetailClient({
     }, 4000);
     return () => clearInterval(t);
   }, [phase, refreshMonitor]);
-
-  // "Look" score: this browser renders the example and every team's page
-  // (scripts off) and compares what they look like. Runs by itself for teams
-  // that submitted (or when the challenge is over) and on "Score all".
-  const canLook = LANGUAGE_META[challenge.language].run === "web" && challenge.sampleFiles.length > 0;
-  const [looking, setLooking] = useState<{ done: number; total: number } | null>(null);
-  const lookBusy = useRef(false);
-  const lookTried = useRef(new Set<string>());
-  const runLook = useCallback(
-    async (onlyPending: boolean): Promise<number> => {
-      if (!canLook || lookBusy.current) return 0;
-      lookBusy.current = true;
-      try {
-        const job = await getLookJob(challenge.id, onlyPending);
-        const teams = onlyPending
-          ? job.teams.filter((t) => !lookTried.current.has(`${t.contestantId}:${t.hash}`))
-          : job.teams;
-        if (teams.length === 0) return 0;
-        setLooking({ done: 0, total: teams.length });
-        const sample = await measureLook(job.sample);
-        const results = [];
-        for (const t of teams) {
-          lookTried.current.add(`${t.contestantId}:${t.hash}`);
-          const look = compareLook(sample, await measureLook(t.files));
-          results.push({ contestantId: t.contestantId, hash: t.hash, percent: look.percent, parts: look.parts });
-          setLooking((v) => (v ? { ...v, done: v.done + 1 } : v));
-        }
-        const r = await saveLookScores(challenge.id, results);
-        await refreshMonitor();
-        return r.saved;
-      } finally {
-        lookBusy.current = false;
-        setLooking(null);
-      }
-    },
-    [canLook, challenge.id, refreshMonitor]
-  );
-
-  const monitorRows = monitor?.rows;
-  useEffect(() => {
-    if (!canLook || !monitorRows) return;
-    const due = monitorRows.some((r) => r.lookPending && (r.status !== "CODING" || phase === "ENDED"));
-    if (due) void runLook(true).catch(() => undefined);
-  }, [canLook, monitorRows, phase, runLook]);
 
   const teamName = useMemo(() => new Map(challenge.teams.map((t) => [t.id, t.className])), [challenge.teams]);
   const className = useCallback((teamId: string) => teamName.get(teamId) ?? "", [teamName]);
@@ -330,32 +280,11 @@ export function ChallengeDetailClient({
 
       {tab === "live" && (
         <div className="overflow-hidden rounded-xl border border-border bg-card">
-          {challenge.sampleFiles.length > 0 && rows.length > 0 && (
-            <div className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-3">
-              <p className="min-w-60 flex-1 text-sm text-muted-foreground">
-                Work is scored automatically when a team submits: how the page looks (
-                {Math.round(LOOK_WEIGHT * 100)}%, checked by opening it here) and how the code matches (
-                {Math.round((1 - LOOK_WEIGHT) * 100)}%). Scores you give by hand are kept.
-              </p>
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={!!looking}
-                onClick={() =>
-                  act(
-                    async () => {
-                      await autoScoreChallengeTeams(challenge.id);
-                      await runLook(false);
-                    },
-                    "Every team's page was compared with the expected design.",
-                    "Could not score automatically."
-                  )
-                }
-              >
-                {looking ? <Loader2 className="animate-spin" /> : <Sparkles />}
-                {looking ? `Checking pages ${looking.done}/${looking.total}…` : "Score all automatically"}
-              </Button>
-            </div>
+          {rows.length > 0 && (
+            <p className="border-b border-border px-4 py-3 text-sm text-muted-foreground">
+              Type each team&apos;s points in its box (out of {challenge.maxScore}) — they save by themselves and
+              turn into a percentage. Open <b>Score</b> to look at the work first.
+            </p>
           )}
           {rows.length === 0 ? (
             <p className="px-5 py-10 text-center text-sm text-muted-foreground">
@@ -415,34 +344,12 @@ export function ChallengeDetailClient({
                               {r.violations} warning{r.violations === 1 ? "" : "s"} · {r.lastViolation}
                             </span>
                           )}
-                          <span className="w-36 text-right text-sm font-semibold tabular-nums">
-                            {r.score === null ? <span className="text-muted-foreground">—</span> : `${r.score}/${challenge.maxScore}`}
-                            {r.score !== null && (
-                              <span
-                                className={cn(
-                                  "block text-[11px] font-medium",
-                                  r.judged ? "text-muted-foreground" : "text-indigo-700"
-                                )}
-                                title={
-                                  r.autoParts
-                                    ? [
-                                        r.look
-                                          ? `Page look ${r.look.percent}% — layout ${pct(r.look.parts.layout)}, text ${pct(r.look.parts.text)}, colours ${pct(r.look.parts.colors)}`
-                                          : "Page look: not checked yet",
-                                        `Code ${r.codePercent ?? "—"}% — structure ${pct(r.autoParts.structure)}, content ${pct(r.autoParts.content)}, style ${pct(r.autoParts.style)}, details ${pct(r.autoParts.details)}`,
-                                      ].join("\n")
-                                    : undefined
-                                }
-                              >
-                                {r.judged ? (r.autoScore !== null ? `Judge · auto ${r.autoScore}` : "Judge") : "Automatic"}
-                              </span>
-                            )}
-                            {r.score !== null && !r.judged && r.autoParts && (
-                              <span className="block text-[10px] font-normal whitespace-nowrap text-muted-foreground">
-                                {r.look ? `look ${Math.round(r.look.percent)}% · code ${r.codePercent ?? "—"}%` : canLook && r.lookPending ? "checking look…" : `code ${r.codePercent ?? "—"}%`}
-                              </span>
-                            )}
-                          </span>
+                          <ScoreBox
+                            key={`${r.id}:${r.score ?? ""}`}
+                            row={r}
+                            maxScore={challenge.maxScore}
+                            onSaved={refreshMonitor}
+                          />
                           <div className="flex items-center gap-1">
                             {r.status === "LOCKED" && (
                               <Button
@@ -514,7 +421,12 @@ export function ChallengeDetailClient({
                       {teamLine(rows.find((r) => r.teamId === c.teamId))}
                     </p>
                   </div>
-                  <span className="text-lg font-bold tabular-nums">{c.total}</span>
+                  <span className="text-right tabular-nums">
+                    <span className="block text-lg font-bold">{percentOf(c.total, challenge.maxScore)}%</span>
+                    <span className="block text-xs text-muted-foreground">
+                      {c.total} / {challenge.maxScore}
+                    </span>
+                  </span>
                 </li>
               ))}
             </ol>
@@ -637,5 +549,62 @@ function RankBadge({ rank }: { rank: number }) {
     <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-sm font-semibold">
       {medal ?? rank}
     </span>
+  );
+}
+
+const percentOf = (points: number, max: number) => (max > 0 ? Math.round((points / max) * 1000) / 10 : 0);
+
+// The judge types the team's points here; they save by themselves (on
+// Enter or leaving the box) and are shown as a percentage of the maximum.
+function ScoreBox({ row, maxScore, onSaved }: { row: MonitorRow; maxScore: number; onSaved: () => Promise<void> }) {
+  const [value, setValue] = useState(row.score === null ? "" : String(row.score));
+  const [saving, setSaving] = useState(false);
+  const trimmed = value.trim();
+  const num = trimmed === "" ? null : Number(trimmed);
+  const invalid = num !== null && (!Number.isFinite(num) || num < 0 || num > maxScore);
+
+  async function save() {
+    if (invalid) {
+      toast.error(`Give points from 0 to ${maxScore}.`);
+      return;
+    }
+    if (num === row.score) return;
+    setSaving(true);
+    try {
+      await scoreChallengeContestant({ contestantId: row.id, score: num, note: row.judgeNote ?? "" });
+      toast.success(num === null ? "Score cleared." : `Saved: ${num} / ${maxScore} (${percentOf(num, maxScore)}%).`);
+      await onSaved();
+    } catch (e) {
+      toast.error(getActionErrorMessage(e, "Could not save the score."));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="flex w-44 items-center justify-end gap-1.5">
+      <Input
+        aria-label={`Points for ${row.fullName}`}
+        inputMode="decimal"
+        value={value}
+        placeholder="—"
+        onChange={(e) => setValue(e.target.value)}
+        onBlur={() => void save()}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+        }}
+        className={cn("h-8 w-16 text-right tabular-nums", invalid && "border-red-500")}
+      />
+      <span className="text-xs text-muted-foreground">/ {maxScore}</span>
+      <span className="w-14 text-right text-sm font-semibold tabular-nums">
+        {saving ? (
+          <Loader2 className="ml-auto size-4 animate-spin" />
+        ) : num !== null && !invalid ? (
+          `${percentOf(num, maxScore)}%`
+        ) : (
+          <span className="text-muted-foreground">—</span>
+        )}
+      </span>
+    </div>
   );
 }

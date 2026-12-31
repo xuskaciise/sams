@@ -1,15 +1,6 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { z } from "zod";
-import {
-  autoScoreUpdate,
-  lookStillValid,
-  readAutoDetail,
-  workHash,
-  type AutoScoreParts,
-  type LookScore,
-} from "@/lib/challenge-score";
 import { formatClassLabel } from "@/lib/class-label";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
@@ -370,17 +361,15 @@ export async function scoreChallengeContestant(input: { contestantId: string; sc
   const data = scoreSchema.parse(input);
   const c = await ownContestant(data.contestantId);
   if (data.score !== null && data.score > c.challenge.maxScore) throw new Error("SCORE_ABOVE_MAX");
-  const manual = data.score === null ? null : Math.round(data.score * 100) / 100;
-  // Clearing the box goes back to the automatic score, when there is one.
-  const auto = c.autoScore === null ? null : Number(c.autoScore);
-  const score = manual ?? auto;
+  // The judges give every score; an empty box means "not scored yet".
+  const score = data.score === null ? null : Math.round(data.score * 100) / 100;
   await prisma.codingChallengeContestant.update({
     where: { id: c.id },
     data: {
       score,
       judgeNote: data.note || null,
       scoredAt: score === null ? null : new Date(),
-      scoredById: manual === null ? null : user.id,
+      scoredById: score === null ? null : user.id,
     },
   });
   await audit({
@@ -416,17 +405,6 @@ export interface MonitorRow {
   judgeNote: string | null;
   codeChars: number;
   pasteAttempts: number;
-  // Automatic comparison with the example (null = not scored that way yet).
-  autoScore: number | null;
-  autoParts: AutoScoreParts | null;
-  // true = a judge gave the score by hand; false = it's the automatic one.
-  judged: boolean;
-  // The two halves of the automatic score: the code comparison and how the
-  // rendered page looks (measured in the admin's browser; null = not yet).
-  codePercent: number | null;
-  look: LookScore | null;
-  // The page should be looked at (again): it has work and no up-to-date look.
-  lookPending: boolean;
 }
 
 export async function getChallengeMonitor(challengeId: string): Promise<{ rows: MonitorRow[]; now: string }> {
@@ -439,18 +417,10 @@ export async function getChallengeMonitor(challengeId: string): Promise<{ rows: 
   });
   // One row per team: the leader's seat holds the team's work and score.
   const list = all.filter((c) => c.isLeader);
-  const challenge = await prisma.codingChallenge.findUnique({
-    where: { id: challengeId },
-    select: { language: true, sampleFiles: true },
-  });
-  const canLook = !!challenge && LANGUAGE_META[challenge.language].run === "web" && readFiles(challenge.sampleFiles).length > 0;
   return {
     now: new Date().toISOString(),
     rows: list.map((c) => {
       const files = readFiles(c.files);
-      const detail = readAutoDetail(c.autoScoreDetail);
-      const look = detail?.look ?? null;
-      const hasWork = files.some((f) => !f.name.endsWith("/") && f.content.trim() !== "");
       return {
       id: c.id,
       teamId: c.teamId,
@@ -473,12 +443,6 @@ export async function getChallengeMonitor(challengeId: string): Promise<{ rows: 
       judgeNote: c.judgeNote,
       codeChars: files.reduce((n, f) => n + (f.name.endsWith("/") ? 0 : f.content.length), 0),
       pasteAttempts: c.pasteAttempts,
-      autoScore: c.autoScore === null ? null : Number(c.autoScore),
-      autoParts: detail?.parts ?? null,
-      judged: c.scoredById !== null,
-      codePercent: detail?.codePercent ?? null,
-      look,
-      lookPending: canLook && !!c.startedAt && hasWork && (!look || look.hash !== workHash(files)),
       };
     }),
   };
@@ -597,137 +561,4 @@ export async function getChallengeScreenAssets(challengeId: string): Promise<Cod
   await requirePermission(KEY);
   const c = await ownChallenge(challengeId);
   return readFiles(c.assetFiles);
-}
-
-// Compares every team that has work with the example code. Teams a judge has
-// scored by hand keep their score (their automatic score is still updated).
-export async function autoScoreChallengeTeams(challengeId: string): Promise<{ scored: number; skipped: number }> {
-  const user = await requirePermission(KEY);
-  const challenge = await ownChallenge(challengeId);
-  const sampleFiles = readFiles(challenge.sampleFiles);
-  if (sampleFiles.length === 0) throw new Error("NO_SAMPLE");
-  const leaders = await prisma.codingChallengeContestant.findMany({
-    where: { challengeId, isLeader: true, startedAt: { not: null } },
-    select: { id: true, files: true, scoredById: true, autoScoreDetail: true },
-  });
-  const now = new Date();
-  const updates = leaders
-    .map((c) => {
-      const files = readFiles(c.files);
-      return {
-        id: c.id,
-        data: autoScoreUpdate(
-          { sampleFiles, maxScore: challenge.maxScore },
-          files,
-          !!c.scoredById,
-          now,
-          lookStillValid(c.autoScoreDetail, files)
-        ),
-      };
-    })
-    .filter((u) => Object.keys(u.data).length > 0);
-  await prisma.$transaction(updates.map((u) => prisma.codingChallengeContestant.update({ where: { id: u.id }, data: u.data })));
-  await audit({
-    userId: user.id,
-    action: "CODING_CHALLENGE_AUTO_SCORED",
-    entity: "CodingChallenge",
-    entityId: challengeId,
-    newValue: { scored: updates.length, skipped: leaders.length - updates.length },
-  });
-  paths(challengeId);
-  return { scored: updates.length, skipped: leaders.length - updates.length };
-}
-
-// ── "Look" score: the admin's browser renders each page ───────────────
-
-export interface LookJob {
-  sample: CodingFile[];
-  teams: { contestantId: string; hash: string; files: CodingFile[] }[];
-}
-
-// What the admin's browser needs to render and compare: the example and
-// each started team's work (with the admin's images), plus a fingerprint so
-// a page that changed meanwhile isn't scored with an old measurement.
-export async function getLookJob(challengeId: string, onlyPending = false): Promise<LookJob> {
-  await requirePermission(KEY);
-  const challenge = await ownChallenge(challengeId);
-  if (LANGUAGE_META[challenge.language].run !== "web") throw new Error("LOOK_NOT_WEB");
-  const sample = readFiles(challenge.sampleFiles);
-  if (sample.length === 0) throw new Error("NO_SAMPLE");
-  const assets = readFiles(challenge.assetFiles);
-  const leaders = await prisma.codingChallengeContestant.findMany({
-    where: { challengeId, isLeader: true, startedAt: { not: null } },
-    select: { id: true, files: true, autoScoreDetail: true },
-    orderBy: { createdAt: "asc" },
-  });
-  return {
-    sample: withAssets(sample, assets),
-    teams: leaders
-      .map((c) => ({ c, files: readFiles(c.files) }))
-      .filter(({ files }) => files.some((f) => !f.name.endsWith("/") && f.content.trim() !== ""))
-      .filter(({ c, files }) => !onlyPending || !lookStillValid(c.autoScoreDetail, files))
-      .map(({ c, files }) => ({ contestantId: c.id, hash: workHash(files), files: withAssets(files, assets) })),
-  };
-}
-
-const lookPartsSchema = z.object({
-  layout: z.number().min(0).max(1),
-  text: z.number().min(0).max(1),
-  colors: z.number().min(0).max(1),
-  page: z.number().min(0).max(1),
-});
-const lookResultsSchema = z
-  .array(
-    z.object({
-      contestantId: z.string().min(1).max(64),
-      hash: z.string().min(1).max(64),
-      percent: z.number().min(0).max(100),
-      parts: lookPartsSchema,
-    })
-  )
-  .max(200);
-
-// Saves the measured look and recomputes the automatic score from the
-// CURRENT files. A result measured on files that have changed since is
-// skipped (the next pass measures the new ones). A judge's score is kept.
-export async function saveLookScores(
-  challengeId: string,
-  input: unknown
-): Promise<{ saved: number; skipped: number }> {
-  const user = await requirePermission(KEY);
-  const results = lookResultsSchema.parse(input);
-  const challenge = await ownChallenge(challengeId);
-  const sampleFiles = readFiles(challenge.sampleFiles);
-  if (sampleFiles.length === 0) throw new Error("NO_SAMPLE");
-  if (results.length === 0) return { saved: 0, skipped: 0 };
-  const seats = await prisma.codingChallengeContestant.findMany({
-    where: { challengeId, isLeader: true, id: { in: results.map((r) => r.contestantId) } },
-    select: { id: true, files: true, scoredById: true },
-  });
-  const byId = new Map(seats.map((s) => [s.id, s]));
-  const now = new Date();
-  const updates: { id: string; data: Record<string, unknown> }[] = [];
-  for (const r of results) {
-    const seat = byId.get(r.contestantId);
-    if (!seat) continue;
-    const files = readFiles(seat.files);
-    if (workHash(files) !== r.hash) continue;
-    const look: LookScore = { percent: Math.round(r.percent * 10) / 10, parts: r.parts, hash: r.hash };
-    const data = autoScoreUpdate({ sampleFiles, maxScore: challenge.maxScore }, files, !!seat.scoredById, now, look);
-    if (Object.keys(data).length > 0) updates.push({ id: seat.id, data });
-  }
-  if (updates.length > 0) {
-    await prisma.$transaction(
-      updates.map((u) => prisma.codingChallengeContestant.update({ where: { id: u.id }, data: u.data }))
-    );
-    await audit({
-      userId: user.id,
-      action: "CODING_CHALLENGE_LOOK_SCORED",
-      entity: "CodingChallenge",
-      entityId: challengeId,
-      newValue: { saved: updates.length, skipped: results.length - updates.length },
-    });
-    paths(challengeId);
-  }
-  return { saved: updates.length, skipped: results.length - updates.length };
 }

@@ -425,10 +425,11 @@ Restated in permission terms — the seed grants in `lib/permissions.ts`
     already in the target class -> blocked; target class with no
     active-semester assignments -> the server rejects unless
     `acknowledgeNoCourses: true` (the confirm dialog's "Transfer anyway"
-    checkbox); a course the student was ALREADY transferred out of this
-    semester -> blocked, because the (student, course, semester, status)
-    unique index is a FULL index (not partial) so a second TRANSFERRED row
-    for the same course+semester can't exist. **Dean scoping**: the
+    checkbox). A student CAN be transferred again in the same semester
+    (A -> B -> A -> C …): the enrollment uniqueness is a PARTIAL index —
+    one ACTIVE row per student+course+semester (`uniq_active_enrollment`,
+    migration `20261231040000_enrollment_active_unique_partial`); old
+    TRANSFERRED/DROPPED rows may repeat. **Dean scoping**: the
     student is looked up through `studentDeanWhere` (their CURRENT class)
     and the target through `classDeanWhere` — both must be in the dean's
     `dean_departments`, server-side, out-of-scope = "not found".
@@ -10929,5 +10930,19 @@ Follow-up — Coding Challenges: automatic scoring against the expected
   or "Judge · auto N" (hover = the four parts); the score bar in Review shows
   the automatic score and parts. A judge's score always wins; clearing it
   goes back to the automatic one.
+
+Bug fix — a student could not be transferred a second time in the same
+  semester (branch `fix/repeat-student-transfer`, migration
+  `20261231040000_enrollment_active_unique_partial`): the unique index on
+  (student, course, semester, STATUS) covered every status, so a second
+  TRANSFERRED row for the same course was refused and Transfer Student
+  blocked it with "already transferred out of …". The index is now partial —
+  only one ACTIVE enrollment per student+course+semester — and the block in
+  `admin/student-transfer/plan.ts` is gone. Transferred rows stay as history,
+  linked by `transferredToId`, and carry-over follows the whole chain. The
+  schema keeps a plain `@@index([studentId, courseId, semesterId])`; the
+  partial unique index lives only in the migration SQL (Prisma can't express
+  it; `prisma migrate diff` shows no drift). It also lets a course be dropped
+  more than once in a semester.
 
 Update this section whenever a phase is completed.

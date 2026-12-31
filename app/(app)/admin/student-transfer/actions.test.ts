@@ -373,12 +373,21 @@ describe("transferStudentClass", () => {
     expect(enrollment("en-a-db").transferredToId).toBeNull();
   });
 
-  it("blocks a second transfer of the same course in one semester (full unique index)", async () => {
+  it("allows a second (and third) transfer in the same semester", async () => {
     await transferStudentClass({ studentId: "stu-1", targetClassId: "class-b", acknowledgeNoCourses: false });
-    await expect(
-      transferStudentClass({ studentId: "stu-1", targetClassId: "class-a", acknowledgeNoCourses: false })
-    ).rejects.toThrow(/already transferred out of Databases/);
+    const back = await transferStudentClass({ studentId: "stu-1", targetClassId: "class-a", acknowledgeNoCourses: false });
+    expect(back.transferredCount).toBeGreaterThan(0);
+    expect(rows("students").find((s) => s.id === "stu-1")!.classId).toBe("class-a");
+    await transferStudentClass({ studentId: "stu-1", targetClassId: "class-b", acknowledgeNoCourses: false });
+    expect(rows("students").find((s) => s.id === "stu-1")!.classId).toBe("class-b");
+
+    // Old rows stay as TRANSFERRED history; there is only ever ONE active row per course.
+    const mine = rows("enrollments").filter((e) => e.studentId === "stu-1");
+    const activeKeys = mine.filter((e) => e.status === "ACTIVE").map((e) => `${e.courseId}:${e.semesterId}`);
+    expect(new Set(activeKeys).size).toBe(activeKeys.length);
+    expect(mine.filter((e) => e.status === "TRANSFERRED").length).toBeGreaterThan(2);
   });
+
 });
 
 describe("dean scoping", () => {

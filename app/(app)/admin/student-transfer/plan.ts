@@ -125,29 +125,6 @@ export async function buildStudentTransferPlan(
     }),
   ]);
 
-  // The (student, course, semester, status) unique index is a FULL index,
-  // not a partial one — so a course that already has a TRANSFERRED row
-  // this semester (e.g. the student was transferred once already) can't
-  // get a second one. Surface that precisely instead of letting the
-  // transaction hit a raw P2002.
-  const alreadyTransferred = activeEnrollments.length
-    ? await prisma.studentCourseEnrollment.findMany({
-        where: {
-          studentId: student.id,
-          semesterId: semester.id,
-          status: "TRANSFERRED",
-          courseId: { in: activeEnrollments.map((e) => e.courseId) },
-        },
-        include: { course: true },
-      })
-    : [];
-  if (alreadyTransferred.length > 0) {
-    const names = alreadyTransferred.map((e) => e.course.name).join(", ");
-    throw new Error(
-      `${student.fullName} was already transferred out of ${names} earlier this semester — a second transfer for the same course in one semester isn't supported. Adjust those enrollments manually from Enrollments.`
-    );
-  }
-
   const publishedCounts = activeEnrollments.length
     ? await prisma.assessmentResult.findMany({
         where: {

@@ -1058,9 +1058,12 @@ model StudentCourseEnrollment {
   results           AssessmentResult[]
   codingSubmissions CodingSubmission[]
 
-  // student-ku ma yeelan karo laba enrollment ACTIVE ah oo isku course+semester
-  // (partial unique index — ku dar migration SQL gacanta, eeg NOTES.md)
-  @@unique([studentId, courseId, semesterId, status], name: "uniq_active_enrollment")
+  // At most ONE ACTIVE enrollment per student+course+semester. This is a
+  // PARTIAL unique index (WHERE status = 'ACTIVE'), created by hand in
+  // migration 20261231040000_enrollment_active_unique_partial — Prisma can't
+  // express it here. TRANSFERRED/DROPPED rows may repeat, so a student can be
+  // moved between classes more than once in a semester.
+  @@index([studentId, courseId, semesterId])
   @@index([classId, semesterId])
   @@map("student_course_enrollments")
 }

@@ -11033,4 +11033,13 @@ Follow-up — delete a quiz from the Live Quizzes list (branch
   are kept. The Start button now reads "Start · get PIN" — starting a game is
   what creates the 6-digit PIN students type at `/quiz`.
 
+Follow-up — Kahoot-style answer colours (branch
+  `feature/quiz-kahoot-colors`): every choice has its own colour AND shape
+  (`CHOICE_TONES` in `components/quiz/quiz-ui.tsx`: red triangle, blue
+  diamond, yellow circle, green square, purple star, teal hexagon; True = blue
+  diamond, False = red triangle via `toneFor`). Shown on the students' answer
+  buttons (`/quiz`), the host screen and the question editor, so students can
+  pick by colour/shape. Display only — answers are still sent as the choice
+  index.
+
 Update this section whenever a phase is completed.

@@ -40,6 +40,7 @@ import {
   type QuestionType,
 } from "@/lib/quiz";
 import { cn } from "@/lib/utils";
+import { ChoiceShape, toneFor } from "@/components/quiz/quiz-ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -364,12 +365,14 @@ function AnswerPreview({ q }: { q: QuestionInput }) {
             <li
               key={i}
               className={cn(
-                "rounded-md border px-2 py-0.5",
-                i === q.correct ? "border-green-300 bg-green-50 text-green-800" : "border-border text-muted-foreground"
+                "flex items-center gap-1 rounded-md px-2 py-0.5 font-medium text-white",
+                toneFor("MULTIPLE_CHOICE", i).bg,
+                i !== q.correct && "opacity-60"
               )}
             >
-              {i === q.correct && <Check className="mr-1 inline size-3" />}
+              <ChoiceShape shape={toneFor("MULTIPLE_CHOICE", i).shape} className="size-3" />
               {c}
+              {i === q.correct && <Check className="size-3" />}
             </li>
           ))}
         </ul>
@@ -479,7 +482,7 @@ function QuestionDialog({
 
         {q.type === "MULTIPLE_CHOICE" && (
           <div className="flex flex-col gap-2">
-            <Label>Choices — tick the correct one</Label>
+            <Label>Choices — each gets its own colour; tick the correct one</Label>
             {q.choices.map((c, i) => (
               <div key={i} className="flex items-center gap-2">
                 <button
@@ -493,6 +496,12 @@ function QuestionDialog({
                 >
                   <Check className="size-4" />
                 </button>
+                <span
+                  title={toneFor("MULTIPLE_CHOICE", i).name}
+                  className={cn("flex size-9 shrink-0 items-center justify-center rounded-lg text-white", toneFor("MULTIPLE_CHOICE", i).bg)}
+                >
+                  <ChoiceShape shape={toneFor("MULTIPLE_CHOICE", i).shape} className="size-5" />
+                </span>
                 <Input
                   value={c}
                   maxLength={300}

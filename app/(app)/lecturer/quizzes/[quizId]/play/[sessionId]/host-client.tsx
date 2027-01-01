@@ -10,7 +10,7 @@ import { useVisibleInterval } from "@/lib/use-visible-interval";
 import { QUESTION_TYPE_LABEL } from "@/lib/quiz";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { CHOICE_TONES, EmojiShower, LETTERS, Podium, TimerRing } from "@/components/quiz/quiz-ui";
+import { ChoiceShape, EmojiShower, LETTERS, Podium, TimerRing, toneFor } from "@/components/quiz/quiz-ui";
 import { advanceQuiz, endQuizSession, getHostState, removeQuizPlayer, type HostState } from "../../../actions";
 
 const POLL_MS = 1200;
@@ -250,22 +250,20 @@ function QuestionBody({ q, reveal }: { q: NonNullable<HostState["question"]>; re
     return (
       <div className={cn("grid w-full gap-3", labels.length > 2 ? "sm:grid-cols-2" : "grid-cols-2")}>
         {labels.map((label, i) => {
-          const tone = CHOICE_TONES[i % CHOICE_TONES.length];
+          const tone = toneFor(d.type, i);
           const dist = q.distribution?.[i];
           const dim = reveal && dist && !dist.correct;
           return (
             <div
               key={i}
               className={cn(
-                "relative flex min-h-20 items-center gap-3 overflow-hidden rounded-2xl px-4 py-3 text-lg font-semibold shadow-sm transition-opacity sm:text-xl",
+                "relative flex min-h-24 items-center gap-4 overflow-hidden rounded-2xl px-5 py-3 text-xl font-bold shadow-sm transition-opacity sm:text-xl",
                 tone.bg,
                 tone.text,
                 dim && "opacity-35"
               )}
             >
-              <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-white/20 text-base">
-                {d.type === "MULTIPLE_CHOICE" ? LETTERS[i] : i === 0 ? "✓" : "✗"}
-              </span>
+              <ChoiceShape shape={tone.shape} className="size-10 shrink-0 drop-shadow" />
               <span className="flex-1 break-words">{label}</span>
               {reveal && dist && (
                 <span className="flex items-center gap-2 text-base">

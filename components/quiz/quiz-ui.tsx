@@ -2,14 +2,43 @@ import { cn } from "@/lib/utils";
 
 // Shared pieces of the live quiz screens (lecturer host + student phone).
 
+/** Kahoot-style answer colours + shapes, one per choice (A..F). */
 export const CHOICE_TONES = [
-  { bg: "bg-[#294898]", ring: "ring-[#294898]", text: "text-white" },
-  { bg: "bg-[#0f8a6a]", ring: "ring-[#0f8a6a]", text: "text-white" },
-  { bg: "bg-[#c2410c]", ring: "ring-[#c2410c]", text: "text-white" },
-  { bg: "bg-[#7c3aed]", ring: "ring-[#7c3aed]", text: "text-white" },
-  { bg: "bg-[#0e7490]", ring: "ring-[#0e7490]", text: "text-white" },
-  { bg: "bg-[#be185d]", ring: "ring-[#be185d]", text: "text-white" },
+  { bg: "bg-[#e21b3c]", ring: "ring-[#e21b3c]", text: "text-white", shape: "triangle", name: "Red" },
+  { bg: "bg-[#1368ce]", ring: "ring-[#1368ce]", text: "text-white", shape: "diamond", name: "Blue" },
+  { bg: "bg-[#c98a00]", ring: "ring-[#c98a00]", text: "text-white", shape: "circle", name: "Yellow" },
+  { bg: "bg-[#26890c]", ring: "ring-[#26890c]", text: "text-white", shape: "square", name: "Green" },
+  { bg: "bg-[#864cbf]", ring: "ring-[#864cbf]", text: "text-white", shape: "star", name: "Purple" },
+  { bg: "bg-[#0a7f8c]", ring: "ring-[#0a7f8c]", text: "text-white", shape: "hexagon", name: "Teal" },
 ] as const;
+
+/** True = blue diamond, False = red triangle (as in Kahoot). */
+export const TRUE_FALSE_TONES = [CHOICE_TONES[1], CHOICE_TONES[0]] as const;
+
+export type ChoiceShapeName = (typeof CHOICE_TONES)[number]["shape"];
+
+const SHAPE_PATHS: Record<ChoiceShapeName, string> = {
+  triangle: "M12 3 22 20H2Z",
+  diamond: "M12 2 22 12 12 22 2 12Z",
+  circle: "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Z",
+  square: "M3 3h18v18H3Z",
+  star: "M12 2l2.9 6.3 6.9.7-5.2 4.6 1.5 6.8L12 17l-6.1 3.4 1.5-6.8L2.2 9l6.9-.7Z",
+  hexagon: "M7 3h10l5 9-5 9H7l-5-9Z",
+};
+
+/** The white shape that marks a choice (triangle, diamond, circle, …). */
+export function ChoiceShape({ shape, className }: { shape: ChoiceShapeName; className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden className={cn("size-6 fill-current", className)}>
+      <path d={SHAPE_PATHS[shape]} />
+    </svg>
+  );
+}
+
+/** Tone for choice `i` of a question (True/False use their own pair). */
+export function toneFor(type: string, i: number) {
+  return type === "TRUE_FALSE" ? TRUE_FALSE_TONES[i % 2] : CHOICE_TONES[i % CHOICE_TONES.length];
+}
 
 export const LETTERS = ["A", "B", "C", "D", "E", "F"];
 

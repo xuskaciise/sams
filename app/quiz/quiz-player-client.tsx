@@ -7,7 +7,7 @@ import { QUIZ_EMOJIS, type QuizResponse } from "@/lib/quiz";
 import type { PlayerState } from "@/lib/quiz-server";
 import { useVisibleInterval } from "@/lib/use-visible-interval";
 import { cn } from "@/lib/utils";
-import { CHOICE_TONES, EmojiShower, LETTERS, Podium, TimerRing } from "@/components/quiz/quiz-ui";
+import { ChoiceShape, EmojiShower, Podium, TimerRing, toneFor } from "@/components/quiz/quiz-ui";
 import { checkQuizPin, findMeForQuiz, getMyQuizState, joinQuiz, submitQuizAnswer } from "./actions";
 
 const STORE = "sams_quiz_player";
@@ -458,21 +458,20 @@ function QuestionInput({
       {(d.type === "MULTIPLE_CHOICE" || d.type === "TRUE_FALSE") && (
         <div className="grid flex-1 grid-cols-1 gap-3 sm:grid-cols-2">
           {(d.type === "MULTIPLE_CHOICE" ? d.choices : ["True", "False"]).map((label, i) => {
-            const tone = CHOICE_TONES[i % CHOICE_TONES.length];
+            const tone = toneFor(d.type, i);
             return (
               <button
                 key={i}
                 type="button"
+                aria-label={`${tone.name}: ${label}`}
                 onClick={() => onSend(d.type === "MULTIPLE_CHOICE" ? { choice: i } : { value: i === 0 })}
                 className={cn(
-                  "flex min-h-16 items-center gap-3 rounded-2xl px-4 py-3 text-left text-base font-semibold shadow-sm transition-transform active:scale-[0.97]",
+                  "flex min-h-20 items-center gap-3 rounded-2xl px-4 py-3 text-left text-lg font-bold shadow-[0_4px_0_rgba(0,0,0,0.25)] transition-transform active:translate-y-1 active:shadow-none",
                   tone.bg,
                   tone.text
                 )}
               >
-                <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-white/20">
-                  {d.type === "MULTIPLE_CHOICE" ? LETTERS[i] : i === 0 ? "✓" : "✗"}
-                </span>
+                <ChoiceShape shape={tone.shape} className="size-9 shrink-0 drop-shadow" />
                 <span className="break-words">{label}</span>
               </button>
             );

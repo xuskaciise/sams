@@ -408,3 +408,13 @@ html { cursor: url("/cursors/arrow.svg") 5 3, auto; }
   .sams-confetti { display: none; }
   .sams-podium-in, .sams-reveal-in, .sams-medal-bounce { animation: none; }
 }
+
+/* Quiz lobby */
+@keyframes quiz-pin-in { 0% { transform: rotateX(90deg) translateY(10px); opacity: 0; } 100% { transform: none; opacity: 1; } }
+@keyframes quiz-float { 0%, 100% { transform: translate(0, 0) rotate(0deg); } 50% { transform: translate(14px, -22px) rotate(14deg); } }
+@keyframes quiz-wiggle { 0%, 100% { transform: rotate(0deg); } 25% { transform: rotate(-10deg); } 75% { transform: rotate(10deg); } }
+@media (prefers-reduced-motion: no-preference) {
+  .quiz-pin-digit { animation: quiz-pin-in 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+  .quiz-float { animation: quiz-float 9s ease-in-out infinite; }
+  .quiz-wiggle { animation: quiz-wiggle 2.6s ease-in-out infinite; }
+}

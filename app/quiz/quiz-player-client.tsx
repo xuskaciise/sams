@@ -35,7 +35,7 @@ function loadSaved(): Saved | null {
   }
 }
 
-export function QuizPlayerClient() {
+export function QuizPlayerClient({ initialPin = "" }: { initialPin?: string }) {
   const [step, setStep] = useState<Step>({ kind: "pin" });
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -70,6 +70,7 @@ export function QuizPlayerClient() {
       <main className="flex flex-1 flex-col items-center px-4 pb-8">
         {step.kind === "pin" && (
           <PinStep
+            initialPin={initialPin}
             notice={notice}
             onOk={(pin, quizTitle, courseName) => {
               setNotice(null);
@@ -129,8 +130,16 @@ function BigButton({ children, disabled, busy, type = "submit", onClick }: {
   );
 }
 
-function PinStep({ notice, onOk }: { notice: string | null; onOk: (pin: string, title: string, course: string) => void }) {
-  const [pin, setPin] = useState("");
+function PinStep({
+  initialPin,
+  notice,
+  onOk,
+}: {
+  initialPin: string;
+  notice: string | null;
+  onOk: (pin: string, title: string, course: string) => void;
+}) {
+  const [pin, setPin] = useState(initialPin);
   const [error, setError] = useState<string | null>(notice);
   const [busy, setBusy] = useState(false);
 

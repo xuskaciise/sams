@@ -11042,4 +11042,15 @@ Follow-up — Kahoot-style answer colours (branch
   pick by colour/shape. Display only — answers are still sent as the choice
   index.
 
+Follow-up — live-quiz lobby redesign (branch `feature/quiz-lobby-redesign`):
+  the host screen's waiting room (`host-client.tsx` `Lobby`) is a dark navy
+  stage with slowly drifting Kahoot shapes (`LobbyBackdrop`), the join link,
+  the PIN as six big digit tiles, a **QR code** (new dependency `qrcode`,
+  rendered in the browser) that opens `/quiz?pin=<PIN>` — `app/quiz/page.tsx`
+  pre-fills a valid 6-digit `pin` param — a live "N students joined" count
+  with a per-class breakdown when more than one class plays, and players as
+  coloured emoji tiles (hover to remove). Header/footer go dark in the lobby;
+  "Start the first question" is a big green button. Animations
+  (`quiz-pin-digit`, `quiz-float`, `quiz-wiggle`) are off with reduced motion.
+
 Update this section whenever a phase is completed.

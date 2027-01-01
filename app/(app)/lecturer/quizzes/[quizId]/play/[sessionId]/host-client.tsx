@@ -96,21 +96,26 @@ export function HostClient({ initial, joinUrl }: { initial: HostState; joinUrl: 
 
   const isLast = state.currentIndex >= state.totalQuestions - 1;
 
+  const lobby = state.phase === "LOBBY";
   return (
     <div
       ref={rootRef}
       className={cn(
-        "relative flex min-h-[calc(100dvh-8rem)] flex-col overflow-hidden rounded-2xl border border-border bg-[#f5f7fc] site-paper",
+        "relative flex min-h-[calc(100dvh-8rem)] flex-col overflow-hidden rounded-2xl border border-border",
+        state.phase === "LOBBY"
+          ? "bg-[radial-gradient(ellipse_at_top,#3a5cb8_0%,#294898_35%,#15255a_100%)]"
+          : "bg-[#f5f7fc] site-paper",
         full && "min-h-dvh rounded-none border-0"
       )}
     >
+      {state.phase === "LOBBY" && <LobbyBackdrop />}
       {/* Top bar */}
-      <header className="relative z-10 flex flex-wrap items-center gap-3 border-b border-[#dfe5f3] bg-white/90 px-4 py-3 backdrop-blur sm:px-6">
+      <header className={cn("relative z-10 flex flex-wrap items-center gap-3 border-b px-4 py-3 backdrop-blur sm:px-6", lobby ? "border-white/10 bg-[#14224d]/40 text-white" : "border-[#dfe5f3] bg-white/90")}>
         <div className="min-w-0 flex-1">
-          <div className="truncate font-semibold text-[#1d3578]">{state.quizTitle}</div>
-          <div className="truncate text-xs text-slate-500">{state.courseName}</div>
+          <div className={cn("truncate font-semibold", lobby ? "text-white" : "text-[#1d3578]")}>{state.quizTitle}</div>
+          <div className={cn("truncate text-xs", lobby ? "text-[#b9c7ee]" : "text-slate-500")}>{state.courseName}</div>
         </div>
-        <span className="flex items-center gap-1.5 rounded-full bg-[#e9eef9] px-3 py-1 text-sm font-semibold text-[#1d3578]">
+        <span className={cn("flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-semibold", lobby ? "bg-white/15 text-white" : "bg-[#e9eef9] text-[#1d3578]")}>
           <Users className="size-4" /> {state.players.length}
         </span>
         {state.phase !== "LOBBY" && state.phase !== "FINISHED" && (
@@ -123,7 +128,13 @@ export function HostClient({ initial, joinUrl }: { initial: HostState; joinUrl: 
             PIN {state.pin}
           </span>
         )}
-        <Button variant="outline" size="icon-sm" onClick={toggleFull} aria-label={full ? "Exit full screen" : "Full screen"}>
+        <Button
+          variant="outline"
+          size="icon-sm"
+          onClick={toggleFull}
+          aria-label={full ? "Exit full screen" : "Full screen"}
+          className={cn(lobby && "border-white/25 bg-white/10 text-white hover:bg-white/20 hover:text-white")}
+        >
           {full ? <Minimize className="size-4" /> : <Maximize className="size-4" />}
         </Button>
         {state.phase !== "FINISHED" && (
@@ -141,13 +152,18 @@ export function HostClient({ initial, joinUrl }: { initial: HostState; joinUrl: 
       </main>
 
       {state.phase !== "FINISHED" && (
-        <footer className="relative z-10 flex items-center justify-end gap-3 border-t border-[#dfe5f3] bg-white/90 px-4 py-3 sm:px-6">
+        <footer className={cn("relative z-10 flex items-center justify-end gap-3 border-t px-4 py-3 sm:px-6", lobby ? "border-white/10 bg-[#14224d]/40" : "border-[#dfe5f3] bg-white/90")}>
           {state.phase === "QUESTION" && state.question && (
             <span className="mr-auto text-sm text-slate-600">
               <b className="text-[#1d3578] tabular-nums">{state.question.answered}</b> of {state.players.length} answered
             </span>
           )}
-          <Button size="lg" onClick={next} disabled={busy}>
+          <Button
+            size="lg"
+            onClick={next}
+            disabled={busy}
+            className={cn(lobby && "h-12 bg-[#26890c] px-6 text-base font-bold text-white shadow-[0_4px_0_#1a5f08] hover:bg-[#2f9d12]")}
+          >
             {state.phase === "LOBBY"
               ? "Start the first question"
               : state.phase === "QUESTION"
@@ -184,60 +200,160 @@ function Lobby({
   onKick: (id: string, name: string) => void;
 }) {
   const display = joinUrl.replace(/^https?:\/\//, "");
+  const qrTarget = `${joinUrl}?pin=${state.pin}`;
+  const [qr, setQr] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void import("qrcode").then((QR) =>
+      QR.toString(qrTarget, { type: "svg", margin: 0, errorCorrectionLevel: "M", color: { dark: "#1d3578", light: "#ffffff" } }).then(
+        (svg) => alive && setQr(svg)
+      )
+    );
+    return () => {
+      alive = false;
+    };
+  }, [qrTarget]);
+
+  const classes = new Map<string, number>();
+  for (const p of state.players) classes.set(p.classLabel, (classes.get(p.classLabel) ?? 0) + 1);
+  const count = state.players.length;
+
   return (
-    <div className="flex flex-1 flex-col items-center gap-8">
-      <div className="flex w-full max-w-3xl flex-col items-center gap-5 rounded-3xl bg-white px-6 py-8 text-center shadow-[0_24px_60px_-30px_rgb(29_53_120/0.45)] ring-1 ring-[#dfe5f3] sm:flex-row sm:text-left">
-        <div className="flex-1">
-          <div className="text-sm font-medium text-slate-500">On your phone, open</div>
-          <button
-            type="button"
-            onClick={() => {
-              void navigator.clipboard?.writeText(joinUrl);
-              toast.success("Link copied.");
-            }}
-            className="mt-1 flex items-center gap-2 font-[family-name:var(--font-display)] text-2xl font-bold text-[#294898] sm:text-3xl"
-          >
-            {display} <Copy className="size-4 text-slate-400" />
-          </button>
-          <div className="mt-1 text-sm text-slate-500">then type the game PIN and your student ID.</div>
+    <div className="relative flex flex-1 flex-col items-center gap-8 text-white">
+      {/* Join card: where to go, the PIN, and a QR code */}
+      <div className="quiz-pop flex w-full max-w-5xl flex-col items-stretch gap-6 rounded-[2rem] bg-white/10 p-5 ring-1 ring-white/20 backdrop-blur-md sm:p-7 lg:flex-row lg:items-center">
+        <div className="flex flex-1 flex-col gap-5">
+          <div>
+            <div className="text-sm font-medium text-[#b9c7ee]">Join on your phone at</div>
+            <button
+              type="button"
+              onClick={() => {
+                void navigator.clipboard?.writeText(joinUrl);
+                toast.success("Link copied.");
+              }}
+              className="mt-1 flex items-center gap-2 text-left font-[family-name:var(--font-display)] text-2xl font-bold tracking-tight break-all sm:text-4xl"
+            >
+              {display} <Copy className="size-5 text-white/50" />
+            </button>
+          </div>
+          <div>
+            <div className="mb-2 text-sm font-medium text-[#b9c7ee]">Game PIN</div>
+            <div className="flex gap-2 sm:gap-3" aria-label={`Game PIN ${state.pin}`}>
+              {state.pin.split("").map((d, i) => (
+                <span
+                  key={i}
+                  style={{ animationDelay: `${i * 70}ms` }}
+                  className="quiz-pin-digit flex h-20 w-14 items-center justify-center rounded-2xl bg-white font-mono text-5xl font-black text-[#1d3578] shadow-[0_6px_0_#9fb2e3] sm:h-24 sm:w-[4.5rem] sm:text-6xl"
+                >
+                  {d}
+                </span>
+              ))}
+            </div>
+          </div>
         </div>
-        <div className="rounded-2xl bg-[#1d3578] px-6 py-4 text-white">
-          <div className="text-xs font-medium text-[#9fb2e3]">Game PIN</div>
-          <div className="font-mono text-5xl font-bold tracking-[0.18em] sm:text-6xl">{state.pin}</div>
+        <div className="flex items-center gap-4 rounded-3xl bg-white p-4 text-[#1d3578] lg:flex-col lg:gap-2 lg:p-5">
+          <div className="size-32 shrink-0 sm:size-40 [&_svg]:size-full" aria-label="QR code to join">
+            {qr ? <div className="size-full" dangerouslySetInnerHTML={{ __html: qr }} /> : <div className="size-full animate-pulse rounded-xl bg-slate-100" />}
+          </div>
+          <div className="text-sm font-semibold lg:text-center">
+            Scan to join
+            <div className="text-xs font-normal text-slate-500">PIN is filled in for you</div>
+          </div>
         </div>
       </div>
 
-      {state.players.length === 0 ? (
-        <div className="flex flex-1 flex-col items-center justify-center gap-3 text-slate-500">
-          <div className="quiz-bob text-5xl">⏳</div>
-          <p>Waiting for students to join…</p>
+      {/* Who's in */}
+      <div className="flex flex-col items-center gap-3">
+        <div className="flex items-center gap-3">
+          <span className="relative flex size-3">
+            <span className="absolute inline-flex size-full animate-ping rounded-full bg-[#73e89c] opacity-75" />
+            <span className="relative inline-flex size-3 rounded-full bg-[#73e89c]" />
+          </span>
+          <span key={count} className="quiz-pop font-[family-name:var(--font-display)] text-4xl font-bold tabular-nums">
+            {count}
+          </span>
+          <span className="text-lg text-[#d5def6]">{count === 1 ? "student joined" : "students joined"}</span>
+        </div>
+        {classes.size > 1 && (
+          <div className="flex flex-wrap justify-center gap-2">
+            {[...classes].map(([label, n]) => (
+              <span key={label} className="rounded-full bg-white/10 px-3 py-1 text-sm ring-1 ring-white/15">
+                {label} · <b className="tabular-nums">{n}</b>
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {count === 0 ? (
+        <div className="flex flex-1 flex-col items-center justify-center gap-4 pb-6">
+          <div className="flex gap-3">
+            {(["triangle", "diamond", "circle", "square"] as const).map((shape, i) => (
+              <span
+                key={shape}
+                style={{ animationDelay: `${i * 180}ms` }}
+                className={cn("quiz-bob flex size-12 items-center justify-center rounded-xl", toneFor("MULTIPLE_CHOICE", i).bg)}
+              >
+                <ChoiceShape shape={shape} className="size-6" />
+              </span>
+            ))}
+          </div>
+          <p className="text-lg text-[#d5def6]">Waiting for students to join…</p>
         </div>
       ) : (
-        <div className="w-full">
-          <p className="mb-4 text-center text-sm font-medium text-slate-600">
-            {state.players.length} student{state.players.length === 1 ? "" : "s"} in the game
-          </p>
-          <ul className="flex flex-wrap justify-center gap-2.5">
-            {state.players.map((p) => (
+        <ul className="grid w-full max-w-6xl grid-cols-1 gap-3 min-[420px]:grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+          {state.players.map((p, i) => {
+            const tone = toneFor("MULTIPLE_CHOICE", i);
+            return (
               <li
                 key={p.id}
-                className="quiz-pop group relative flex items-center gap-2 rounded-full bg-white py-1.5 pr-4 pl-1.5 shadow-sm ring-1 ring-[#dfe5f3]"
+                className="quiz-pop group relative flex items-center gap-3 rounded-2xl bg-white px-3 py-2.5 text-[#1d3578] shadow-[0_5px_0_rgba(0,0,0,0.18)]"
               >
-                <span className="flex size-9 items-center justify-center rounded-full bg-[#e9eef9] text-2xl">{p.emoji}</span>
-                <span className="text-sm font-semibold text-[#1d3578]">{p.name}</span>
+                <span className={cn("flex size-11 shrink-0 items-center justify-center rounded-xl text-2xl", tone.bg)}>
+                  <span className="quiz-wiggle inline-block">{p.emoji}</span>
+                </span>
+                <span className="min-w-0">
+                  <span className="line-clamp-2 block text-sm leading-tight font-bold">{p.name}</span>
+                  {classes.size > 1 && <span className="block truncate text-xs text-slate-500">{p.classLabel}</span>}
+                </span>
                 <button
                   type="button"
                   onClick={() => onKick(p.id, p.name)}
                   aria-label={`Remove ${p.name}`}
-                  className="absolute -top-1.5 -right-1.5 hidden size-5 items-center justify-center rounded-full bg-red-600 text-white group-hover:flex"
+                  className="absolute -top-2 -right-2 hidden size-6 items-center justify-center rounded-full bg-red-600 text-white shadow group-hover:flex focus-visible:flex"
                 >
-                  <X className="size-3" />
+                  <X className="size-3.5" />
                 </button>
               </li>
-            ))}
-          </ul>
-        </div>
+            );
+          })}
+        </ul>
       )}
+    </div>
+  );
+}
+
+/** Kahoot shapes drifting slowly behind the lobby. */
+function LobbyBackdrop() {
+  const items = [
+    { shape: "triangle", x: "6%", y: "18%", s: 90, d: 0 },
+    { shape: "diamond", x: "84%", y: "12%", s: 70, d: 2 },
+    { shape: "circle", x: "12%", y: "72%", s: 60, d: 4 },
+    { shape: "square", x: "78%", y: "68%", s: 100, d: 1 },
+    { shape: "star", x: "46%", y: "86%", s: 56, d: 3 },
+    { shape: "hexagon", x: "58%", y: "8%", s: 50, d: 5 },
+  ] as const;
+  return (
+    <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
+      {items.map((it, i) => (
+        <span
+          key={i}
+          className="quiz-float absolute text-white/[0.07]"
+          style={{ left: it.x, top: it.y, width: it.s, height: it.s, animationDelay: `${it.d}s` }}
+        >
+          <ChoiceShape shape={it.shape} className="size-full" />
+        </span>
+      ))}
     </div>
   );
 }

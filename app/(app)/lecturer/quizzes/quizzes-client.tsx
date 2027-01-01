@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CirclePlay, Clock3, ListChecks, Plus, Radio, Trophy, Zap } from "lucide-react";
+import { CirclePlay, Clock3, ListChecks, Plus, Radio, Trash2, Trophy, Zap } from "lucide-react";
 import { toast } from "@/lib/toast";
 import { getActionErrorMessage } from "@/lib/action-error";
 import { Button } from "@/components/ui/button";
@@ -18,7 +18,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { createQuiz, startQuizSession } from "./actions";
+import { createQuiz, deleteQuiz, startQuizSession } from "./actions";
 import type { QuizCourseOption, QuizListItem } from "./queries";
 
 const ALL = "all";
@@ -37,6 +37,24 @@ export function QuizzesClient({
   const [filter, setFilter] = useState<string>(valid ?? ALL);
   const [open, setOpen] = useState(false);
   const [starting, setStarting] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
+
+  async function remove(quizId: string, title: string, running: boolean) {
+    const msg = running
+      ? `Delete "${title}"? The game that is open now will end, and students can't join it any more.`
+      : `Delete "${title}"? Its questions and past games will no longer be listed. Marks already added to students' results stay.`;
+    if (!window.confirm(msg)) return;
+    setDeleting(quizId);
+    try {
+      await deleteQuiz(quizId);
+      toast.success("Quiz deleted.");
+      router.refresh();
+    } catch (e) {
+      toast.error(getActionErrorMessage(e, "Could not delete the quiz."));
+    } finally {
+      setDeleting(null);
+    }
+  }
 
   const courseByKey = useMemo(() => new Map(courses.map((c) => [c.key, c])), [courses]);
   const shown = quizzes.filter((q) => filter === ALL || q.courseKey === filter);
@@ -161,9 +179,20 @@ export function QuizzesClient({
                       disabled={q.questionCount === 0 || starting === q.id}
                       onClick={() => start(q.id)}
                     >
-                      <CirclePlay className="size-4" /> {starting === q.id ? "Starting…" : "Start"}
+                      <CirclePlay className="size-4" /> {starting === q.id ? "Starting…" : "Start · get PIN"}
                     </Button>
                   )}
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    aria-label={`Delete ${q.title}`}
+                    title="Delete quiz"
+                    className="text-red-600 hover:bg-red-50 hover:text-red-700"
+                    disabled={deleting === q.id}
+                    onClick={() => remove(q.id, q.title, !!q.running)}
+                  >
+                    <Trash2 className="size-4" />
+                  </Button>
                 </div>
               </article>
             );

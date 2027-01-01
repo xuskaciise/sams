@@ -11026,4 +11026,11 @@ Follow-up — Coding Challenges: results open by themselves with a podium
   by total, ties share a place. Animations (`sams-confetti`, `sams-podium-in`,
   `sams-medal-bounce`) are off with reduced motion.
 
+Follow-up — delete a quiz from the Live Quizzes list (branch
+  `feature/quiz-delete-button`): each quiz card has a red trash button
+  (confirm first) calling the existing `deleteQuiz` (owner only, soft delete,
+  ends any open game, audited `QUIZ_DELETED`); marks already saved to Results
+  are kept. The Start button now reads "Start · get PIN" — starting a game is
+  what creates the 6-digit PIN students type at `/quiz`.
+
 Update this section whenever a phase is completed.

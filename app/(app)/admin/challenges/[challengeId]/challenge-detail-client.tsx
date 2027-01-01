@@ -18,6 +18,8 @@ import {
   ShieldAlert,
   Trash2,
   Trophy,
+  Sparkles,
+  X,
   Users,
 } from "lucide-react";
 import { toast } from "@/lib/toast";
@@ -26,7 +28,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { getActionErrorMessage } from "@/lib/action-error";
-import { LANGUAGE_META, browserLabel } from "@/lib/coding";
+import { LANGUAGE_META, browserLabel, withAssets } from "@/lib/coding";
 import { buildLeaderboard, challengePhase, formatDuration } from "@/lib/challenge";
 import { utcToZonedLocal } from "@/lib/events";
 import { CAMPUS_TIME_ZONE } from "@/lib/timetable-now";
@@ -45,7 +47,8 @@ import { ChallengeForm } from "../challenge-form";
 import { PhaseBadge } from "../challenges-client";
 import type { ChallengeClassOption, ChallengeDetail } from "../queries";
 import { ClassesTab } from "./classes-tab";
-import { WorkDialog } from "./work-dialog";
+import { WorkDialog, type ReviewView } from "./work-dialog";
+import { LivePreview } from "@/components/coding/live-preview";
 
 const CAMPUS_TZ = CAMPUS_TIME_ZONE;
 const ONLINE_MS = 45_000;
@@ -80,6 +83,19 @@ export function ChallengeDetailClient({
   const [link, setLink] = useState("");
   const [monitor, setMonitor] = useState<{ rows: MonitorRow[]; now: string } | null>(null);
   const [workIndex, setWorkIndex] = useState<number | null>(null);
+  const [reviewView, setReviewView] = useState<ReviewView>("code");
+  const [designOpen, setDesignOpen] = useState(false);
+  const canShowDesign = challenge.sampleFiles.length > 0 && LANGUAGE_META[challenge.language].run !== "none";
+  useEffect(() => {
+    if (!designOpen) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setDesignOpen(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [designOpen]);
+  const reviewSample = useMemo(
+    () => withAssets(challenge.sampleFiles, challenge.assetFiles),
+    [challenge.sampleFiles, challenge.assetFiles]
+  );
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the origin is only known in the browser
@@ -280,11 +296,18 @@ export function ChallengeDetailClient({
 
       {tab === "live" && (
         <div className="overflow-hidden rounded-xl border border-border bg-card">
-          {rows.length > 0 && (
-            <p className="border-b border-border px-4 py-3 text-sm text-muted-foreground">
-              Type each team&apos;s points in its box (out of {challenge.maxScore}) — they save by themselves and
-              turn into a percentage. Open <b>Score</b> to look at the work first.
-            </p>
+          {(rows.length > 0 || canShowDesign) && (
+            <div className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-3">
+              <p className="min-w-60 flex-1 text-sm text-muted-foreground">
+                Type each team&apos;s points in its box (out of {challenge.maxScore}) — they save by themselves and
+                turn into a percentage. Open <b>Score</b> to look at the work first.
+              </p>
+              {canShowDesign && (
+                <Button size="sm" variant="outline" onClick={() => setDesignOpen(true)}>
+                  <Sparkles /> Expected design
+                </Button>
+              )}
+            </div>
           )}
           {rows.length === 0 ? (
             <p className="px-5 py-10 text-center text-sm text-muted-foreground">
@@ -449,7 +472,35 @@ export function ChallengeDetailClient({
           onIndex={setWorkIndex}
           onClose={() => setWorkIndex(null)}
           onScored={refreshMonitor}
+          sample={reviewSample}
+          view={reviewView}
+          onView={setReviewView}
         />
+      )}
+
+      {designOpen && (
+        <div className="fixed inset-0 z-50 flex flex-col bg-white">
+          <div className="flex h-11 shrink-0 items-center gap-2 bg-[#1e1e1e] px-4 text-sm text-slate-200">
+            <Sparkles className="size-4 text-amber-300" />
+            <span className="font-semibold text-white">Expected design</span>
+            <span className="truncate text-slate-400">{challenge.title}</span>
+            <Button
+              size="sm"
+              variant="ghost"
+              className="ml-auto text-slate-200 hover:bg-white/10 hover:text-white"
+              onClick={() => setDesignOpen(false)}
+            >
+              <X /> Close
+            </Button>
+          </div>
+          <div className="min-h-0 flex-1">
+            <LivePreview
+              files={reviewSample}
+              mode={LANGUAGE_META[challenge.language].run === "console" ? "console" : "web"}
+              live={false}
+            />
+          </div>
+        </div>
       )}
 
       <Dialog open={editing} onOpenChange={setEditing}>

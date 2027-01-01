@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { ChevronLeft, ChevronRight, FileCode2, Loader2, Save, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Code2, Columns2, FileCode2, Loader2, Maximize2, Save, Sparkles, X } from "lucide-react";
 import { toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,9 +13,14 @@ import { LANGUAGE_META, isFolderEntry, isImageFile, type CodingFile, type Coding
 import { cn } from "@/lib/utils";
 import { getContestantWork, scoreChallengeContestant, type MonitorRow } from "../actions";
 
+// What the big area shows: code + output, the team's output over the whole
+// width, the challenge's expected design, or the two side by side.
+export type ReviewView = "code" | "full" | "design" | "compare";
+
 // Full-screen view of one contestant's code + its output, with the score
 // box. Prev / Next walk the contestants in the order given; while the
-// challenge is live the code refreshes every few seconds.
+// challenge is live the code refreshes every few seconds. The chosen view
+// stays while moving between teams (the parent keeps it).
 export function WorkDialog({
   rows,
   index,
@@ -24,6 +29,9 @@ export function WorkDialog({
   onIndex,
   onClose,
   onScored,
+  sample,
+  view,
+  onView,
 }: {
   rows: MonitorRow[];
   index: number;
@@ -32,6 +40,10 @@ export function WorkDialog({
   onIndex: (i: number) => void;
   onClose: () => void;
   onScored: () => void;
+  // The challenge's example (with its images); empty = none.
+  sample: CodingFile[];
+  view: ReviewView;
+  onView: (v: ReviewView) => void;
 }) {
   const row = rows[index];
   const [work, setWork] = useState<{ files: CodingFile[]; language: CodingLanguageValue; phase: string } | null>(null);
@@ -83,14 +95,28 @@ export function WorkDialog({
   }
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    // Esc first goes back to code + output, then closes.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (view !== "code") onView("code");
+      else onClose();
+    };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [onClose, onView, view]);
 
   const files = work?.files.filter((f) => !isFolderEntry(f.name)) ?? [];
   const file = files.find((f) => f.name === active);
   const run = work ? LANGUAGE_META[work.language].run : "none";
+  const canPreview = run !== "none";
+  const hasSample = sample.length > 0 && canPreview;
+  const shown: ReviewView = !canPreview ? "code" : (view === "design" || view === "compare") && !hasSample ? "full" : view;
+  const viewButtons: { id: ReviewView; label: string; icon: React.ReactNode; show: boolean }[] = [
+    { id: "code", label: "Code + output", icon: <Code2 />, show: true },
+    { id: "full", label: "Full preview", icon: <Maximize2 />, show: canPreview },
+    { id: "design", label: "Expected design", icon: <Sparkles />, show: hasSample },
+    { id: "compare", label: "Compare", icon: <Columns2 />, show: hasSample },
+  ];
 
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-[#1e1e1e] text-slate-100">
@@ -103,6 +129,29 @@ export function WorkDialog({
             {row.violations > 0 && ` · ${row.violations} warning${row.violations === 1 ? "" : "s"} (${row.lastViolation})`}
           </p>
         </div>
+        {work && canPreview && (
+          <div className="flex flex-wrap items-center gap-1 rounded-lg bg-white/5 p-1">
+            {viewButtons
+              .filter((b) => b.show)
+              .map((b) => (
+                <Button
+                  key={b.id}
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => onView(b.id)}
+                  className={cn(
+                    "h-7 gap-1.5 px-2.5 text-xs [&_svg]:size-3.5",
+                    shown === b.id
+                      ? "bg-[#294898] text-white hover:bg-[#294898] hover:text-white"
+                      : "text-slate-300 hover:bg-white/10 hover:text-white"
+                  )}
+                >
+                  {b.icon}
+                  {b.label}
+                </Button>
+              ))}
+          </div>
+        )}
         <span className="text-xs text-slate-400">
           {index + 1} of {rows.length}
         </span>
@@ -111,6 +160,35 @@ export function WorkDialog({
         </Button>
       </header>
 
+      {work && shown !== "code" ? (
+        <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+          {(shown === "full" || shown === "compare") && (
+            <section className="flex min-h-[40dvh] min-w-0 flex-1 flex-col bg-white">
+              <p className="shrink-0 bg-[#181818] px-3 py-1 text-xs font-medium text-slate-300">
+                {className(row.teamId)} — their page
+              </p>
+              <div className="min-h-0 flex-1">
+                <LivePreview files={work.files} mode={run === "console" ? "console" : "web"} live />
+              </div>
+            </section>
+          )}
+          {(shown === "design" || shown === "compare") && (
+            <section
+              className={cn(
+                "flex min-h-[40dvh] min-w-0 flex-1 flex-col bg-white",
+                shown === "compare" && "border-t-4 border-[#181818] lg:border-t-0 lg:border-l-4"
+              )}
+            >
+              <p className="shrink-0 bg-amber-500/90 px-3 py-1 text-xs font-medium text-amber-950">
+                Expected design — the challenge&apos;s example
+              </p>
+              <div className="min-h-0 flex-1">
+                <LivePreview files={sample} mode={run === "console" ? "console" : "web"} live={false} />
+              </div>
+            </section>
+          )}
+        </div>
+      ) : (
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
         <aside className="flex shrink-0 gap-1 overflow-x-auto border-b border-white/10 bg-[#181818] p-2 lg:w-52 lg:flex-col lg:border-r lg:border-b-0">
           {!work ? (
@@ -146,6 +224,7 @@ export function WorkDialog({
           </div>
         )}
       </div>
+      )}
 
       <footer className="flex flex-wrap items-center gap-3 border-t border-white/10 bg-[#181818] px-4 py-3">
         <Button

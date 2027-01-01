@@ -10998,4 +10998,16 @@ Change — Coding Challenges: the JUDGES give every score; nothing is
   (`PublicStandings` gained `maxScore` and per-class `percent`). The resizable
   output and in-page Live server in the contestants' editor are kept.
 
+Follow-up — Coding Challenges: full preview + expected design while scoring
+  (branch `feature/challenge-review-preview`, no migration). The Review
+  dialog (`work-dialog.tsx`) has view buttons: Code + output (as before),
+  **Full preview** (the team's page over the whole width), **Expected design**
+  (the challenge's example, with its images) and **Compare** (team's page and
+  the example side by side). The chosen view is kept by the parent
+  (`reviewView`) so it stays while using Previous / Next / Save & next; Esc
+  first goes back to Code + output, then closes. Only for languages that run
+  in the browser; Expected design / Compare only when the challenge has
+  example code. The Work & scoring tab also has an **Expected design** button
+  that opens the example full screen (Esc closes).
+
 Update this section whenever a phase is completed.

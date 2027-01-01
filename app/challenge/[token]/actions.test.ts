@@ -4,7 +4,10 @@ vi.mock("next/headers", () => ({
   headers: vi.fn(async () => new Headers({ "x-forwarded-for": "10.0.0.1", "user-agent": "Mozilla/5.0 Chrome/131" })),
 }));
 vi.mock("@/lib/db", () => ({
-  prisma: { codingChallengeContestant: { findFirst: vi.fn(), update: vi.fn() } },
+  prisma: {
+    codingChallengeContestant: { findFirst: vi.fn(), update: vi.fn() },
+    codingChallenge: { findFirst: vi.fn() },
+  },
 }));
 vi.mock("@/lib/audit", () => ({ audit: vi.fn() }));
 
@@ -13,6 +16,7 @@ import { audit } from "@/lib/audit";
 import { sessionHash } from "@/lib/challenge-server";
 import {
   enterChallenge,
+  getChallengeResults,
   reportChallengeViolation,
   saveChallengeWork,
   startChallenge,
@@ -250,5 +254,39 @@ describe("saving and submitting", () => {
     const data = update.mock.calls[0][0].data as Record<string, unknown>;
     expect(data).not.toHaveProperty("score");
     expect(data).not.toHaveProperty("autoScore");
+  });
+});
+
+describe("published results for the contestants' page", () => {
+  it("returns nothing for a bad token and before the results are shown", async () => {
+    expect(await getChallengeResults("x")).toBeNull();
+    vi.mocked(prisma.codingChallenge.findFirst).mockResolvedValue(null);
+    expect(await getChallengeResults("tok12345")).toBeNull();
+    expect(vi.mocked(prisma.codingChallenge.findFirst).mock.calls[0][0]).toMatchObject({
+      where: { token: "tok12345", resultsPublished: true },
+    });
+  });
+
+  it("ranks the classes with points and percentages once shown", async () => {
+    const past = new Date(Date.now() - 3600_000);
+    vi.mocked(prisma.codingChallenge.findFirst).mockResolvedValue({
+      startsAt: new Date(past.getTime() - 3600_000),
+      endsAt: past,
+      maxScore: 50,
+      teams: [
+        { id: "t1", class: { name: "CMS-A" } },
+        { id: "t2", class: { name: "CMS-B" } },
+      ],
+      contestants: [
+        { id: "c1", teamId: "t1", score: 30, submittedAt: past, student: { studentNo: "1", fullName: "A" } },
+        { id: "c2", teamId: "t2", score: 45, submittedAt: past, student: { studentNo: "2", fullName: "B" } },
+      ],
+    } as never);
+    const r = await getChallengeResults("tok12345");
+    expect(r?.maxScore).toBe(50);
+    expect(r?.classes.map((c) => [c.className, c.rank, c.percent])).toEqual([
+      ["CMS-B", 1, 90],
+      ["CMS-A", 2, 60],
+    ]);
   });
 });

@@ -14,7 +14,7 @@ import {
   challengePhase,
   type ChallengePhase,
 } from "@/lib/challenge";
-import { sessionHash } from "@/lib/challenge-server";
+import { getPublicStandings, sessionHash, type PublicStandings } from "@/lib/challenge-server";
 
 // PUBLIC Server Actions (no session) — a documented exception to "every
 // action starts with requirePermission", like /code/[token] and /quiz.
@@ -375,4 +375,16 @@ export async function submitChallengeWork(
     ipAddress: r.ip,
   });
   return { ok: true, submittedAt: now.toISOString() };
+}
+
+// The published results, polled by the contestants' page after the end so
+// the results open by themselves the moment the organiser shows them. Only
+// what the page already shows once published (class, points, percent, rank).
+export async function getChallengeResults(token: string): Promise<PublicStandings | null> {
+  const t = z.string().min(8).max(64).safeParse(token);
+  if (!t.success) return null;
+  const ip = await clientIp();
+  if (perIpCalls.isLocked(ip) > 0) return null;
+  perIpCalls.fail(ip);
+  return getPublicStandings(t.data);
 }

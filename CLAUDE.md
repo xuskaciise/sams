@@ -11010,4 +11010,20 @@ Follow-up — Coding Challenges: full preview + expected design while scoring
   example code. The Work & scoring tab also has an **Expected design** button
   that opens the example full screen (Esc closes).
 
+Follow-up — Coding Challenges: results open by themselves with a podium
+  (branch `feature/challenge-results-reveal`, no migration). When the admin
+  ticks "Show on the contestants' page" (Leaderboard tab) after the challenge
+  ends, the contestants' page (`/challenge/[token]`) finds the results within
+  10s (`getChallengeResults`, public, same per-IP throttle as the other
+  challenge actions, returns data only when `resultsPublished` and the phase is
+  ENDED) and opens `components/challenge/results-reveal.tsx` full screen: the
+  top class first, a 2-1-3 podium with medals, confetti, "Congratulations,
+  <winner>!", the contestant's own class highlighted and every class with its
+  percentage. It opens once per tab (sessionStorage
+  `sams_challenge_revealed:<token>`); "See the results" reopens it. The hall
+  Live screen shows the same reveal automatically once results are shown
+  ("Show the work" / "Show results" switch back and forth). `rankClasses` ranks
+  by total, ties share a place. Animations (`sams-confetti`, `sams-podium-in`,
+  `sams-medal-bounce`) are off with reduced motion.
+
 Update this section whenever a phase is completed.

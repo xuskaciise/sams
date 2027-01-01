@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ChevronLeft, ChevronRight, ClipboardX, Crown, Maximize, Minimize, ShieldAlert, Users, X } from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight, ClipboardX, Crown, Maximize, Minimize, ShieldAlert, Trophy, Users, X } from "lucide-react";
+import { ResultsReveal, rankClasses } from "@/components/challenge/results-reveal";
 import { LANGUAGE_META, buildWebPreview, isFolderEntry, isImageFile, withAssets, type CodingFile } from "@/lib/coding";
 import { VIOLATION_LOCK_AT, challengePhase, formatDuration } from "@/lib/challenge";
 import { cn } from "@/lib/utils";
@@ -21,6 +22,9 @@ export function LiveScreen({ challengeId }: { challengeId: string }) {
   const [skew, setSkew] = useState(0);
   const [focus, setFocus] = useState<number | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
+  // Once the results are shown on the contestants' page they open here too,
+  // by themselves; "Show the work" goes back to the classes' pages.
+  const [showWork, setShowWork] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -72,6 +76,11 @@ export function LiveScreen({ challengeId }: { challengeId: string }) {
   const total = data ? new Date(data.endsAt).getTime() - new Date(data.startsAt).getTime() : 1;
   const progress = phase === "LIVE" ? Math.min(100, Math.max(0, 100 - (left / total) * 100)) : phase === "ENDED" ? 100 : 0;
   const web = data ? LANGUAGE_META[data.language].run === "web" : true;
+  const showResults = !!data && phase === "ENDED" && data.resultsPublished;
+  const ranked = useMemo(
+    () => (data ? rankClasses(data.teams.map((t) => ({ className: t.className, total: t.score ?? 0 })), data.maxScore) : []),
+    [data]
+  );
   const cols =
     teams.length <= 1 ? "grid-cols-1" : teams.length === 2 || teams.length === 4 ? "md:grid-cols-2" : "md:grid-cols-2 xl:grid-cols-3";
 
@@ -111,6 +120,14 @@ export function LiveScreen({ challengeId }: { challengeId: string }) {
             {phase === "UPCOMING" ? formatDuration(toStart) : phase === "LIVE" ? formatDuration(left) : "00:00"}
           </p>
         </div>
+        {showResults && showWork && (
+          <button
+            onClick={() => setShowWork(false)}
+            className="flex items-center gap-1.5 rounded-lg bg-amber-400 px-3 py-2 text-sm font-semibold text-amber-950 hover:bg-amber-300"
+          >
+            <Trophy className="size-4" /> Show results
+          </button>
+        )}
         <button
           onClick={() =>
             document.fullscreenElement ? void document.exitFullscreen() : void document.documentElement.requestFullscreen()
@@ -140,6 +157,16 @@ export function LiveScreen({ challengeId }: { challengeId: string }) {
           </div>
         )}
       </main>
+
+      {showResults && !showWork && data && (
+        <ResultsReveal
+          title={data.title}
+          maxScore={data.maxScore}
+          classes={ranked}
+          onClose={() => setShowWork(true)}
+          closeLabel="Show the work"
+        />
+      )}
 
       {focus !== null && teams[focus] && (
         <div className="fixed inset-0 z-[70] flex flex-col bg-[#0b1530]/97 p-4 backdrop-blur-sm sm:p-6">

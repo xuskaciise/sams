@@ -21,7 +21,8 @@ import { LANGUAGE_META } from "@/lib/coding";
 import { VIOLATION_LOCK_AT, formatDuration } from "@/lib/challenge";
 import type { ChallengePublicInfo, PublicStandings } from "@/lib/challenge-server";
 import { preloadMonaco } from "@/components/coding/code-editor";
-import { enterChallenge, startChallenge, type ChallengeWorkspace, type SeatInfo } from "./actions";
+import { enterChallenge, getChallengeResults, startChallenge, type ChallengeWorkspace, type SeatInfo } from "./actions";
+import { ResultsReveal } from "@/components/challenge/results-reveal";
 import { Arena } from "./arena";
 
 const SESSION_STORE = "sams_challenge_session";
@@ -71,6 +72,10 @@ export function ChallengeClient({
   const [now, setNow] = useState(() => Date.now());
   const sessionKey = useRef("");
   const [arenaKey, setArenaKey] = useState("");
+  // Results: polled after the end so they open by themselves the moment the
+  // organiser shows them (once per tab; "See the results" opens them again).
+  const [results, setResults] = useState<PublicStandings | null>(standings);
+  const [revealOpen, setRevealOpen] = useState(false);
 
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000);
@@ -134,6 +139,32 @@ export function ChallengeClient({
     }, 8000);
     return () => clearInterval(t);
   }, [seat, token, studentNo]);
+
+  const ended = new Date(info.endsAt).getTime() <= now;
+  const working = stage.kind === "work";
+  useEffect(() => {
+    if (!ended || working) return;
+    let stop = false;
+    const poll = async () => {
+      if (document.hidden) return;
+      const r = await getChallengeResults(token).catch(() => undefined);
+      if (!stop && r !== undefined) setResults(r);
+    };
+    void poll();
+    const t = setInterval(poll, 10_000);
+    return () => {
+      stop = true;
+      clearInterval(t);
+    };
+  }, [ended, working, token]);
+  useEffect(() => {
+    if (!results || working) return;
+    const key = `sams_challenge_revealed:${token}`;
+    if (sessionStorage.getItem(key)) return;
+    sessionStorage.setItem(key, "1");
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the results were just published: show them
+    setRevealOpen(true);
+  }, [results, working, token]);
 
   async function goFullscreenAndStart() {
     if (!seat) return;
@@ -208,6 +239,15 @@ export function ChallengeClient({
   const meta = LANGUAGE_META[info.language];
   const infoStartsIn = new Date(info.startsAt).getTime() - now;
   const infoEndsIn = new Date(info.endsAt).getTime() - now;
+  const reveal = results && (
+    <ResultsReveal
+      title={info.title}
+      maxScore={results.maxScore}
+      classes={results.classes}
+      highlight={stage.kind === "seat" ? stage.seat.className : null}
+      onClose={() => setRevealOpen(false)}
+    />
+  );
 
   return (
     <div className="mx-auto flex min-h-dvh max-w-3xl flex-col px-4 py-6 sm:py-10">
@@ -268,7 +308,7 @@ export function ChallengeClient({
               >
                 {busy && <Loader2 className="size-4 animate-spin" />} Continue
               </button>
-              {infoEndsIn <= 0 && standings && <Standings standings={standings} />}
+              {infoEndsIn <= 0 && results && <Standings standings={results} onOpen={() => setRevealOpen(true)} />}
             </form>
           )}
 
@@ -278,7 +318,8 @@ export function ChallengeClient({
               note={stage.note}
               now={now}
               busy={busy}
-              standings={standings}
+              standings={results}
+              onOpenResults={() => setRevealOpen(true)}
               onStart={goFullscreenAndStart}
               onSignOut={signOut}
             />
@@ -287,6 +328,7 @@ export function ChallengeClient({
       </section>
 
       <p className="mt-6 text-center text-xs text-slate-500">Faculty of Engineering &amp; Computer Technology · SIU</p>
+      {revealOpen && reveal}
     </div>
   );
 }
@@ -327,6 +369,7 @@ function SeatScreen({
   now,
   busy,
   standings,
+  onOpenResults,
   onStart,
   onSignOut,
 }: {
@@ -335,6 +378,7 @@ function SeatScreen({
   now: number;
   busy: boolean;
   standings: PublicStandings | null;
+  onOpenResults: () => void;
   onStart: () => void;
   onSignOut: () => void;
 }) {
@@ -367,7 +411,7 @@ function SeatScreen({
 
       {seat.state === "SUBMITTED" ? (
         <Done title="Your work is submitted" text="Well done. The organisers will score it after the challenge.">
-          {standings && <Standings standings={standings} />}
+          {standings && <Standings standings={standings} onOpen={onOpenResults} />}
         </Done>
       ) : seat.state === "LOCKED" ? (
         <div className="flex flex-col items-center gap-3 rounded-xl border border-red-200 bg-red-50 px-5 py-8 text-center">
@@ -394,7 +438,7 @@ function SeatScreen({
         </>
       ) : seat.phase === "ENDED" || endsIn <= 0 ? (
         <Done title="Time is over" text="Your last saved work is what the organisers will score.">
-          {standings && <Standings standings={standings} />}
+          {standings && <Standings standings={standings} onOpen={onOpenResults} />}
         </Done>
       ) : (
         <>
@@ -457,12 +501,20 @@ function Done({ title, text, children }: { title: string; text: string; children
   );
 }
 
-function Standings({ standings }: { standings: PublicStandings }) {
+function Standings({ standings, onOpen }: { standings: PublicStandings; onOpen: () => void }) {
   const medal = (r: number) => (r === 1 ? "🥇" : r === 2 ? "🥈" : r === 3 ? "🥉" : r);
   return (
     <div>
       <div className="rounded-xl border border-slate-200">
-        <p className="border-b border-slate-200 px-4 py-2.5 text-sm font-semibold">Results</p>
+        <div className="flex items-center justify-between gap-2 border-b border-slate-200 px-4 py-2.5">
+          <p className="text-sm font-semibold">Results</p>
+          <button
+            onClick={onOpen}
+            className="flex items-center gap-1.5 rounded-lg bg-[#294898] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#1d3578]"
+          >
+            <Trophy className="size-3.5" /> See the results
+          </button>
+        </div>
         <ol className="divide-y divide-slate-100">
           {standings.classes.map((c) => (
             <li key={c.className} className="flex items-center gap-3 px-4 py-2.5 text-sm">

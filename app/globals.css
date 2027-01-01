@@ -378,3 +378,33 @@ html { cursor: url("/cursors/arrow.svg") 5 3, auto; }
 @media (prefers-reduced-motion: reduce) {
   .quiz-float { display: none; }
 }
+
+/* Challenge results reveal (components/challenge/results-reveal.tsx). */
+.sams-confetti {
+  position: absolute;
+  top: -20px;
+  border-radius: 2px;
+  opacity: 0.9;
+  animation-name: sams-confetti-fall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+@keyframes sams-confetti-fall {
+  0% { transform: translateY(0) rotate(0deg); }
+  100% { transform: translateY(110vh) rotate(720deg); }
+}
+.sams-podium-in { animation: sams-podium-in 0.7s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+@keyframes sams-podium-in {
+  from { opacity: 0; transform: translateY(60px) scale(0.9); }
+  to { opacity: 1; transform: none; }
+}
+.sams-reveal-in { animation: sams-podium-in 0.8s ease-out both; }
+.sams-medal-bounce { animation: sams-medal-bounce 1.4s ease-in-out infinite; }
+@keyframes sams-medal-bounce {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  50% { transform: translateY(-10px) rotate(-6deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sams-confetti { display: none; }
+  .sams-podium-in, .sams-reveal-in, .sams-medal-bounce { animation: none; }
+}

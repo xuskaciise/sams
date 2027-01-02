@@ -11053,4 +11053,20 @@ Follow-up — live-quiz lobby redesign (branch `feature/quiz-lobby-redesign`):
   "Start the first question" is a big green button. Animations
   (`quiz-pin-digit`, `quiz-float`, `quiz-wiggle`) are off with reduced motion.
 
+Follow-up — live quiz: joining, answering and winners (branch
+  `feature/quiz-joins-answers-winners`): lobby players are white name
+  chips (emoji + full name, class when several classes play) that drop in
+  with a trampoline bounce (`quiz-trampoline`) as each student joins. On a
+  question, `getHostState` now also sends `question.answeredBy` (player ids
+  in answer order, QUESTION phase only); the host screen makes each new
+  answer's emoji + first name rise up the screen (`AnswerBursts`,
+  `quiz-answer-rise`; students who had answered before the screen opened
+  don't burst) and keeps a row of who has answered. Winners screen is the
+  dark stage: 3rd, then 2nd, then 1st land on a podium (emoji, name and
+  points above each block, gold block glows), then everyone else appears
+  below with rank, marks and points (no 15-row cap). The student's waiting
+  screen shows their emoji and name large. Fixed: the lobby had reused the
+  `quiz-float` keyframe name, which broke the rising emoji on the winners
+  screens — the lobby one is now `quiz-drift`.
+
 Update this section whenever a phase is completed.

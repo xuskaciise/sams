@@ -263,6 +263,8 @@ export interface HostState {
     timeLimitSec: number;
     remainingMs: number;
     answered: number;
+    // QUESTION phase only: who has answered, first to answer first (drives the emoji that float up).
+    answeredBy?: string[];
     correctAnswer?: string;
     correctCount?: number;
     // MULTIPLE_CHOICE / TRUE_FALSE only, at reveal.
@@ -306,6 +308,15 @@ export async function getHostState(sessionId: string): Promise<HostState> {
       remainingMs: view.remainingMs,
       answered: view.counts.answered,
     };
+    if (view.phase === "QUESTION") {
+      const rows = await prisma.quizAnswer.findMany({
+        where: { sessionId: session.id, questionId: q.id },
+        orderBy: { answeredAt: "asc" },
+        select: { playerId: true },
+      });
+      state.question.answeredBy = rows.map((r) => r.playerId);
+      state.question.answered = Math.max(state.question.answered, rows.length);
+    }
     if (view.phase === "REVEAL") {
       const answers = await prisma.quizAnswer.findMany({
         where: { sessionId: session.id, questionId: q.id },

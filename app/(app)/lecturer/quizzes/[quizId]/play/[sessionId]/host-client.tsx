@@ -10,7 +10,7 @@ import { useVisibleInterval } from "@/lib/use-visible-interval";
 import { QUESTION_TYPE_LABEL } from "@/lib/quiz";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { ChoiceShape, EmojiShower, LETTERS, Podium, TimerRing, toneFor } from "@/components/quiz/quiz-ui";
+import { ChoiceShape, EmojiShower, LETTERS, TimerRing, toneFor } from "@/components/quiz/quiz-ui";
 import { advanceQuiz, endQuizSession, getHostState, removeQuizPlayer, type HostState } from "../../../actions";
 
 const POLL_MS = 1200;
@@ -96,19 +96,20 @@ export function HostClient({ initial, joinUrl }: { initial: HostState; joinUrl: 
 
   const isLast = state.currentIndex >= state.totalQuestions - 1;
 
-  const lobby = state.phase === "LOBBY";
+  // Lobby and winners use the dark "stage"; questions stay light so they're easy to read.
+  const lobby = state.phase === "LOBBY" || state.phase === "FINISHED";
   return (
     <div
       ref={rootRef}
       className={cn(
         "relative flex min-h-[calc(100dvh-8rem)] flex-col overflow-hidden rounded-2xl border border-border",
-        state.phase === "LOBBY"
+        lobby
           ? "bg-[radial-gradient(ellipse_at_top,#3a5cb8_0%,#294898_35%,#15255a_100%)]"
           : "bg-[#f5f7fc] site-paper",
         full && "min-h-dvh rounded-none border-0"
       )}
     >
-      {state.phase === "LOBBY" && <LobbyBackdrop />}
+      {lobby && <LobbyBackdrop />}
       {/* Top bar */}
       <header className={cn("relative z-10 flex flex-wrap items-center gap-3 border-b px-4 py-3 backdrop-blur sm:px-6", lobby ? "border-white/10 bg-[#14224d]/40 text-white" : "border-[#dfe5f3] bg-white/90")}>
         <div className="min-w-0 flex-1">
@@ -177,7 +178,7 @@ export function HostClient({ initial, joinUrl }: { initial: HostState; joinUrl: 
       )}
 
       {state.phase === "FINISHED" && (
-        <footer className="relative z-10 flex flex-wrap items-center justify-end gap-3 border-t border-[#dfe5f3] bg-white/90 px-4 py-3 sm:px-6">
+        <footer className="relative z-10 flex flex-wrap items-center justify-end gap-3 border-t border-white/10 bg-[#14224d]/40 px-4 py-3 sm:px-6">
           <Button variant="outline" onClick={() => router.push(`/lecturer/quizzes/${state.quizId}`)}>
             Back to the quiz
           </Button>
@@ -301,26 +302,32 @@ function Lobby({
           <p className="text-lg text-[#d5def6]">Waiting for students to join…</p>
         </div>
       ) : (
-        <ul className="grid w-full max-w-6xl grid-cols-1 gap-3 min-[420px]:grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+        <ul className="flex w-full max-w-6xl flex-wrap content-start justify-center gap-3">
           {state.players.map((p, i) => {
             const tone = toneFor("MULTIPLE_CHOICE", i);
             return (
               <li
                 key={p.id}
-                className="quiz-pop group relative flex items-center gap-3 rounded-2xl bg-white px-3 py-2.5 text-[#1d3578] shadow-[0_5px_0_rgba(0,0,0,0.18)]"
+                // New students land one after another; the ones already here don't move.
+                style={{ animationDelay: `${Math.min(i, 12) * 60}ms` }}
+                className="quiz-trampoline group relative"
               >
-                <span className={cn("flex size-11 shrink-0 items-center justify-center rounded-xl text-2xl", tone.bg)}>
-                  <span className="quiz-wiggle inline-block">{p.emoji}</span>
-                </span>
-                <span className="min-w-0">
-                  <span className="line-clamp-2 block text-sm leading-tight font-bold">{p.name}</span>
-                  {classes.size > 1 && <span className="block truncate text-xs text-slate-500">{p.classLabel}</span>}
+                <span className="flex items-center gap-2.5 rounded-full bg-white py-1.5 pr-5 pl-1.5 text-[#1d3578] shadow-[0_5px_0_rgba(0,0,0,0.22)]">
+                  <span className={cn("flex size-10 shrink-0 items-center justify-center rounded-full text-2xl", tone.bg)}>
+                    <span className="quiz-wiggle inline-block" style={{ animationDelay: `${(i % 5) * 0.4}s` }}>
+                      {p.emoji}
+                    </span>
+                  </span>
+                  <span className="flex max-w-[15rem] flex-col leading-tight">
+                    <span className="truncate text-base font-bold">{p.name}</span>
+                    {classes.size > 1 && <span className="truncate text-xs font-medium text-slate-500">{p.classLabel}</span>}
+                  </span>
                 </span>
                 <button
                   type="button"
                   onClick={() => onKick(p.id, p.name)}
                   aria-label={`Remove ${p.name}`}
-                  className="absolute -top-2 -right-2 hidden size-6 items-center justify-center rounded-full bg-red-600 text-white shadow group-hover:flex focus-visible:flex"
+                  className="absolute -top-1.5 -right-1.5 hidden size-6 items-center justify-center rounded-full bg-red-600 text-white shadow group-hover:flex focus-visible:flex"
                 >
                   <X className="size-3.5" />
                 </button>
@@ -348,7 +355,7 @@ function LobbyBackdrop() {
       {items.map((it, i) => (
         <span
           key={i}
-          className="quiz-float absolute text-white/[0.07]"
+          className="quiz-drift absolute text-white/[0.07]"
           style={{ left: it.x, top: it.y, width: it.s, height: it.s, animationDelay: `${it.d}s` }}
         >
           <ChoiceShape shape={it.shape} className="size-full" />
@@ -437,7 +444,8 @@ function QuestionBody({ q, reveal }: { q: NonNullable<HostState["question"]>; re
 function QuestionScreen({ state, remaining }: { state: HostState; remaining: number }) {
   const q = state.question!;
   return (
-    <div className="flex flex-1 flex-col items-center gap-6">
+    <div className="relative flex flex-1 flex-col items-center gap-6">
+      <AnswerBursts key={q.index} players={state.players} answeredBy={q.answeredBy ?? []} />
       <div className="flex w-full max-w-5xl items-start gap-5">
         <div className="min-w-0 flex-1">
           <div className="mb-2 text-sm font-medium text-[#2fa866]">{QUESTION_TYPE_LABEL[q.type]}</div>
@@ -458,6 +466,92 @@ function QuestionScreen({ state, remaining }: { state: HostState; remaining: num
           style={{ width: `${state.players.length ? (q.answered / state.players.length) * 100 : 0}%` }}
         />
       </div>
+      <AnsweredTray players={state.players} answeredBy={q.answeredBy ?? []} />
+    </div>
+  );
+}
+
+type Player = HostState["players"][number];
+
+/** A number 0..1 that is always the same for the same id (stable positions, no Math.random in render). */
+function spread(id: string, salt = 0): number {
+  let h = 2166136261 ^ salt;
+  for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619);
+  return ((h >>> 0) % 1000) / 1000;
+}
+
+const BURST_MS = 2800;
+
+/**
+ * The moment a student answers, their emoji and first name rise up the screen.
+ * Students who had already answered when the screen opened don't burst again.
+ */
+function AnswerBursts({ players, answeredBy }: { players: Player[]; answeredBy: string[] }) {
+  const seen = useRef<Set<string> | null>(null);
+  const [bursts, setBursts] = useState<{ id: string; at: number }[]>([]);
+
+  useEffect(() => {
+    if (seen.current === null) {
+      seen.current = new Set(answeredBy);
+      return;
+    }
+    const fresh = answeredBy.filter((id) => !seen.current!.has(id));
+    if (fresh.length === 0) return;
+    for (const id of fresh) seen.current.add(id);
+    const at = Date.now();
+    setBursts((b) => [...b.filter((x) => at - x.at < BURST_MS), ...fresh.map((id) => ({ id, at }))]);
+  }, [answeredBy]);
+
+  useEffect(() => {
+    if (bursts.length === 0) return;
+    const t = setTimeout(() => setBursts((b) => b.filter((x) => Date.now() - x.at < BURST_MS)), BURST_MS + 100);
+    return () => clearTimeout(t);
+  }, [bursts]);
+
+  const byId = new Map(players.map((p) => [p.id, p]));
+  return (
+    <div aria-hidden className="pointer-events-none absolute inset-0 z-20 overflow-hidden">
+      {bursts.map(({ id }, i) => {
+        const p = byId.get(id);
+        if (!p) return null;
+        return (
+          <span
+            key={id}
+            className="quiz-answer-rise absolute bottom-0 flex flex-col items-center"
+            style={{
+              left: `${8 + spread(id) * 84}%`,
+              animationDelay: `${(i % 4) * 120}ms`,
+              ["--tilt" as string]: `${spread(id, 7) * 30 - 15}deg`,
+            }}
+          >
+            <span className="text-6xl drop-shadow-[0_6px_10px_rgba(0,0,0,0.25)]">{p.emoji}</span>
+            <span className="mt-1 rounded-full bg-[#1d3578] px-3 py-0.5 text-sm font-bold whitespace-nowrap text-white shadow">
+              {p.name.split(/\s+/)[0]}
+            </span>
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Everyone who has answered this question so far, in the order they answered. */
+function AnsweredTray({ players, answeredBy }: { players: Player[]; answeredBy: string[] }) {
+  if (answeredBy.length === 0) return null;
+  const byId = new Map(players.map((p) => [p.id, p]));
+  const shown = answeredBy.slice(-24);
+  const hidden = answeredBy.length - shown.length;
+  return (
+    <div className="flex w-full max-w-5xl flex-wrap items-center justify-center gap-1.5">
+      {hidden > 0 && <span className="text-sm font-semibold text-slate-500">+{hidden}</span>}
+      {shown.map((id) => {
+        const p = byId.get(id);
+        return p ? (
+          <span key={id} title={p.name} className="quiz-pop flex size-10 items-center justify-center rounded-full bg-white text-2xl ring-1 ring-[#dfe5f3]">
+            {p.emoji}
+          </span>
+        ) : null;
+      })}
     </div>
   );
 }
@@ -503,26 +597,87 @@ function RevealScreen({ state }: { state: HostState }) {
   );
 }
 
+/** Third place, then second, then the winner; everyone else after that. */
+const PODIUM_ORDER = [
+  { place: 2, height: "h-36 sm:h-44", color: "bg-[#c0c8d8]", text: "text-[#3b4760]", delay: 1.5, medal: "🥈" },
+  { place: 1, height: "h-48 sm:h-60", color: "bg-[#ffc933]", text: "text-[#6b4a00]", delay: 2.8, medal: "🥇" },
+  { place: 3, height: "h-28 sm:h-32", color: "bg-[#e0955a]", text: "text-[#5c2e0c]", delay: 0.4, medal: "🥉" },
+] as const;
+const REST_DELAY = 4.2;
+
 function FinalScreen({ state }: { state: HostState }) {
   const board = state.leaderboard;
+  const rest = board.slice(3);
   return (
-    <div className="flex flex-1 flex-col items-center gap-8">
+    <div className="flex flex-1 flex-col items-center gap-8 text-white">
       <EmojiShower contained emojis={board.slice(0, 3).map((p) => p.emoji)} />
-      <h2 className="relative font-[family-name:var(--font-display)] text-3xl font-bold text-[#1d3578] sm:text-5xl">And the winners are…</h2>
+      <h2 className="quiz-rise relative text-center font-[family-name:var(--font-display)] text-3xl font-bold sm:text-5xl">
+        {board.length === 0 ? "Game over" : "And the winners are…"}
+      </h2>
       {board.length === 0 ? (
-        <p className="text-slate-500">No one played this game.</p>
+        <p className="relative text-[#d5def6]">No one played this game.</p>
       ) : (
         <>
-          <Podium entries={board.slice(0, 3)} />
-          {board.length > 3 && (
-            <ol className="relative w-full max-w-2xl rounded-2xl bg-white p-3 ring-1 ring-[#dfe5f3]">
-              {board.slice(3, 15).map((p) => (
-                <li key={p.id} className="flex items-center gap-3 rounded-xl px-2 py-1.5 odd:bg-[#f5f7fc]">
-                  <span className="w-6 text-center font-bold text-[#294898] tabular-nums">{p.rank}</span>
-                  <span className="text-xl">{p.emoji}</span>
-                  <span className="flex-1 truncate font-medium text-[#1d3578]">{p.name}</span>
-                  <span className="text-sm text-slate-500 tabular-nums">{p.marks} / {state.totalMarks}</span>
-                  <span className="w-20 text-right font-semibold text-slate-700 tabular-nums">{p.points.toLocaleString()}</span>
+          <div className="relative flex w-full max-w-4xl items-end justify-center gap-3 sm:gap-6">
+            {PODIUM_ORDER.map((slot) => {
+              const p = board[slot.place - 1];
+              return (
+                <div key={slot.place} className="flex min-w-0 flex-1 flex-col items-center">
+                  {p && (
+                    <div className="quiz-trampoline flex w-full flex-col items-center text-center" style={{ animationDelay: `${slot.delay}s` }}>
+                      <span
+                        className={cn(
+                          "quiz-bob leading-none drop-shadow-[0_10px_14px_rgba(0,0,0,0.35)]",
+                          slot.place === 1 ? "text-8xl sm:text-9xl" : "text-6xl sm:text-7xl"
+                        )}
+                      >
+                        {p.emoji}
+                      </span>
+                      <span
+                        className={cn(
+                          "mt-3 line-clamp-2 w-full font-[family-name:var(--font-display)] leading-tight font-bold",
+                          slot.place === 1 ? "text-2xl sm:text-3xl" : "text-lg sm:text-xl"
+                        )}
+                      >
+                        {p.name}
+                      </span>
+                      <span className="mt-0.5 text-sm text-[#b9c7ee] tabular-nums">
+                        {p.points.toLocaleString()} pts · {p.marks} / {state.totalMarks} marks
+                      </span>
+                    </div>
+                  )}
+                  <div
+                    className={cn(
+                      "quiz-rise mt-3 flex w-full flex-col items-center justify-start gap-1 rounded-t-2xl pt-3 shadow-[inset_0_-10px_0_rgba(0,0,0,0.12)]",
+                      slot.height,
+                      slot.color,
+                      slot.text,
+                      slot.place === 1 && p && "quiz-glow"
+                    )}
+                    style={{ animationDelay: `${Math.max(0, slot.delay - 0.3)}s` }}
+                  >
+                    <span className="text-4xl sm:text-5xl">{p ? slot.medal : ""}</span>
+                    <span className="font-[family-name:var(--font-display)] text-3xl font-black sm:text-4xl">{slot.place}</span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {rest.length > 0 && (
+            <ol
+              className="quiz-rise relative grid w-full max-w-4xl gap-2 sm:grid-cols-2"
+              style={{ animationDelay: `${REST_DELAY}s` }}
+            >
+              {rest.map((p) => (
+                <li key={p.id} className="flex items-center gap-3 rounded-2xl bg-white/95 px-3 py-2 text-[#1d3578] shadow-[0_4px_0_rgba(0,0,0,0.18)]">
+                  <span className="w-7 text-center font-[family-name:var(--font-display)] text-lg font-bold text-[#294898] tabular-nums">{p.rank}</span>
+                  <span className="text-2xl">{p.emoji}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-semibold">{p.name}</span>
+                    <span className="block text-xs text-slate-500 tabular-nums">{p.marks} / {state.totalMarks} marks</span>
+                  </span>
+                  <span className="font-semibold text-slate-700 tabular-nums">{p.points.toLocaleString()}</span>
                 </li>
               ))}
             </ol>

@@ -398,11 +398,24 @@ function Play({ saved, onGone }: { saved: Saved; onGone: (message?: string) => v
       </div>
 
       {state.phase === "LOBBY" && (
-        <Card className="flex flex-1 flex-col items-center justify-center gap-4 text-center">
-          <div className="quiz-bob text-7xl">{state.me.emoji}</div>
-          <h2 className="font-[family-name:var(--font-display)] text-2xl font-bold text-[#1d3578]">You&apos;re in!</h2>
-          <p className="text-slate-500">Look at the big screen — the quiz starts soon.</p>
-          <p className="text-sm text-slate-400">{state.players} student{state.players === 1 ? "" : "s"} joined</p>
+        <Card className="flex flex-1 flex-col items-center justify-center gap-5 text-center">
+          <div className="quiz-trampoline flex size-32 items-center justify-center rounded-full bg-[#e9eef9] shadow-[inset_0_-8px_0_rgba(41,72,152,0.12)]">
+            <span className="quiz-wiggle inline-block text-7xl">{state.me.emoji}</span>
+          </div>
+          <div className="flex flex-col items-center gap-1">
+            <h2 className="font-[family-name:var(--font-display)] text-2xl leading-tight font-bold text-[#1d3578] sm:text-3xl">
+              {state.me.name}
+            </h2>
+            <span className="rounded-full bg-[#e8f7ee] px-3 py-1 text-sm font-semibold text-[#1f8f52]">You&apos;re in!</span>
+          </div>
+          <p className="max-w-xs text-slate-500">Look at the big screen — your name is there. The quiz starts soon.</p>
+          <p className="flex items-center gap-2 text-sm text-slate-400">
+            <span className="relative flex size-2">
+              <span className="absolute inline-flex size-full animate-ping rounded-full bg-[#2fa866] opacity-70" />
+              <span className="relative inline-flex size-2 rounded-full bg-[#2fa866]" />
+            </span>
+            {state.players} student{state.players === 1 ? "" : "s"} joined
+          </p>
         </Card>
       )}
 

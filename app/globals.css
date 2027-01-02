@@ -376,7 +376,7 @@ html { cursor: url("/cursors/arrow.svg") 5 3, auto; }
   .quiz-slide { animation: quiz-slide 0.4s ease-out both; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .quiz-float { display: none; }
+  .quiz-float, .quiz-answer-rise { display: none; }
 }
 
 /* Challenge results reveal (components/challenge/results-reveal.tsx). */
@@ -411,10 +411,30 @@ html { cursor: url("/cursors/arrow.svg") 5 3, auto; }
 
 /* Quiz lobby */
 @keyframes quiz-pin-in { 0% { transform: rotateX(90deg) translateY(10px); opacity: 0; } 100% { transform: none; opacity: 1; } }
-@keyframes quiz-float { 0%, 100% { transform: translate(0, 0) rotate(0deg); } 50% { transform: translate(14px, -22px) rotate(14deg); } }
+@keyframes quiz-drift { 0%, 100% { transform: translate(0, 0) rotate(0deg); } 50% { transform: translate(14px, -22px) rotate(14deg); } }
+/* A student who just joined drops in and bounces, like landing on a trampoline. */
+@keyframes quiz-trampoline {
+  0% { transform: translateY(-140px) scale(0.8, 1.15); opacity: 0; }
+  35% { transform: translateY(0) scale(1.18, 0.78); opacity: 1; }
+  52% { transform: translateY(-46px) scale(0.92, 1.1); }
+  68% { transform: translateY(0) scale(1.08, 0.9); }
+  80% { transform: translateY(-14px) scale(0.98, 1.03); }
+  100% { transform: none; }
+}
+/* A student's emoji rises from the bottom of the question screen the moment they answer. */
+@keyframes quiz-answer-rise {
+  0% { transform: translate(-50%, 30px) scale(0.4); opacity: 0; }
+  15% { transform: translate(-50%, -20px) scale(1.15); opacity: 1; }
+  75% { opacity: 1; }
+  100% { transform: translate(-50%, -62vh) scale(0.9) rotate(var(--tilt, 8deg)); opacity: 0; }
+}
+@keyframes quiz-glow { 0%, 100% { box-shadow: 0 0 0 0 rgb(255 214 10 / 0.55); } 50% { box-shadow: 0 0 0 18px rgb(255 214 10 / 0); } }
 @keyframes quiz-wiggle { 0%, 100% { transform: rotate(0deg); } 25% { transform: rotate(-10deg); } 75% { transform: rotate(10deg); } }
 @media (prefers-reduced-motion: no-preference) {
   .quiz-pin-digit { animation: quiz-pin-in 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
-  .quiz-float { animation: quiz-float 9s ease-in-out infinite; }
+  .quiz-drift { animation: quiz-drift 9s ease-in-out infinite; }
+  .quiz-trampoline { animation: quiz-trampoline 1.1s cubic-bezier(0.3, 0.7, 0.4, 1) both; }
+  .quiz-answer-rise { animation: quiz-answer-rise 2.8s cubic-bezier(0.2, 0.7, 0.3, 1) forwards; }
+  .quiz-glow { animation: quiz-glow 1.8s ease-out infinite; }
   .quiz-wiggle { animation: quiz-wiggle 2.6s ease-in-out infinite; }
 }
